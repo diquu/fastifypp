@@ -14092,6 +14092,8 @@ impl App {
                 if enabled && self.settings.soloist_enabled && !self.soloist_waiting() {
                     return;
                 }
+                // Choosing another player takes the refusal's banner away.
+                self.audio_key_banner = false;
                 self.clear_soloist_target();
                 self.queued_play = None;
                 self.clear_play_pending();

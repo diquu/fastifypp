@@ -447,6 +447,24 @@ fn slow_banner(app: &mut App, ui: &mut egui::Ui) {
 fn audio_key_banner(app: &mut App, ui: &mut egui::Ui) {
     use crate::i18n::gettext;
     let locale = app.locale;
+    let mut buttons = vec![
+        (
+            gettext(locale, "Play on another device"),
+            Action::PlayOnAnotherDevice,
+        ),
+        (
+            gettext(locale, "Why?"),
+            Action::OpenUrl(AUDIO_KEY_GUIDE.into()),
+        ),
+    ];
+    if !app.settings.soloist_enabled {
+        // Spotify refuses librespot's audio keys for more accounts; Soloist
+        // is the supported way to keep playing on this computer.
+        buttons.insert(
+            1,
+            (gettext(locale, "Set up Soloist"), Action::EnableSoloist),
+        );
+    }
     banner(
         app,
         ui,
@@ -459,16 +477,7 @@ fn audio_key_banner(app: &mut App, ui: &mut egui::Ui) {
             "Spotify refused the key that unlocks the audio. fastify++ can't fix that, but it sometimes clears up on its own. You can still play on your phone or another Spotify device.",
         ),
         false,
-        vec![
-            (
-                gettext(locale, "Play on another device"),
-                Action::PlayOnAnotherDevice,
-            ),
-            (
-                gettext(locale, "Why?"),
-                Action::OpenUrl(AUDIO_KEY_GUIDE.into()),
-            ),
-        ],
+        buttons,
         Some(Action::CloseAudioKeyBanner),
     );
 }

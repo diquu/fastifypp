@@ -371,7 +371,7 @@ pub fn episode_row(
             &mut child,
             32.0,
             palette.text,
-            palette.window,
+            palette.on_text(),
             &gettext(locale, "Starting…"),
         );
     } else if theme::circle_button(
@@ -380,7 +380,7 @@ pub fn episode_row(
         32.0,
         palette.text,
         palette.text_hover(),
-        palette.window,
+        palette.on_text(),
         &gettext(locale, "Play"),
     )
     .clicked()

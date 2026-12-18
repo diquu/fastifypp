@@ -511,7 +511,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
             &mut cell,
             36.0,
             palette.text,
-            palette.window,
+            palette.on_text(),
             &gettext(app.locale, "Loading…"),
         );
     } else {
@@ -530,7 +530,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
             36.0,
             palette.text,
             hover,
-            palette.window,
+            palette.on_text(),
             &if playing {
                 gettext(app.locale, "Pause")
             } else {

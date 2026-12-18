@@ -1400,7 +1400,9 @@ impl Watch {
                 PlayerEvent::Stopped { .. } if std::mem::take(&mut reload.stop_pending) => {
                     return Seen::Ignore;
                 }
-                PlayerEvent::Unavailable { .. } | PlayerEvent::EndOfTrack { .. } => {
+                PlayerEvent::Unavailable { .. }
+                | PlayerEvent::AudioKeyUnavailable { .. }
+                | PlayerEvent::EndOfTrack { .. } => {
                     return Seen::Ignore;
                 }
                 _ => {}
@@ -1444,8 +1446,15 @@ impl Watch {
             }
             // Already held for the next session: what the load says now is
             // the dead connection talking.
-            PlayerEvent::Unavailable { .. } if self.stalled => return Seen::Ignore,
-            PlayerEvent::Unavailable { track_id, .. } if !state.connected => {
+            PlayerEvent::Unavailable { .. } | PlayerEvent::AudioKeyUnavailable { .. }
+                if self.stalled =>
+            {
+                return Seen::Ignore;
+            }
+            PlayerEvent::Unavailable { track_id, .. }
+            | PlayerEvent::AudioKeyUnavailable { track_id, .. }
+                if !state.connected =>
+            {
                 // The session dropped under the load: what failed is the
                 // connection, and the next session loads the song again.
                 // A song after it, prepared ahead, is prepared again.
@@ -1460,6 +1469,15 @@ impl Watch {
                     return Seen::Stalled;
                 }
                 return Seen::Ignore;
+            }
+            // A load that failed on a live session is over: nothing is
+            // loading and there is nothing to pick up again. The failure
+            // event itself turns the spinner off; the quiet afterwards is
+            // not a stall.
+            PlayerEvent::Unavailable { .. } | PlayerEvent::AudioKeyUnavailable { .. } => {
+                self.loading = None;
+                self.stalled = false;
+                self.reloading = None;
             }
             _ => {}
         }
@@ -1644,12 +1662,14 @@ fn apply_event(state: &mut LocalState, event: PlayerEvent) -> bool {
             );
             changed |= set(&mut state.loading, false);
             changed |= set(&mut state.loading_uri, None);
+            changed |= stop_unplayed_load(state);
             changed
         }
         PlayerEvent::AudioKeyUnavailable { .. } => {
             let mut changed = set(&mut state.error, Some(AUDIO_KEY_REFUSED.into()));
             changed |= set(&mut state.loading, false);
             changed |= set(&mut state.loading_uri, None);
+            changed |= stop_unplayed_load(state);
             changed
         }
         PlayerEvent::VolumeChanged { volume } => set(&mut state.volume, volume),
@@ -1685,6 +1705,20 @@ fn apply_event(state: &mut LocalState, event: PlayerEvent) -> bool {
         // Only sent when `ConnectConfig::emit_set_queue_events` asks for it.
         | PlayerEvent::SetQueue { .. } => false,
     }
+}
+
+/// A first load that fails before anything plays has no transport to keep
+/// showing as loading: return it to stopped so nothing watches it for a
+/// stall or picks it up to load again. A load started over a song that was
+/// already playing or paused keeps that song's state.
+fn stop_unplayed_load(state: &mut LocalState) -> bool {
+    if state.playback != Playback::Loading {
+        return false;
+    }
+    state.playback = Playback::Stopped;
+    state.position_ms = 0;
+    state.position_at = None;
+    true
 }
 
 fn local_track(item: &AudioItem) -> LocalTrack {
@@ -2402,6 +2436,52 @@ mod tests {
             apply_event(&mut state, failed);
             assert!(!state.loading, "failure {failure} stops the spinner");
             assert!(state.error.is_some(), "failure {failure} reports why");
+        }
+    }
+
+    /// A first load that fails on its audio key (or as unavailable) returns
+    /// the transport to stopped. The quiet afterwards is not a stall, and
+    /// the failed song is not held to be loaded again: either would bring
+    /// back the spinner and the reload loop instead of showing the error.
+    #[test]
+    fn a_failed_first_load_stops_instead_of_stalling() {
+        let start = Instant::now();
+        for failed in [
+            PlayerEvent::AudioKeyUnavailable {
+                play_request_id: 1,
+                track_id: uri(),
+            },
+            PlayerEvent::Unavailable {
+                play_request_id: 1,
+                track_id: uri(),
+            },
+        ] {
+            let mut watch = Watch::default();
+            let mut state = LocalState {
+                connected: true,
+                track: Some(local_track(&interlude())),
+                ..LocalState::default()
+            };
+            let loading = PlayerEvent::Loading {
+                play_request_id: 1,
+                track_id: uri(),
+                position_ms: 0,
+            };
+            assert_eq!(watch.observe(&loading, &mut state, start), Seen::Apply);
+            apply_event(&mut state, loading);
+            assert_eq!(state.playback, Playback::Loading);
+
+            assert_eq!(watch.observe(&failed, &mut state, start), Seen::Apply);
+            assert!(apply_event(&mut state, failed));
+            assert_eq!(state.playback, Playback::Stopped);
+            assert!(!state.loading);
+            assert_eq!((state.position_ms, state.position_at), (0, None));
+            assert!(state.error.is_some());
+            assert!(
+                !watch.check(&mut state, start + STALL_AFTER * 2, false),
+                "a failed load is not a stalled player"
+            );
+            assert_eq!(watch.pickup(&state), None, "nothing is loaded again");
         }
     }
 

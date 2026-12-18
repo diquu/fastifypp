@@ -2772,7 +2772,7 @@ pub(crate) fn explicit_badge(line: &mut Line<'_>, palette: &Palette) {
         egui::Align2::CENTER_CENTER,
         "E",
         theme::bold(9.5),
-        palette.window,
+        palette.on_text(),
     );
 }
 

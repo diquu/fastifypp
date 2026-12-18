@@ -110,6 +110,13 @@ impl Palette {
         .into()
     }
 
+    /// Opaque ink for glyphs drawn on a `text`-filled disc, such as the play
+    /// button. `window` is translucent glass, so using it there would wash
+    /// the glyph out against the disc.
+    pub fn on_text(&self) -> Color32 {
+        Color32::from_rgb(self.window.r(), self.window.g(), self.window.b())
+    }
+
     /// A colour derived from album art, softened so it can sit behind text.
     pub fn tint_from_art(&self, rgb: [u8; 3]) -> Color32 {
         let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
