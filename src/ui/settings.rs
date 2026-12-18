@@ -159,7 +159,7 @@ const CREDITS: &[Credit] = &[
     },
     Credit {
         name: "Liquid Lyrics",
-        detail: "Inspiration for lyric highlighting, progress, and the full-screen flow.",
+        detail: "Inspiration for the liquid karaoke fill, glow, and full-screen flow.",
         url: "https://github.com/NMWplays/Liquid-Lyrics",
     },
     Credit {

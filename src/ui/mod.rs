@@ -7,6 +7,7 @@ pub mod collection;
 pub(crate) mod devices;
 mod dialogs;
 pub(crate) mod friends;
+pub(crate) mod glass;
 pub mod home;
 mod keys;
 pub mod library;
@@ -81,6 +82,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ),
         );
     }
+    glass::paint_wallpaper(app, ui, ui.max_rect());
     player_bar::show(app, ui);
     if app.lyrics_fullscreen.is_some() {
         lyrics::fullscreen(app, ui);
@@ -567,7 +569,14 @@ fn header_wash(
 ) -> Option<(Color32, Color32)> {
     if let Some(art) = art {
         let strength = if overview { 0.45 } else { 0.85 };
-        return Some((blend(palette.window, art, strength), palette.window));
+        let mixed = blend(palette.window, art, strength);
+        let [r, g, b, _] = mixed.to_srgba_unmultiplied();
+        // A translucent wash lets the blurred wallpaper show through.
+        let alpha = if palette.dark { 0x66 } else { 0x78 };
+        return Some((
+            Color32::from_rgba_unmultiplied(r, g, b, alpha),
+            Color32::TRANSPARENT,
+        ));
     }
     (palette.tint.a() > 0).then_some((palette.tint, Color32::TRANSPARENT))
 }
@@ -847,10 +856,16 @@ mod tests {
         palette.tint = theme::Palette::dark().tint;
 
         let art = Color32::from_rgb(0x50, 0x38, 0xc8);
-        let (page, _) = header_wash(&palette, false, Some(art)).unwrap();
+        let (page, tail) = header_wash(&palette, false, Some(art)).unwrap();
         let (overview, _) = header_wash(&palette, true, Some(art)).unwrap();
-        assert_eq!(page, blend(palette.window, art, 0.85));
-        assert_eq!(overview, blend(palette.window, art, 0.45));
+        let wash = |strength| {
+            let mixed = blend(palette.window, art, strength);
+            let [r, g, b, _] = mixed.to_srgba_unmultiplied();
+            Color32::from_rgba_unmultiplied(r, g, b, 0x66)
+        };
+        assert_eq!(page, wash(0.85));
+        assert_eq!(overview, wash(0.45));
+        assert_eq!(tail, Color32::TRANSPARENT, "the wash fades into the page");
 
         palette.tint = Color32::from_black_alpha(24);
         assert_eq!(

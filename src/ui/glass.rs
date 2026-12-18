@@ -1,0 +1,507 @@
+//! Liquid glass: a full-window blurred album-art backdrop with slow drifting
+//! colour light, and the translucent rounded cards the interface floats on it.
+
+use egui::{
+    Color32, ColorImage, Context, CornerRadius, Mesh, Painter, Rect, Stroke, StrokeKind,
+    TextureHandle, TextureId, TextureOptions, Vec2, pos2, vec2,
+};
+
+use crate::app::App;
+use crate::theme::Palette;
+
+/// Corner radius of a floating glass panel or bar.
+pub const PANEL_RADIUS: u8 = 20;
+/// Corner radius of a card inside a panel.
+pub const CARD_RADIUS: u8 = 14;
+/// How far a panel's glass card sits in from the window edge.
+pub const PANEL_INSET: f32 = 8.0;
+
+/// What a backdrop sits behind: the ordinary window, or full-screen lyrics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backdrop {
+    Window,
+    Lyrics,
+}
+
+/// Paints the full-window blurred album-art wallpaper behind every panel.
+pub fn paint_wallpaper(app: &mut App, ui: &egui::Ui, rect: Rect) {
+    let ctx = ui.ctx().clone();
+    let palette = app.palette;
+    let art = app
+        .now_playing()
+        .and_then(|now| now.art_small.or(now.art_url));
+    let image = {
+        let texture = app
+            .lyrics_backdrop
+            .texture(&ctx, app.backend.art(), art.as_deref());
+        texture.map(|texture| (texture.id(), texture.resolution_vec2()))
+    };
+    let colors = app
+        .now_playing_palette()
+        .map(<[[u8; 3]]>::to_vec)
+        .unwrap_or_default();
+    let accent = app.now_playing_tint();
+    let reduced = crate::motion::reduced(&ctx);
+    let time = if reduced {
+        0.0
+    } else {
+        ctx.input(|input| input.time) as f32
+    };
+    let painter = ui.painter().with_clip_rect(rect);
+    paint_backdrop(
+        &ctx,
+        &painter,
+        rect,
+        &palette,
+        image,
+        &colors,
+        accent,
+        time,
+        Backdrop::Window,
+    );
+    if !reduced && app.now_playing().is_some_and(|now| now.playing) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Paints the richer full-window backdrop full-screen lyrics sit on.
+pub fn paint_lyrics_backdrop(app: &mut App, ui: &egui::Ui, rect: Rect) {
+    let ctx = ui.ctx().clone();
+    let palette = Palette::dark();
+    let art = app
+        .now_playing()
+        .and_then(|now| now.art_small.or(now.art_url));
+    let image = {
+        let texture = app
+            .lyrics_backdrop
+            .texture(&ctx, app.backend.art(), art.as_deref());
+        texture.map(|texture| (texture.id(), texture.resolution_vec2()))
+    };
+    let colors = app
+        .now_playing_palette()
+        .map(<[[u8; 3]]>::to_vec)
+        .unwrap_or_default();
+    let accent = app.now_playing_tint();
+    let reduced = crate::motion::reduced(&ctx);
+    let time = if reduced {
+        0.0
+    } else {
+        ctx.input(|input| input.time) as f32
+    };
+    let painter = ui.painter().with_clip_rect(rect);
+    paint_backdrop(
+        &ctx,
+        &painter,
+        rect,
+        &palette,
+        image,
+        &colors,
+        accent,
+        time,
+        Backdrop::Lyrics,
+    );
+    if !reduced && app.now_playing().is_some_and(|now| now.playing) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
+/// The whole liquid backdrop, from the blurred art to the drifting colour
+/// light and the reading scrim over it.
+#[allow(clippy::too_many_arguments)]
+fn paint_backdrop(
+    ctx: &Context,
+    painter: &Painter,
+    rect: Rect,
+    palette: &Palette,
+    art: Option<(TextureId, Vec2)>,
+    raw_palette: &[[u8; 3]],
+    accent: Option<Color32>,
+    time: f32,
+    mode: Backdrop,
+) {
+    let dark = palette.dark || mode == Backdrop::Lyrics;
+    // Deep tinted base so the window never flashes bare while art loads.
+    let base = if dark {
+        Color32::from_rgb(0x0a, 0x08, 0x12)
+    } else {
+        Color32::from_rgb(0xf6, 0xf3, 0xfc)
+    };
+    painter.rect_filled(rect, 0.0, base);
+
+    if let Some((texture, size)) = art {
+        let uv = if mode == Backdrop::Lyrics {
+            // A slow breathing zoom on the blurred art keeps the room alive.
+            let zoom = 1.09 + 0.03 * (time * 0.07).sin();
+            cover_uv_zoomed(rect.size(), size, zoom, vec2(0.0, 0.0))
+        } else {
+            fill_uv(rect.size(), size)
+        };
+        let (top, bottom) = match (mode, dark) {
+            (Backdrop::Lyrics, _) => (Color32::from_gray(205), Color32::from_gray(128)),
+            (_, true) => (Color32::from_gray(188), Color32::from_gray(118)),
+            // A light window washes the art into a pastel glow behind dark ink.
+            (_, false) => (
+                Color32::from_rgba_unmultiplied(255, 255, 255, 112),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 78),
+            ),
+        };
+        painter.add(shaded_image(texture, rect, uv, [top, bottom]));
+    }
+
+    paint_blobs(ctx, painter, rect, palette, raw_palette, accent, time, mode);
+
+    let (scrim_top, scrim_bottom) = match (mode, dark) {
+        (Backdrop::Lyrics, _) => (38, 168),
+        (Backdrop::Window, true) => (44, 132),
+        (Backdrop::Window, false) => (38, 104),
+    };
+    if dark {
+        painter.add(vertical_gradient(
+            rect,
+            Color32::from_black_alpha(scrim_top),
+            Color32::from_black_alpha(scrim_bottom),
+        ));
+    } else {
+        painter.add(vertical_gradient(
+            rect,
+            Color32::from_white_alpha(scrim_top),
+            Color32::from_white_alpha(scrim_bottom),
+        ));
+    }
+
+    // A gentle floor darkening behind the floating player bar.
+    let floor = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 140.0), rect.max);
+    if dark {
+        painter.add(vertical_gradient(
+            floor,
+            Color32::TRANSPARENT,
+            Color32::from_black_alpha(if mode == Backdrop::Lyrics { 130 } else { 84 }),
+        ));
+    }
+}
+
+/// One drifting colour light: where it starts, how big it is relative to the
+/// window, how it wanders and which palette slot colours it.
+struct BlobSpec {
+    x: f32,
+    y: f32,
+    radius: f32,
+    speed_x: f32,
+    speed_y: f32,
+    phase: f32,
+    slot: usize,
+}
+
+const BLOBS: [BlobSpec; 5] = [
+    BlobSpec {
+        x: 0.15,
+        y: 0.08,
+        radius: 0.50,
+        speed_x: 0.07,
+        speed_y: 0.05,
+        phase: 0.0,
+        slot: 0,
+    },
+    BlobSpec {
+        x: 0.86,
+        y: 0.16,
+        radius: 0.44,
+        speed_x: 0.06,
+        speed_y: 0.08,
+        phase: 1.7,
+        slot: 1,
+    },
+    BlobSpec {
+        x: 0.74,
+        y: 0.88,
+        radius: 0.54,
+        speed_x: 0.05,
+        speed_y: 0.06,
+        phase: 3.1,
+        slot: 2,
+    },
+    BlobSpec {
+        x: 0.16,
+        y: 0.84,
+        radius: 0.46,
+        speed_x: 0.08,
+        speed_y: 0.04,
+        phase: 4.4,
+        slot: 3,
+    },
+    BlobSpec {
+        x: 0.50,
+        y: 0.46,
+        radius: 0.38,
+        speed_x: 0.04,
+        speed_y: 0.07,
+        phase: 5.6,
+        slot: 4,
+    },
+];
+
+/// Paints the slow drifting colour lights over the blurred art.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_blobs(
+    ctx: &Context,
+    painter: &Painter,
+    rect: Rect,
+    palette: &Palette,
+    raw_palette: &[[u8; 3]],
+    accent: Option<Color32>,
+    time: f32,
+    mode: Backdrop,
+) {
+    let blob = blob_texture(ctx);
+    let colors = blob_colors(palette, raw_palette, accent);
+    let dark = palette.dark || mode == Backdrop::Lyrics;
+    let alpha = match (mode, dark) {
+        (Backdrop::Lyrics, _) => 104.0,
+        (Backdrop::Window, true) => 78.0,
+        (Backdrop::Window, false) => 58.0,
+    };
+    let span = rect.width().hypot(rect.height()) * 0.5;
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    for spec in &BLOBS {
+        let x = spec.x + 0.075 * (time * spec.speed_x + spec.phase).sin();
+        let y = spec.y + 0.065 * (time * spec.speed_y + spec.phase * 1.3).cos();
+        let center = pos2(
+            rect.left() + rect.width() * x,
+            rect.top() + rect.height() * y,
+        );
+        let radius = spec.radius * span * (1.0 + 0.06 * (time * 0.11 + spec.phase).sin());
+        let color = colors[spec.slot % colors.len()];
+        let tint = Color32::from_rgba_unmultiplied(
+            color.r(),
+            color.g(),
+            color.b(),
+            (alpha * color.a() as f32 / 255.0).round() as u8,
+        );
+        painter.image(
+            blob.id(),
+            Rect::from_center_size(center, Vec2::splat(radius * 2.0)),
+            uv,
+            tint,
+        );
+    }
+}
+
+/// Five vivid light colours: the playing art's own palette first, then the
+/// theme's accent and a couple of companion lights so there is always colour.
+fn blob_colors(
+    palette: &Palette,
+    raw_palette: &[[u8; 3]],
+    accent: Option<Color32>,
+) -> [Color32; 5] {
+    let mut colors: Vec<Color32> = Vec::with_capacity(7);
+    if let Some(accent) = accent {
+        colors.push(brighten(accent, 1.25));
+    }
+    for rgb in raw_palette {
+        colors.push(Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+    }
+    let fallbacks = if palette.dark {
+        [
+            palette.accent,
+            palette.accent_hover,
+            Color32::from_rgb(0xf4, 0x72, 0xb6),
+            Color32::from_rgb(0x38, 0xbd, 0xf8),
+            Color32::from_rgb(0xfb, 0x92, 0x3c),
+        ]
+    } else {
+        [
+            palette.accent,
+            Color32::from_rgb(0xc0, 0x84, 0xfc),
+            Color32::from_rgb(0xf4, 0x72, 0xb6),
+            Color32::from_rgb(0x60, 0xa5, 0xfa),
+            Color32::from_rgb(0xfb, 0x92, 0x3c),
+        ]
+    };
+    for color in fallbacks {
+        if colors.len() >= 5 {
+            break;
+        }
+        colors.push(color);
+    }
+    let mut out = [palette.accent; 5];
+    for (index, slot) in out.iter_mut().enumerate() {
+        *slot = colors[index % colors.len()];
+    }
+    out
+}
+
+fn brighten(color: Color32, factor: f32) -> Color32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    let channel = |value: u8| ((f32::from(value) * factor).min(255.0)).round() as u8;
+    Color32::from_rgb(channel(r), channel(g), channel(b))
+}
+
+/// A soft white radial blob texture, cached on the context and tinted as it
+/// is painted.
+fn blob_texture(ctx: &Context) -> TextureHandle {
+    let id = egui::Id::unique("glass-blob-texture");
+    if let Some(handle) = ctx.data(|data| data.get_temp::<TextureHandle>(id)) {
+        return handle;
+    }
+    const SIDE: usize = 96;
+    let mut rgba = Vec::with_capacity(SIDE * SIDE * 4);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let dx = (x as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+            let dy = (y as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+            let distance = (dx * dx + dy * dy).sqrt().clamp(0.0, 1.0);
+            let falloff = (1.0 - distance).clamp(0.0, 1.0);
+            // Smooth central falloff with a wide, invisible edge.
+            let alpha = falloff * falloff * (3.0 - 2.0 * falloff);
+            rgba.extend_from_slice(&[255, 255, 255, (alpha * 255.0).round() as u8]);
+        }
+    }
+    let image = ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &rgba);
+    let handle = ctx.load_texture("glass-blob", image, TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(id, handle.clone()));
+    handle
+}
+
+/// The blurred texture cropped to fill `view` completely.
+pub fn fill_uv(view: Vec2, image: Vec2) -> Rect {
+    let ratio = (view.x / view.y.max(1.0)) / (image.x / image.y.max(1.0));
+    let size = if ratio > 1.0 {
+        vec2(1.0, 1.0 / ratio)
+    } else {
+        vec2(ratio, 1.0)
+    };
+    Rect::from_center_size(pos2(0.5, 0.5), size)
+}
+
+fn cover_uv_zoomed(view: Vec2, image: Vec2, zoom: f32, offset: Vec2) -> Rect {
+    let mut uv = fill_uv(view, image);
+    let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let size = uv.size() / zoom.max(1.0);
+    uv = Rect::from_center_size(uv.center() + offset * size, size);
+    uv = uv.intersect(full);
+    uv
+}
+
+/// `texture` stretched over `rect`, cut to `uv`, tinted from `top` to `bottom`.
+pub fn shaded_image(
+    texture: TextureId,
+    rect: Rect,
+    uv: Rect,
+    [top, bottom]: [Color32; 2],
+) -> egui::Shape {
+    let mut mesh = Mesh::with_texture(texture);
+    for (pos, uv, color) in [
+        (rect.left_top(), uv.left_top(), top),
+        (rect.right_top(), uv.right_top(), top),
+        (rect.right_bottom(), uv.right_bottom(), bottom),
+        (rect.left_bottom(), uv.left_bottom(), bottom),
+    ] {
+        mesh.vertices.push(egui::epaint::Vertex { pos, uv, color });
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    egui::Shape::mesh(mesh)
+}
+
+/// A vertical two-colour gradient shape.
+pub fn vertical_gradient(rect: Rect, top: Color32, bottom: Color32) -> egui::Shape {
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    egui::Shape::mesh(mesh)
+}
+
+/// Paints a floating rounded glass card: soft shadow, translucent fill, a
+/// crisp rim and a fine sheen along its top edge.
+pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, palette: &Palette) {
+    if rect.width() <= 1.0 || rect.height() <= 1.0 {
+        return;
+    }
+    let corner = CornerRadius::same(radius);
+    painter.add(
+        egui::epaint::Shadow {
+            offset: [0, if palette.dark { 12 } else { 8 }],
+            blur: if palette.dark { 36 } else { 26 },
+            spread: 0,
+            color: palette.shadow,
+        }
+        .as_shape(rect, corner),
+    );
+    painter.rect_filled(rect, corner, fill);
+    paint_rim(painter, rect, corner, palette);
+}
+
+/// The rim and top sheen that make a flat fill read as glass.
+pub fn paint_rim(painter: &Painter, rect: Rect, corner: CornerRadius, palette: &Palette) {
+    painter.rect_stroke(
+        rect,
+        corner,
+        Stroke::new(1.0, palette.outline),
+        StrokeKind::Inside,
+    );
+    let inset = f32::from(corner.nw).min(rect.width() * 0.5) + 3.0;
+    if rect.width() > inset * 2.0 + 4.0 {
+        let sheen = if palette.dark {
+            Color32::from_white_alpha(26)
+        } else {
+            Color32::from_white_alpha(170)
+        };
+        painter.hline(
+            (rect.left() + inset)..=(rect.right() - inset),
+            rect.top() + 1.0,
+            Stroke::new(1.0, sheen),
+        );
+    }
+}
+
+/// Paints the floating glass card of a side panel, inset from the window
+/// edge, and returns its rect.
+pub fn floating_panel(ui: &egui::Ui, palette: &Palette, fill: Color32, inset: f32) -> Rect {
+    let rect = ui.max_rect().shrink2(vec2(inset, inset));
+    paint_card(ui.painter(), rect, PANEL_RADIUS, fill, palette);
+    rect
+}
+
+/// `base` mixed toward `tint` by `amount`, keeping `base`'s transparency so a
+/// glass surface stays glass.
+pub fn glass_tint(base: Color32, tint: Color32, amount: f32) -> Color32 {
+    let mixed = super::blend(base, tint, amount);
+    let [r, g, b, _] = mixed.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(r, g, b, base.a())
+}
+
+/// The same colour, nearly opaque, for masking scrolled content behind art
+/// without the wallpaper bleeding through the mask.
+pub fn dense(color: Color32) -> Color32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(r, g, b, 0xf2)
+}
+
+/// A scoped child ui laid out top-down inside `rect`.
+pub fn child_ui(ui: &mut egui::Ui, rect: Rect) -> egui::Ui {
+    ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    )
+}
+
+/// A soft accent bloom painted behind a row, from the blob texture.
+pub fn paint_bloom(ctx: &Context, painter: &Painter, rect: Rect, color: Color32, alpha: f32) {
+    if alpha <= 0.002 {
+        return;
+    }
+    let blob = blob_texture(ctx);
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let tint = Color32::from_rgba_unmultiplied(
+        color.r(),
+        color.g(),
+        color.b(),
+        (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+    );
+    painter.image(blob.id(), rect, uv, tint);
+}

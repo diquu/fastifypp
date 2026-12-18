@@ -1,6 +1,6 @@
 //! The words of the playing track, in a side panel that follows the song.
 
-use egui::{Align, Color32, Frame, Layout, Margin, Rect, Sense, UiBuilder, pos2, vec2};
+use egui::{Align, Color32, Frame, Layout, Pos2, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::App;
 use crate::i18n::{gettext, pgettext};
@@ -146,6 +146,461 @@ fn scaled(galley: std::sync::Arc<egui::Galley>, scale: f32) -> std::sync::Arc<eg
     shape.galley
 }
 
+/// A word of a line: its box in a laid out galley (galley-local
+/// coordinates), and the direction it reads in.
+#[derive(Clone, Copy, Debug)]
+struct WordBox {
+    rect: Rect,
+    rtl: bool,
+}
+
+/// Byte ranges of the non-space words of `text`.
+fn words(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    for (at, ch) in text.char_indices() {
+        if ch.is_whitespace() {
+            if let Some(start) = start.take() {
+                out.push((start, at));
+            }
+        } else if start.is_none() {
+            start = Some(at);
+        }
+    }
+    if let Some(start) = start {
+        out.push((start, text.len()));
+    }
+    out
+}
+
+/// How far each word of `text` has been sung at `progress`, from 0 to 1
+/// across the whole line. Each word holds the fill for as long as it takes
+/// to sing, counted in its own characters, so long words fill more slowly.
+fn word_progress(text: &str, progress: f32) -> Vec<f32> {
+    let spans = words(text);
+    let weights: Vec<f32> = spans
+        .iter()
+        .map(|&(start, end)| text[start..end].chars().count().max(1) as f32)
+        .collect();
+    let total: f32 = weights.iter().sum();
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    let cursor = progress.clamp(0.0, 1.0) * total;
+    let mut before = 0.0;
+    spans
+        .iter()
+        .zip(&weights)
+        .map(|(_, &weight)| {
+            let filled = ((cursor - before) / weight).clamp(0.0, 1.0);
+            before += weight;
+            filled
+        })
+        .collect()
+}
+
+/// Places each word of `text` inside `galley`, on whatever row wrapping put
+/// it. Rows laid out right to left keep their words in visual order, so each
+/// word's box is wherever its glyphs were drawn.
+fn word_boxes(galley: &egui::Galley, text: &str) -> Vec<WordBox> {
+    let spans = words(text);
+    let mut boxes: Vec<WordBox> = spans
+        .iter()
+        .map(|&(start, end)| WordBox {
+            rect: Rect::NOTHING,
+            rtl: crate::bidi::is_rtl(&text[start..end]),
+        })
+        .collect();
+    for placed in &galley.rows {
+        let row = placed.rect();
+        for glyph in &placed.row.glyphs {
+            let at = glyph.cluster as usize;
+            let found = spans.binary_search_by(|&(start, end)| {
+                if end <= at {
+                    std::cmp::Ordering::Less
+                } else if start > at {
+                    std::cmp::Ordering::Greater
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            });
+            let Ok(index) = found else {
+                continue;
+            };
+            let left = placed.pos.x + glyph.pos.x.min(glyph.max_x());
+            let right = placed.pos.x + glyph.pos.x.max(glyph.max_x());
+            let glyph_rect = Rect::from_min_max(pos2(left, row.top()), pos2(right, row.bottom()));
+            boxes[index].rect = boxes[index].rect.union(glyph_rect);
+        }
+    }
+    boxes
+}
+
+/// The part of `word`'s box already sung at `fraction`, in the direction
+/// the word reads: from the left in a left-to-right word, from the right in
+/// a right-to-left one.
+fn sung_part_local(word: &WordBox, fraction: f32) -> Rect {
+    let fraction = fraction.clamp(0.0, 1.0);
+    let width = word.rect.width() * fraction;
+    if word.rtl {
+        Rect::from_min_max(
+            pos2(word.rect.right() - width, word.rect.top()),
+            word.rect.max,
+        )
+    } else {
+        Rect::from_min_max(
+            word.rect.min,
+            pos2(word.rect.left() + width, word.rect.bottom()),
+        )
+    }
+}
+
+/// `color` with its alpha multiplied by `factor`, keeping its hue and
+/// saturation so a fade dims instead of darkening.
+fn with_alpha(color: Color32, factor: f32) -> Color32 {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(
+        r,
+        g,
+        b,
+        (f32::from(a) * factor.clamp(0.0, 1.0)).round() as u8,
+    )
+}
+
+/// Animation time for the liquid effects, frozen when motion is reduced.
+fn lyric_time(ctx: &egui::Context) -> f32 {
+    if crate::motion::reduced(ctx) {
+        0.0
+    } else {
+        ctx.input(|input| input.time) as f32
+    }
+}
+
+/// How the sung words of a line are lit: the vertical gradient over the
+/// letters, the glow behind them, the highlight that sweeps across, and how
+/// much the word being sung lifts and grows.
+struct LiquidStyle {
+    top: Color32,
+    bottom: Color32,
+    glow: Color32,
+    shimmer: Color32,
+    bands: usize,
+    pop_lift: f32,
+    pop_scale: f32,
+}
+
+impl LiquidStyle {
+    /// The liquid colours of an active line in `palette`, breathing with
+    /// `time`; `fullscreen` lines are bigger and glow wider.
+    fn new(palette: &crate::theme::Palette, time: f32, fullscreen: bool) -> Self {
+        let flow = 0.5 + 0.5 * (time * 0.8).sin();
+        let (top, bottom) = if palette.dark {
+            (
+                blend(Color32::WHITE, palette.accent_hover, 0.14 + 0.12 * flow),
+                blend(palette.accent, palette.accent_hover, 0.25 + 0.45 * flow),
+            )
+        } else {
+            (
+                blend(palette.accent, Color32::WHITE, 0.08 + 0.10 * flow),
+                palette.accent_hover,
+            )
+        };
+        Self {
+            top,
+            bottom,
+            glow: palette.accent,
+            shimmer: Color32::WHITE,
+            bands: if fullscreen { 8 } else { 5 },
+            pop_lift: if fullscreen { 2.5 } else { 1.0 },
+            pop_scale: if fullscreen { 0.07 } else { 0.055 },
+        }
+    }
+}
+
+/// Paints `galley` at `at`, clipped to `clip`, with a `top`-to-`bottom`
+/// gradient taken over `band_rect`'s height. Letters are drawn in `bands`
+/// horizontal slices, which reads as one liquid gradient.
+#[allow(clippy::too_many_arguments)]
+fn paint_gradient(
+    painter: &egui::Painter,
+    at: Pos2,
+    galley: &std::sync::Arc<egui::Galley>,
+    clip: Rect,
+    band_rect: Rect,
+    top: Color32,
+    bottom: Color32,
+    bands: usize,
+    intensity: f32,
+) {
+    if clip.width() <= 0.0 || clip.height() <= 0.0 || intensity <= 0.0 {
+        return;
+    }
+    let bands = bands.max(1);
+    let height = band_rect.height().max(1.0);
+    for band in 0..bands {
+        let top_y = band_rect.top() + height * band as f32 / bands as f32;
+        let bottom_y = band_rect.top() + height * (band + 1) as f32 / bands as f32;
+        let slice = Rect::from_min_max(
+            pos2(clip.left(), top_y.max(clip.top())),
+            pos2(clip.right(), bottom_y.min(clip.bottom())),
+        );
+        if slice.height() <= 0.0 {
+            continue;
+        }
+        let t = (band as f32 + 0.5) / bands as f32;
+        let color = with_alpha(blend(top, bottom, t), intensity);
+        painter
+            .with_clip_rect(slice)
+            .galley_with_override_text_color(at, galley.clone(), color);
+    }
+}
+
+/// Paints the lit words of an active line over its unsung base: each word
+/// fills in the direction it reads, the word being sung lifts with a soft
+/// halo, and a highlight sweeps across the sung words every few seconds.
+/// `intensity` fades the whole effect with the line's lighting animation.
+#[allow(clippy::too_many_arguments)]
+fn paint_liquid_line(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    origin: Pos2,
+    galley: &std::sync::Arc<egui::Galley>,
+    boxes: &[WordBox],
+    fractions: &[f32],
+    style: &LiquidStyle,
+    intensity: f32,
+    time: f32,
+    fullscreen: bool,
+) {
+    let intensity = intensity.clamp(0.0, 1.0);
+    if intensity <= 0.01 || boxes.is_empty() {
+        return;
+    }
+    let offset = origin.to_vec2();
+    // The word being sung: the first word not yet completely filled.
+    let current = fractions.iter().position(|&fraction| fraction < 1.0);
+    let pop = current
+        .and_then(|index| {
+            fractions
+                .get(index)
+                .map(|&fraction| (fraction * std::f32::consts::PI).sin())
+        })
+        .unwrap_or(0.0);
+    let lift = vec2(0.0, -style.pop_lift * pop);
+
+    // A soft light behind the word being sung, growing as it fills.
+    if let Some(index) = current
+        && pop > 0.01
+        && let Some(word) = boxes.get(index)
+    {
+        let halo = Rect::from_center_size(
+            origin + word.rect.center().to_vec2() + lift,
+            word.rect.size() * vec2(2.0, 2.6) + vec2(24.0, 14.0),
+        );
+        super::glass::paint_bloom(ctx, painter, halo, style.glow, 0.34 * pop * intensity);
+    }
+
+    for (index, word) in boxes.iter().enumerate() {
+        let fraction = fractions.get(index).copied().unwrap_or(0.0);
+        if fraction <= 0.0 {
+            continue;
+        }
+        let lit = sung_part_local(word, fraction).translate(offset);
+        // Glow hugging the word being sung, before its sharp letters.
+        if pop > 0.01 && current == Some(index) {
+            let halo = with_alpha(style.glow, 0.20 * pop * intensity);
+            for shift in [
+                vec2(-1.6, 0.0),
+                vec2(1.6, 0.0),
+                vec2(0.0, -1.6),
+                vec2(0.0, 1.6),
+            ] {
+                painter
+                    .with_clip_rect(lit.translate(shift))
+                    .galley_with_override_text_color(origin + shift, galley.clone(), halo);
+            }
+        }
+        // The sharp lit letters in the liquid gradient.
+        paint_gradient(
+            painter,
+            origin,
+            galley,
+            lit,
+            lit,
+            style.top,
+            style.bottom,
+            style.bands,
+            intensity,
+        );
+    }
+
+    // The word being sung lifts and grows a little, drawn from the same
+    // letters scaled; the sharp layer stays underneath so its edges never
+    // thin out as the copy moves.
+    if let Some(index) = current
+        && pop > 0.01
+        && let (Some(word), Some(&fraction)) = (boxes.get(index), fractions.get(index))
+    {
+        let grow = 1.0 + style.pop_scale * pop;
+        let lifted = scaled(galley.clone(), grow);
+        let center = word.rect.center();
+        let at = origin + center.to_vec2() * (1.0 - grow) + lift;
+        let pop_point = |p: Pos2| origin + center.to_vec2() + lift + (p - center) * grow;
+        let lit_local = sung_part_local(word, fraction);
+        let lit = Rect::from_min_max(pop_point(lit_local.min), pop_point(lit_local.max));
+        let band = Rect::from_min_max(pop_point(word.rect.min), pop_point(word.rect.max));
+        // Halo around the lifted word.
+        let halo = with_alpha(style.glow, 0.24 * pop * intensity);
+        for shift in [
+            vec2(-1.8, 0.0),
+            vec2(1.8, 0.0),
+            vec2(0.0, -1.8),
+            vec2(0.0, 1.8),
+        ] {
+            painter
+                .with_clip_rect(lit.translate(shift))
+                .galley_with_override_text_color(at + shift, lifted.clone(), halo);
+        }
+        paint_gradient(
+            painter,
+            at,
+            &lifted,
+            lit,
+            band,
+            style.top,
+            style.bottom,
+            style.bands,
+            intensity,
+        );
+    }
+
+    // A highlight sweeps across the sung words every few seconds.
+    let cycle = if fullscreen { 4.6 } else { 5.2 };
+    let phase = (time / cycle).rem_euclid(1.0);
+    let sweep_time = 0.42;
+    if phase < sweep_time {
+        let sweep = phase / sweep_time;
+        let bounds = galley.rect.translate(offset);
+        let width = (bounds.height() * 1.5).clamp(36.0, 90.0);
+        let x = bounds.left() - width + (bounds.width() + 2.0 * width) * sweep;
+        let band = Rect::from_min_max(
+            pos2(x - width * 0.5, bounds.top() - 1.0),
+            pos2(x + width * 0.5, bounds.bottom() + 1.0),
+        );
+        let glow = with_alpha(
+            style.shimmer,
+            0.48 * (sweep * std::f32::consts::PI).sin() * intensity,
+        );
+        for (index, word) in boxes.iter().enumerate() {
+            let fraction = fractions.get(index).copied().unwrap_or(0.0);
+            if fraction <= 0.0 {
+                continue;
+            }
+            let lit = sung_part_local(word, fraction).translate(offset);
+            let clip = lit.intersect(band);
+            if clip.width() > 0.5 && clip.height() > 0.5 {
+                painter
+                    .with_clip_rect(clip)
+                    .galley_with_override_text_color(origin, galley.clone(), glow);
+            }
+        }
+    }
+}
+
+/// The flowing karaoke underline: a faint track, the filled part in the
+/// accent with a breathing head of light, filling in the direction the line
+/// reads.
+#[allow(clippy::too_many_arguments)]
+fn paint_liquid_underline(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    track: Rect,
+    progress: f32,
+    rtl: bool,
+    palette: &crate::theme::Palette,
+    lit: f32,
+    time: f32,
+) {
+    let lit = lit.clamp(0.0, 1.0);
+    if lit <= 0.01 || track.width() <= 1.0 {
+        return;
+    }
+    let radius = egui::CornerRadius::same((track.height() * 0.5).round().clamp(1.0, 4.0) as u8);
+    painter.rect_filled(track, radius, with_alpha(palette.accent, 0.16 * lit));
+    let progress = progress.clamp(0.0, 1.0);
+    let filled = track.width() * progress;
+    if filled <= 0.5 {
+        return;
+    }
+    let fill = if rtl {
+        Rect::from_min_max(pos2(track.right() - filled, track.top()), track.max)
+    } else {
+        Rect::from_min_size(track.min, vec2(filled, track.height()))
+    };
+    // Light spilling from the filled line onto the glass below it.
+    super::glass::paint_bloom(
+        ctx,
+        painter,
+        fill.expand2(vec2(18.0, track.height() * 3.2)),
+        palette.accent,
+        0.32 * lit,
+    );
+    let flow = 0.5 + 0.5 * (time * 1.1).sin();
+    let fill_color = blend(palette.accent, palette.accent_hover, 0.35 + 0.45 * flow);
+    painter.rect_filled(fill, radius, with_alpha(fill_color, 0.95 * lit));
+    // A small bead of light rides the end of the fill.
+    let head_x = if rtl { fill.left() } else { fill.right() };
+    let head = pos2(head_x, track.center().y);
+    let pulse = 0.5 + 0.5 * (time * 4.0).sin();
+    super::glass::paint_bloom(
+        ctx,
+        painter,
+        Rect::from_center_size(head, Vec2::splat(track.height() * (7.0 + 2.0 * pulse))),
+        palette.accent_hover,
+        0.55 * lit,
+    );
+    painter.circle_filled(
+        head,
+        track.height() * 0.95,
+        with_alpha(Color32::WHITE, 0.92 * lit),
+    );
+}
+
+/// The floating violet glass card behind the line being sung.
+fn paint_active_card(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: Rect,
+    palette: &crate::theme::Palette,
+    lit: f32,
+) {
+    let lit = lit.clamp(0.0, 1.0);
+    if lit <= 0.01 {
+        return;
+    }
+    super::glass::paint_bloom(
+        ctx,
+        painter,
+        rect.expand2(vec2(20.0, 14.0)),
+        palette.accent,
+        0.18 * lit,
+    );
+    let base = if palette.dark {
+        Color32::from_rgba_unmultiplied(0x38, 0x2f, 0x66, 0xcc)
+    } else {
+        Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xee)
+    };
+    let tint = if palette.dark { 0.22 } else { 0.10 };
+    let fill = with_alpha(super::glass::glass_tint(base, palette.accent, tint), lit);
+    let mut faded = *palette;
+    faded.shadow = with_alpha(palette.shadow, lit);
+    faded.outline = with_alpha(
+        palette.outline,
+        lit * if palette.dark { 1.45 } else { 1.15 },
+    );
+    super::glass::paint_card(painter, rect, super::glass::CARD_RADIUS, fill, &faded);
+}
+
 pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let fit = super::yielding_panel(
@@ -160,12 +615,25 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         .default_size(app.settings.lyrics_width)
         .size_range(fit.range.clone())
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.panel)
-                .inner_margin(Margin::symmetric(12, 12)),
-        );
+        .frame(Frame::new());
     let response = panel.show(ui, |ui| {
+        // A lavender-tinted glass card with a soft accent halo: the lyrics
+        // panel reads as the liquid one even beside the Queue.
+        let inset = super::glass::PANEL_INSET;
+        let halo = ui
+            .max_rect()
+            .shrink2(vec2(inset, inset))
+            .expand2(vec2(24.0, 18.0));
+        super::glass::paint_bloom(ui.ctx(), ui.painter(), halo, palette.accent, 0.22);
+        let fill = super::glass::glass_tint(palette.panel, palette.accent, 0.10);
+        let card = super::glass::floating_panel(ui, &palette, fill, inset);
+        ui.expand_to_include_rect(ui.max_rect());
+        let content = Rect::from_min_max(
+            pos2(card.left() + 8.0, card.top() + 8.0),
+            pos2(card.right() - 8.0, card.bottom() - 8.0),
+        );
+        let mut child = super::glass::child_ui(ui, content);
+        let ui = &mut child;
         let window_controls = super::window_controls_reservation(
             ui.ctx(),
             app.show_queue_panel,
@@ -331,12 +799,15 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
 
     let active = lyrics.active_line(now.position_ms);
     let follow = app.lyrics_following && app.lyrics_line_shown != Some(active);
-    // The line being sung is bold and in the accent colour; every other
+    // The line being sung is bold over the accent's liquid fill; every other
     // line is quiet, regular text, the same before and after it has been
-    // sung. A line takes 220 ms to light up or fade, as in omarchy-lyrics.
+    // sung. A line takes 220 ms to light up or fade.
     let quiet = palette.text.gamma_multiply(0.45);
     let progress =
         active.and_then(|index| line_progress(&lyrics, index, now.position_ms, now.duration_ms));
+    let ctx = ui.ctx().clone();
+    let time = lyric_time(&ctx);
+    let style = LiquidStyle::new(&palette, time, false);
     let scroll = crate::autoscroll::show(
         ui,
         "lyrics-scroll",
@@ -360,13 +831,12 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
             let mut last_bottom = 0.0;
             for (index, line) in lyrics.lines.iter().enumerate() {
                 let is_active = active == Some(index);
-                let lit = ui.ctx().animate_bool_with_time(
+                let lit = ctx.animate_bool_with_time(
                     egui::Id::unique("lyric-line").with(index),
                     is_active,
-                    crate::motion::seconds(ui.ctx(), LIGHT_UP_SECONDS),
+                    crate::motion::seconds(&ctx, LIGHT_UP_SECONDS),
                 );
-                let color = blend(quiet, palette.accent, lit);
-                let font = if lit > 0.5 {
+                let font = if is_active || lit > 0.5 {
                     theme::bold(LINE_SIZE)
                 } else {
                     theme::regular(LINE_SIZE)
@@ -382,61 +852,72 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     Sense::hover()
                 };
-                // The sung line sits in a soft violet glass pill, and a
-                // thin sweep under its words fills up to the next line, like
-                // a karaoke underline. Quiet lines keep the same margins so
-                // nothing shifts as the highlight moves.
-                let row = egui::Frame::new()
-                    .fill(palette.accent.gamma_multiply(0.11 * lit))
-                    .stroke(egui::Stroke::new(
-                        1.0,
-                        palette.accent.gamma_multiply(0.28 * lit),
-                    ))
-                    .corner_radius(egui::CornerRadius::same(8))
-                    .inner_margin(egui::Margin::symmetric(10, 6))
-                    .show(ui, |ui| {
-                        if crate::bidi::is_rtl(text) {
-                            let galley = crate::bidi::layout(
-                                ui.painter(),
-                                text,
-                                font,
-                                color,
-                                ui.available_width(),
-                                usize::MAX,
-                                None,
-                            );
-                            ui.add(egui::Label::new(galley).sense(sense))
-                        } else {
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(text).font(font).color(color))
-                                    .sense(sense),
-                            )
-                        }
-                    });
-                let response = row.inner;
+                // The sung line sits in a violet glass pill with a liquid
+                // karaoke fill over its words and a flowing underline; quiet
+                // lines keep the same margins so nothing shifts as the
+                // highlight moves.
+                let pad_x = 10.0;
+                let pad_top = 7.0;
+                let pad_bottom = 11.0;
+                let row_width = ui.available_width().max(40.0);
+                let text_width = (row_width - pad_x * 2.0).max(1.0);
+                let galley = crate::bidi::layout(
+                    ui.painter(),
+                    text,
+                    font,
+                    Color32::PLACEHOLDER,
+                    text_width,
+                    usize::MAX,
+                    None,
+                );
+                let row_height = galley.size().y + pad_top + pad_bottom;
+                let (rect, response) = ui.allocate_exact_size(vec2(row_width, row_height), sense);
+                let painter = ui.painter();
+                if lyrics.synced && response.hovered() && !is_active && lit < 0.05 {
+                    painter.rect_filled(
+                        rect,
+                        egui::CornerRadius::same(super::glass::CARD_RADIUS),
+                        with_alpha(palette.surface, 0.55),
+                    );
+                }
+                if lit > 0.01 {
+                    paint_active_card(&ctx, painter, rect, &palette, lit);
+                }
+                let content = Rect::from_min_max(
+                    pos2(rect.left() + pad_x, rect.top() + pad_top),
+                    pos2(rect.right() - pad_x, rect.bottom() - pad_bottom),
+                );
+                let origin = match galley.job.halign {
+                    Align::RIGHT => pos2(content.right(), content.top()),
+                    Align::Center => pos2(content.center().x, content.top()),
+                    _ => content.left_top(),
+                };
+                if is_active && let Some(progress) = progress {
+                    let base = blend(quiet, palette.accent, lit * 0.42);
+                    painter.galley_with_override_text_color(origin, galley.clone(), base);
+                    let fractions = word_progress(text, progress);
+                    let boxes = word_boxes(&galley, text);
+                    paint_liquid_line(
+                        &ctx, painter, origin, &galley, &boxes, &fractions, &style, lit, time,
+                        false,
+                    );
+                    let rtl = crate::bidi::is_rtl(text);
+                    let underline = Rect::from_min_size(
+                        pos2(rect.left() + 12.0, rect.bottom() - 6.5),
+                        vec2((rect.width() - 24.0).max(1.0), 2.5),
+                    );
+                    paint_liquid_underline(
+                        &ctx, painter, underline, progress, rtl, &palette, lit, time,
+                    );
+                } else {
+                    painter.galley_with_override_text_color(
+                        origin,
+                        galley.clone(),
+                        blend(quiet, palette.accent, lit),
+                    );
+                }
                 crate::autoscroll::row(ui, &response);
-                let rect = row.response.rect;
                 if is_active {
-                    if let Some(progress) = progress {
-                        let bar = Rect::from_min_size(
-                            pos2(rect.left() + 10.0, rect.bottom() - 4.0),
-                            vec2((rect.width() - 20.0).max(1.0), 2.0),
-                        );
-                        let painter = ui.painter();
-                        painter.rect_filled(
-                            bar,
-                            egui::CornerRadius::same(1),
-                            palette.accent.gamma_multiply(0.16 * lit),
-                        );
-                        painter.rect_filled(
-                            Rect::from_min_size(
-                                bar.min,
-                                vec2(bar.width() * progress, bar.height()),
-                            ),
-                            egui::CornerRadius::same(1),
-                            palette.accent.gamma_multiply(0.9 * lit),
-                        );
-                    }
                     sung_center = Some(rect.center().y);
                     sung_height = rect.height();
                 }
@@ -495,7 +976,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
 
 pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(theme::Palette::dark().window))
+        .frame(Frame::new())
         .show(ui, |ui| {
             let rect = ui.max_rect();
             background(app, ui, rect);
@@ -510,7 +991,7 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
                 pos2(rect.center().x + width / 2.0, rect.bottom()),
             );
             let mut content = ui.new_child(UiBuilder::new().max_rect(region));
-            fullscreen_header(app, &mut content);
+            paint_header(app, &mut content);
             content.add_space(20.0);
             track_heading(app, &mut content);
             content.add_space(16.0);
@@ -534,7 +1015,7 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         pos2(rect.right() - 48.0, rect.bottom() - 40.0),
     );
     let mut header = ui.new_child(UiBuilder::new().max_rect(outer));
-    fullscreen_header(app, &mut header);
+    paint_header(app, &mut header);
     let below = Rect::from_min_max(
         pos2(outer.left(), header.min_rect().bottom() + 24.0),
         outer.max,
@@ -683,26 +1164,25 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     let Some(now) = app.now_playing() else {
         return;
     };
+    let palette = theme::Palette::dark();
     let side = column.width();
     let cover = Rect::from_min_size(column.min, vec2(side, side));
-    let radius = 10.0;
-    ui.painter().add(
-        egui::epaint::Shadow {
-            offset: [0, 18],
-            blur: 48,
-            spread: 0,
-            color: Color32::from_black_alpha(140),
-        }
-        .as_shape(cover, radius),
-    );
+    let radius = super::glass::CARD_RADIUS + 2;
+    super::glass::paint_card(ui.painter(), cover, radius, Color32::TRANSPARENT, &palette);
     widgets::playing_cover(
         ui,
-        &theme::Palette::dark(),
+        &palette,
         app.backend.art(),
         "fullscreen-lyrics",
         now.art_url.as_deref().or(now.art_small.as_deref()),
         cover,
-        radius,
+        f32::from(radius),
+    );
+    super::glass::paint_rim(
+        ui.painter(),
+        cover,
+        egui::CornerRadius::same(radius),
+        &palette,
     );
     let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 18.0), column.max);
     let mut text = ui.new_child(
@@ -734,93 +1214,66 @@ fn fullscreen_content_width(viewport_width: f32) -> f32 {
     (viewport_width * 0.72).clamp(400.0, 960.0).min(available)
 }
 
-fn preferred_backdrop_art(small: Option<String>, large: Option<String>) -> Option<String> {
-    small.or(large)
-}
-
+/// Paints the full-screen lyric backdrop: the playing art blurred and slowly
+/// breathing behind drifting colour lights, under a dark reading veil.
 fn background(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
     theme::apply_local(ui, &theme::Palette::dark());
-    let art = app
-        .now_playing()
-        .and_then(|now| preferred_backdrop_art(now.art_small, now.art_url));
-    let painter = ui.painter().with_clip_rect(rect);
-    let image = app
-        .lyrics_backdrop
-        .texture(ui.ctx(), app.backend.art(), art.as_deref())
-        .map(|texture| (texture.id(), texture.resolution_vec2()));
-    // Art that fills its picture is one layer the size of the window, already
-    // as dark as it ends up. The art, a veil and a gradient were three, and
-    // every frame draws them all again, whatever small thing moved.
-    let (tint, veil) = backdrop_layers(image.map(|_| app.lyrics_backdrop.is_opaque()));
-    if let (Some((texture, size)), Some(tint)) = (image, tint) {
-        let uv = cover_uv(rect.size(), size);
-        let tint = tint.map(Color32::from_gray);
-        painter.add(shaded_image(texture, rect, uv, tint));
-    }
-    if let Some(veil) = veil {
-        let [top, bottom] = veil.map(Color32::from_black_alpha);
-        painter.add(widgets::vertical_gradient(rect, top, bottom));
-    }
+    super::glass::paint_lyrics_backdrop(app, ui, rect);
 }
 
-/// How much of its light the backdrop keeps at the top of the view and at
-/// the bottom. It darkens downwards, so the words and the player bar read
-/// over any cover.
-const BACKDROP_LIGHT: [f32; 2] = [135.0 / 255.0, 135.0 / 255.0 * 160.0 / 255.0];
+/// How long the full-screen header stays in view after the pointer, keys or
+/// scrolling were last used, before it fades away.
+const CHROME_HOLD_SECONDS: f64 = 2.8;
 
-/// The tint of the blurred art before anything darkens it.
-const BACKDROP_ART: u8 = 180;
+/// The full-screen header fades out after a few quiet seconds so the words
+/// and the art are left on their own, and fades back in as soon as anything
+/// is moved or pressed.
+fn paint_header(app: &mut App, ui: &mut egui::Ui) {
+    let opacity = chrome_opacity(ui.ctx());
+    ui.scope(|ui| {
+        ui.multiply_opacity(opacity);
+        fullscreen_header(app, ui);
+    });
+}
 
-/// What the backdrop paints, each as its shade at the top and at the bottom
-/// of the view: the tint of the blurred art, and black over the whole view.
-///
-/// `art` is whether the art fills its whole picture, `None` while there is
-/// no art. Art that does is tinted as dark as the black would make it and
-/// needs no black: one layer the size of the window instead of two. A cover
-/// with see-through parts shows the window through them, which only the
-/// black darkens, so it keeps its own tint and the black over it. Without
-/// art the black lies over the bare window.
-fn backdrop_layers(art: Option<bool>) -> (Option<[u8; 2]>, Option<[u8; 2]>) {
-    let black = BACKDROP_LIGHT.map(|light| (255.0 * (1.0 - light)).round() as u8);
-    match art {
-        Some(true) => {
-            let tint = |light: f32| (f32::from(BACKDROP_ART) * light).round() as u8;
-            (Some(BACKDROP_LIGHT.map(tint)), None)
+/// How visible the full-screen header is right now, from 0 to 1: fully
+/// shown while there has been input in the last [`CHROME_HOLD_SECONDS`],
+/// then animated down to nothing.
+fn chrome_opacity(ctx: &egui::Context) -> f32 {
+    let now = ctx.input(|input| input.time);
+    let active = ctx.input(|input| {
+        input.pointer.is_moving()
+            || input.pointer.any_down()
+            || input.smooth_scroll_delta != Vec2::ZERO
+            || input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key { pressed: true, .. } | egui::Event::Text(_)
+                )
+            })
+    });
+    let last = ctx.data_mut(|data| {
+        let last =
+            data.get_temp_mut_or_insert_with(egui::Id::unique("lyrics-chrome-active"), || now);
+        if active || now - *last > 60.0 {
+            *last = now;
         }
-        Some(false) => (Some([BACKDROP_ART; 2]), Some(black)),
-        None => (None, Some(black)),
+        *last
+    });
+    let quiet = (now - last).max(0.0);
+    if quiet < CHROME_HOLD_SECONDS {
+        // Wake up again when the hold runs out, so the fade starts on time
+        // even if nothing else asks for another frame.
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+            CHROME_HOLD_SECONDS - quiet,
+        ));
     }
-}
-
-/// `texture` over `rect`, cut to `uv` and tinted from `top` down to `bottom`.
-fn shaded_image(
-    texture: egui::TextureId,
-    rect: Rect,
-    uv: Rect,
-    [top, bottom]: [Color32; 2],
-) -> egui::Shape {
-    let mut mesh = egui::Mesh::with_texture(texture);
-    for (pos, uv, color) in [
-        (rect.left_top(), uv.left_top(), top),
-        (rect.right_top(), uv.right_top(), top),
-        (rect.right_bottom(), uv.right_bottom(), bottom),
-        (rect.left_bottom(), uv.left_bottom(), bottom),
-    ] {
-        mesh.vertices.push(egui::epaint::Vertex { pos, uv, color });
-    }
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    egui::Shape::mesh(mesh)
-}
-
-fn cover_uv(view: egui::Vec2, image: egui::Vec2) -> Rect {
-    let ratio = (view.x / view.y.max(1.0)) / (image.x / image.y.max(1.0));
-    let size = if ratio > 1.0 {
-        vec2(1.0, 1.0 / ratio)
-    } else {
-        vec2(ratio, 1.0)
-    };
-    Rect::from_center_size(pos2(0.5, 0.5), size)
+    let shown = quiet < CHROME_HOLD_SECONDS;
+    ctx.animate_bool_with_time(
+        egui::Id::unique("lyrics-chrome-shown"),
+        shown,
+        crate::motion::seconds(ctx, 0.55),
+    )
 }
 
 fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
@@ -954,6 +1407,14 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
     };
 
+    // Full screen is always over a dark backdrop, but the accent follows the
+    // chosen theme, lifted toward white so it glows on the dark glass.
+    let accent_palette = {
+        let mut themed = palette;
+        themed.accent = app.palette.accent;
+        themed.accent_hover = blend(themed.accent, Color32::WHITE, 0.30);
+        themed
+    };
     let active = lyrics.active_line(now.position_ms);
     // A Follow click resets the remembered line after drawing. Other frames
     // record the shown line before any line-click action restores following.
@@ -1007,6 +1468,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
             let mut sung_center = None;
             let mut sung_height = 0.0;
             let mut last_bottom = 0.0;
+            let time = lyric_time(ui.ctx());
             for (index, line) in lyrics.lines.iter().enumerate() {
                 let is_active = active == Some(index);
                 let lit = ui.ctx().animate_bool_with_time(
@@ -1015,7 +1477,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     crate::motion::seconds(ui.ctx(), 0.3),
                 );
                 let color = if lyrics.synced {
-                    blend(quiet, app.palette.accent, lit)
+                    blend(quiet, accent_palette.accent, lit)
                 } else {
                     palette.text
                 };
@@ -1035,68 +1497,89 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     line.text.as_str()
                 };
+                let galley = crate::bidi::layout(
+                    ui.painter(),
+                    text,
+                    font,
+                    Color32::PLACEHOLDER,
+                    wrap,
+                    usize::MAX,
+                    None,
+                );
+                let galley = scaled(galley, scale);
                 // Untimed words have nowhere to jump to, but a click on them
                 // is still on a line, so it must not reach the backdrop.
                 let sense = Sense::click();
-                let galley =
-                    crate::bidi::layout(ui.painter(), text, font, color, wrap, usize::MAX, None);
-                let galley = scaled(galley, scale);
-                let center = ui.cursor().top() + galley.size().y * 0.5;
-                let edge = ((center - viewport.top()).min(viewport.bottom() - center)
-                    / (size * 2.0))
-                    .clamp(0.0, 1.0);
-                let progress = is_active
-                    .then(|| line_progress(&lyrics, index, now.position_ms, now.duration_ms))
-                    .flatten();
-                let response = ui
-                    .scope(|ui| {
-                        ui.multiply_opacity(edge * edge * (3.0 - 2.0 * edge));
-                        if lyrics.synced && lit > 0.0 {
-                            // A soft violet bloom sits behind the line being
-                            // sung, two rounded layers standing in for a blur.
-                            let row = Rect::from_min_size(ui.cursor().min, galley.size());
-                            let painter = ui.painter();
-                            painter.rect_filled(
-                                row.expand2(vec2(16.0, 7.0)),
-                                egui::CornerRadius::same(14),
-                                app.palette.accent.gamma_multiply(0.055 * lit),
-                            );
-                            painter.rect_filled(
-                                row.expand2(vec2(8.0, 3.0)),
-                                egui::CornerRadius::same(10),
-                                app.palette.accent.gamma_multiply(0.075 * lit),
-                            );
-                        }
-                        let response = ui.add(egui::Label::new(galley).sense(sense));
-                        if let Some(progress) = progress
-                            && lyrics.synced
-                            && lit > 0.0
-                        {
-                            // The karaoke sweep under the words fills up as
-                            // the line is sung.
-                            let track = Rect::from_min_size(
-                                pos2(response.rect.left(), response.rect.bottom() + 6.0),
-                                vec2(response.rect.width().max(56.0), 3.0),
-                            );
-                            let painter = ui.painter();
-                            painter.rect_filled(
-                                track,
-                                egui::CornerRadius::same(2),
-                                app.palette.accent.gamma_multiply(0.16 * lit),
-                            );
-                            painter.rect_filled(
-                                Rect::from_min_size(
-                                    track.min,
-                                    vec2(track.width() * progress, track.height()),
-                                ),
-                                egui::CornerRadius::same(2),
-                                app.palette.accent.gamma_multiply(0.92 * lit),
-                            );
-                        }
-                        response
-                    })
-                    .inner;
-                let rect = response.rect;
+                let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
+                // A line fades out as it nears or leaves the view, so a row
+                // half cut by the viewport edge never shows a hard slice.
+                let room = (rect.top() - viewport.top()).min(viewport.bottom() - rect.bottom());
+                let edge = (room / (size * 1.6)).clamp(0.0, 1.0);
+                let fade = edge * edge * (3.0 - 2.0 * edge);
+                let origin = match galley.job.halign {
+                    Align::RIGHT => rect.right_top(),
+                    Align::Center => rect.center_top(),
+                    _ => rect.left_top(),
+                };
+                let mut painter = ui.painter().clone();
+                painter.multiply_opacity(fade);
+                if is_active && lyrics.synced && lit > 0.0 {
+                    // A wide violet haze and a flowing karaoke fill: the
+                    // sung words glow in a white-to-violet gradient, the
+                    // word being sung lifts, and a bead of light rides the
+                    // underline.
+                    super::glass::paint_bloom(
+                        ui.ctx(),
+                        &painter,
+                        rect.expand2(vec2(70.0, 30.0)),
+                        accent_palette.accent,
+                        0.26 * lit,
+                    );
+                    painter.galley_with_override_text_color(
+                        origin,
+                        galley.clone(),
+                        blend(quiet, accent_palette.accent, lit * 0.40),
+                    );
+                    let style = LiquidStyle::new(&accent_palette, time, true);
+                    let progress = line_progress(&lyrics, index, now.position_ms, now.duration_ms);
+                    let fractions = match progress {
+                        Some(progress) => word_progress(text, progress),
+                        None => vec![1.0; words(text).len()],
+                    };
+                    let boxes = word_boxes(&galley, text);
+                    paint_liquid_line(
+                        ui.ctx(),
+                        &painter,
+                        origin,
+                        &galley,
+                        &boxes,
+                        &fractions,
+                        &style,
+                        lit,
+                        time,
+                        true,
+                    );
+                    if let Some(progress) = progress {
+                        let rtl = crate::bidi::is_rtl(text);
+                        let thickness = (size * 0.075).clamp(2.5, 4.0);
+                        let track = Rect::from_min_size(
+                            pos2(rect.left(), rect.bottom() + thickness * 2.4),
+                            vec2(rect.width().max(56.0), thickness),
+                        );
+                        paint_liquid_underline(
+                            ui.ctx(),
+                            &painter,
+                            track,
+                            progress,
+                            rtl,
+                            &accent_palette,
+                            lit,
+                            time,
+                        );
+                    }
+                } else {
+                    painter.galley_with_override_text_color(origin, galley.clone(), color);
+                }
                 if is_active {
                     sung_center = Some(rect.center().y);
                     sung_height = rect.height();
@@ -1165,7 +1648,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fullscreen_content_width, line_progress, preferred_backdrop_art};
+    use super::{fullscreen_content_width, line_progress};
     use crate::lyrics::{Line, Lyrics};
 
     fn lyric(at_ms: Option<u32>, text: &str) -> Line {
@@ -1361,47 +1844,221 @@ mod tests {
         output.textures_delta.clear();
     }
 
-    /// The backdrop is one layer as dark as the three it was: the art at 180
-    /// of 255, under black at 120, under a gradient to black that reached 95
-    /// at the bottom. Without art the same black lies over the bare window.
+    /// Karaoke timing is shared across the words of a line by how many
+    /// letters each has: at five elevenths of the way through "one two
+    /// three", the first word is done, the second is two thirds sung, and
+    /// the long last word has not started.
     #[test]
-    fn the_backdrop_is_one_layer_as_dark_as_the_three_it_was() {
-        let veiled = 1.0 - 120.0 / 255.0;
-        let shaded = veiled * (1.0 - 95.0 / 255.0);
-        let (tint, veil) = super::backdrop_layers(Some(true));
-        let art = |light: f32| (180.0 * light).round() as u8;
-        assert_eq!(tint, Some([art(veiled), art(shaded)]));
-        assert_eq!(tint, Some([95, 60]));
-        assert_eq!(veil, None, "art that fills its picture needs no black");
-        assert_eq!(super::backdrop_layers(None), (None, Some([120, 170])));
+    fn word_timing_follows_each_words_length() {
+        assert_eq!(
+            super::words("one two  three"),
+            vec![(0, 3), (4, 7), (9, 14)]
+        );
+        assert_eq!(super::words("   "), Vec::<(usize, usize)>::new());
+        assert_eq!(super::words("single"), vec![(0, 6)]);
+        // "one two three" weighs 3 + 3 + 5 = 11 characters.
+        assert_eq!(
+            super::word_progress("one two three", 0.0),
+            vec![0.0, 0.0, 0.0]
+        );
+        let early = super::word_progress("one two three", 2.0 / 11.0);
+        assert!((early[0] - 2.0 / 3.0).abs() < 1e-5, "{early:?}");
+        assert_eq!(&early[1..], &[0.0, 0.0]);
+        let middle = super::word_progress("one two three", 5.0 / 11.0);
+        assert!((middle[0] - 1.0).abs() < 1e-5, "{middle:?}");
+        assert!((middle[1] - 2.0 / 3.0).abs() < 1e-5, "{middle:?}");
+        assert!(middle[2].abs() < 1e-5, "{middle:?}");
+        assert_eq!(
+            super::word_progress("one two three", 1.0),
+            vec![1.0, 1.0, 1.0]
+        );
+        // Beyond the line the fill stays full.
+        assert_eq!(super::word_progress("one two", 1.5), vec![1.0, 1.0]);
+        assert!(super::word_progress("", 0.5).is_empty());
     }
 
-    /// A cover with see-through parts shows the window through them, and
-    /// only black over the whole view darkens that. So it is the art at 180
-    /// under the two blacks as one, which leaves the art as dark as before.
+    /// Every word gets a box over its glyphs: in reading order on a left to
+    /// right line, wrapped onto a second row when the column is narrow, and
+    /// with the first word on the right for Arabic. A right-to-left word
+    /// fills from its right edge.
     #[test]
-    fn a_see_through_cover_keeps_the_black_over_it() {
-        let (tint, veil) = super::backdrop_layers(Some(false));
-        assert_eq!(tint, Some([180, 180]));
-        assert_eq!(veil, Some([120, 170]));
-        let under = |veil: u8| (180.0 * (1.0 - f32::from(veil) / 255.0)).round() as u8;
-        let (whole, _) = super::backdrop_layers(Some(true));
-        assert_eq!(whole, Some([under(120), under(170)]));
+    fn word_boxes_wrap_and_mirror_right_to_left_lines() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let painter = ui.painter().clone();
+            let font = crate::theme::bold(24.0);
+            let text = "one two three";
+            let galley = crate::bidi::layout(
+                &painter,
+                text,
+                font.clone(),
+                egui::Color32::WHITE,
+                500.0,
+                usize::MAX,
+                None,
+            );
+            let boxes = super::word_boxes(&galley, text);
+            assert_eq!(boxes.len(), 3);
+            for pair in boxes.windows(2) {
+                assert!(pair[0].rect.right() <= pair[1].rect.left(), "{pair:?}");
+            }
+            for word in &boxes {
+                assert!(
+                    word.rect.width() > 0.0 && word.rect.height() > 0.0,
+                    "{word:?}"
+                );
+                assert!(!word.rtl, "{word:?}");
+            }
+            // A narrow column wraps the last word onto a later row.
+            let wrapped = crate::bidi::layout(
+                &painter,
+                text,
+                font.clone(),
+                egui::Color32::WHITE,
+                120.0,
+                usize::MAX,
+                None,
+            );
+            let wrapped_boxes = super::word_boxes(&wrapped, text);
+            assert!(wrapped.rows.len() >= 2);
+            assert!(
+                wrapped_boxes[2].rect.top() >= wrapped_boxes[0].rect.bottom(),
+                "{wrapped_boxes:?}"
+            );
+            // Arabic words keep their byte order but are drawn right to
+            // left, so boxes descend in x and fill from the right.
+            let rtl_text = "واحد اثنان";
+            let rtl = crate::bidi::layout(
+                &painter,
+                rtl_text,
+                font,
+                egui::Color32::WHITE,
+                500.0,
+                usize::MAX,
+                None,
+            );
+            let rtl_boxes = super::word_boxes(&rtl, rtl_text);
+            assert_eq!(rtl_boxes.len(), 2);
+            assert!(rtl_boxes.iter().all(|word| word.rtl), "{rtl_boxes:?}");
+            assert!(
+                rtl_boxes[0].rect.left() >= rtl_boxes[1].rect.right(),
+                "{rtl_boxes:?}"
+            );
+            let part = super::sung_part_local(&rtl_boxes[0], 0.5);
+            assert!((part.right() - rtl_boxes[0].rect.right()).abs() < 0.01);
+            assert!((part.width() - rtl_boxes[0].rect.width() * 0.5).abs() < 0.01);
+            // A left-to-right word fills from its left edge.
+            let ltr_part = super::sung_part_local(&boxes[0], 0.5);
+            assert!((ltr_part.left() - boxes[0].rect.left()).abs() < 0.01);
+        });
+        output.textures_delta.clear();
     }
 
+    /// Fading a colour keeps its hue and saturation and scales only its
+    /// alpha, clamped to stay opaque at most.
     #[test]
-    fn fullscreen_backdrop_prefers_small_art_with_large_art_as_fallback() {
-        let small = "small".to_string();
-        let large = "large".to_string();
-        assert_eq!(
-            preferred_backdrop_art(Some(small.clone()), Some(large.clone())),
-            Some(small)
+    fn fading_a_colour_only_touches_its_alpha() {
+        let color = egui::Color32::from_rgb(200, 120, 60);
+        assert_eq!(super::with_alpha(color, 1.0), color);
+        let half = super::with_alpha(color, 0.5);
+        let [r, g, b, a] = half.to_srgba_unmultiplied();
+        assert_eq!(a, 128);
+        assert!(
+            (i32::from(r) - 200).abs() <= 1
+                && (i32::from(g) - 120).abs() <= 1
+                && (i32::from(b) - 60).abs() <= 1,
+            "{half:?}"
         );
-        assert_eq!(
-            preferred_backdrop_art(None, Some(large.clone())),
-            Some(large)
-        );
-        assert_eq!(preferred_backdrop_art(None, None), None);
+        let clamped = super::with_alpha(half, 2.0);
+        assert_eq!(clamped.a(), 128);
+    }
+
+    /// The full-screen header is fully shown while there is input, fades
+    /// away after a quiet spell, and comes back when a key is pressed.
+    #[test]
+    fn the_fullscreen_header_fades_after_a_quiet_spell_and_wakes_on_input() {
+        let ctx = egui::Context::default();
+        let step = |time: f64, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut opacity = 0.0;
+            ctx.run_ui(input, |ui| {
+                opacity = super::chrome_opacity(ui.ctx());
+            })
+            .textures_delta
+            .clear();
+            opacity
+        };
+        let hold = super::CHROME_HOLD_SECONDS;
+        assert_eq!(step(0.0, Vec::new()), 1.0);
+        let mut time = 0.0;
+        let mut fading = false;
+        let mut hidden = None;
+        // Step in frames like the app at 30 fps: nothing changes inside the
+        // hold, the fade passes through partial values, and it ends at zero.
+        while time < 10.0 {
+            time += 1.0 / 30.0;
+            let opacity = step(time, Vec::new());
+            if time < hold {
+                assert_eq!(opacity, 1.0, "still fully shown at {time:.2}s");
+            } else if opacity > 0.05 && opacity < 0.95 {
+                fading = true;
+            } else if opacity == 0.0 {
+                hidden = Some(time);
+                break;
+            }
+        }
+        assert!(fading, "the header fades smoothly rather than snapping");
+        let hidden = hidden.expect("the header hides once the spell is quiet");
+        // A key press wakes it: the header fades back in, stays while input
+        // keeps coming, then fades out again after the next quiet spell.
+        let key = egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let wake = hidden + 0.1;
+        let first = step(wake, vec![key]);
+        assert!(first < 1.0, "wakes from hidden, not snapped: {first}");
+        time = wake;
+        let mut back_shown = None;
+        while time < wake + 4.0 {
+            time += 1.0 / 30.0;
+            let back = step(time, Vec::new());
+            if time < wake + hold - 0.1 {
+                assert!(back > 0.0, "visible again at {time:.2}s");
+            }
+            if back == 1.0 {
+                back_shown = Some(time);
+                break;
+            }
+        }
+        assert!(back_shown.is_some(), "fades back to full after a key press");
+        let mut fading_again = false;
+        let mut hidden_again = false;
+        while time < wake + hold + 4.0 {
+            time += 1.0 / 30.0;
+            let opacity = step(time, Vec::new());
+            if time < wake + hold - 0.05 {
+                assert_eq!(opacity, 1.0, "stays shown at {time:.2}s");
+            } else if opacity > 0.05 && opacity < 0.95 {
+                fading_again = true;
+            } else if opacity == 0.0 {
+                hidden_again = true;
+                break;
+            }
+        }
+        assert!(fading_again, "fades out again smoothly after going quiet");
+        assert!(hidden_again, "hides again after the second quiet spell");
     }
 
     #[test]

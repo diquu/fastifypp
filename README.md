@@ -4,7 +4,7 @@
 
 <h1 align="center">fastify++</h1>
 
-<p align="center"><strong>Fast Spotify, Hazy feel.</strong><br>A native Rust Spotify client, forked from <a href="https://github.com/crmne/spotifast">Spotifast</a>, with a violet-glass look, lyrics-first polish, and a lighter, cleaner interface.</p>
+<p align="center"><strong>Fast Spotify, frosted glass and liquid lyrics.</strong><br>A native Rust Spotify client, forked from <a href="https://github.com/crmne/spotifast">Spotifast</a>, with a liquid glass look, karaoke lyrics, and a lighter, cleaner interface.</p>
 
 <p align="center">
   <a href="https://github.com/diquu/fastifypp"><strong>Repository</strong></a> |
@@ -16,20 +16,29 @@
 > [!NOTE]
 > **fastify++** is an independent, community fork focused on visual and interaction polish.
 > It keeps Spotifast's native playback core and Spotify Connect support, removes the MilkDrop
-> visualizer and the player-bar background visualizer, and adds a Hazy-inspired theme plus
-> a Liquid Lyrics-inspired lyrics experience. It is not affiliated with Spotify or with the
-> upstream Spotifast maintainer.
+> visualizer and the player-bar background visualizer, and adds a liquid glass interface over
+> blurred album art plus a Liquid Lyrics-inspired karaoke experience. It is not affiliated with
+> Spotify or with the upstream Spotifast maintainer.
 
 ## What's new in fastify++
 
-- **Hazy-inspired look.** Translucent charcoal surfaces, a violet accent (`#a78bfa`), soft bloom
-  defaults, and a matching lilac-tinted light palette. Rounded, calm controls throughout.
-- **Liquid Lyrics-inspired lyrics.** The lyrics panel and full-screen view highlight the active
-  line with a violet glow and a karaoke-style progress underline driven by line timing,
-  with smoother typography and a cleaner header.
+- **Liquid glass look.** Translucent glass panels for the sidebar, top bar, queue, friends, and
+  player bar float as rounded cards with hairline rims and soft shadows over a full-window,
+  blurred album-art backdrop. Colours follow the playing cover, with a violet accent (`#a78bfa`),
+  soft bloom, and a matching lilac-tinted light palette. Demo covers are bundled so the glass
+  and wallpaper show without a network connection.
+- **Liquid Lyrics-inspired karaoke.** The sung line sits in a glowing glass card. In the lyrics
+  panel and full screen, each word fills in the direction it reads (right to left included)
+  with a flowing white-to-violet gradient, halo and glow, a gentle lift and pop on the word
+  being sung, a sweeping shimmer, and a flowing liquid underline with a bead of light.
+- **Full-screen lyrics.** The playing art slowly breathes behind the words as drifting colour
+  lights. Rows wrap and grow with the sung line, fade out smoothly at the viewport edges, and
+  scroll with an eased follow. The cover floats in a glass-rimmed card, and the header fades
+  away after a few quiet seconds, then returns as soon as you move or press a key.
 - **EeveeSpotify-inspired polish.** Glassier header and player bar, softer pill controls,
-  clearer visual hierarchy, and a proper About/Credits panel. EeveeSpotifyReincarnated is used
-  strictly as a visual and UX reference; no GPL code was copied.
+  clearer visual hierarchy, and a proper About/Credits panel that credits Diquu and the projects
+  this fork builds on. EeveeSpotifyReincarnated is used strictly as a visual and UX reference;
+  no GPL code was copied.
 - **Less clutter.** MilkDrop was removed completely (dependencies, modules, UI, tests, and
   build pieces), and the background visualizer behind the player bar is gone. The Winamp mini
   player keeps its own spectrum and oscilloscope displays.
@@ -43,7 +52,7 @@
 |---|---|
 | **Library and search** | Browse playlists, Liked Songs, albums, artists, and podcasts. Discover upcoming albums on artist pages and open their countdown to pre-save. Search the catalogue and edit playlists you own. Copy a song's link, title, or artists from its menu. |
 | **Local files** | Play the local files your playlists list from a folder you choose in Settings, at any sample rate. Names show spaces and accents correctly, including in cached playlists. |
-| **Lyrics** | Lyrics from Spotify when the playback session is signed in, with LRCLIB as fallback. Timed lyrics follow the song, support click-to-seek, and have a dedicated full-screen view. Temporary LRCLIB overloads retry and search; older cached lyrics remain available during outages. |
+| **Lyrics** | Lyrics from Spotify when the playback session is signed in, with LRCLIB as fallback. Timed lyrics follow the song with word-by-word liquid karaoke fill, glow, and click-to-seek, and open into a full-screen view over blurred art. Temporary LRCLIB overloads retry and search; older cached lyrics remain available during outages. |
 | **Spotify Connect** | Play on this computer or control playback on your other devices, including Google Cast speakers and groups. Cast devices appear as they are discovered; frequently and recently chosen outputs rise to the top. Remote volume keeps your chosen level while Spotify updates. |
 | **Queue** | Add songs to the queue, or choose **Play next** to put a song or selection first when playing on this computer. |
 | **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. |
@@ -149,19 +158,21 @@ guidelines that still apply to the shared core.
 
 ## Credits and acknowledgements
 
-**fastify++** stands on the shoulders of these projects:
+**fastify++** is built by [Diquu](https://github.com/diquu) and stands on the shoulders of these projects:
 
-- **Spotifast** by Carmine Paolino ([crmne/spotifast](https://github.com/crmne/spotifast)) —
+- **fastify++** by Diquu ([diquu/fastifypp](https://github.com/diquu/fastifypp)): the fork's liquid
+  glass interface, liquid karaoke lyrics, full-screen presentation, and About panel.
+- **Spotifast** by Carmine Paolino ([crmne/spotifast](https://github.com/crmne/spotifast)):
   the upstream application, native Rust/egui core, librespot playback, Spotify Connect,
   Winamp mini player, localization, and documentation. MIT licensed.
-- **Hazy** by Astromations ([Astromations/Hazy](https://github.com/Astromations/Hazy)) —
+- **Hazy** by Astromations ([Astromations/Hazy](https://github.com/Astromations/Hazy)):
   visual direction inspiration: translucent surfaces, soft bloom, and violet accents.
   fastify++ contains no Hazy code.
-- **Liquid Lyrics** by NMWplays ([NMWplays/Liquid-Lyrics](https://github.com/NMWplays/Liquid-Lyrics)) —
-  interaction inspiration for lyric highlighting, progress, and full-screen presentation.
-  fastify++ is an independent Rust/egui implementation, not a port.
+- **Liquid Lyrics** by NMWplays ([NMWplays/Liquid-Lyrics](https://github.com/NMWplays/Liquid-Lyrics)):
+  interaction inspiration for the liquid karaoke fill, glow, progress, and full-screen
+  presentation. fastify++ is an independent Rust/egui implementation, not a port.
 - **EeveeSpotifyReincarnated** by SideloadLabs
-  ([SideloadLabs/EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)) —
+  ([SideloadLabs/EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)):
   visual and UX reference for a polished, friendly music-app feel. EeveeSpotifyReincarnated is
   an independent iOS project under GPL-3.0; fastify++ only drew inspiration from its design and
   does not include or derive code from it.

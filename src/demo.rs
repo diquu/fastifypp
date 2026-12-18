@@ -19,20 +19,30 @@ use crate::app::{App, RemoteSnapshot};
 use crate::backend::AuthStatus;
 use crate::model::*;
 
+/// Cover art bundled with the demo, cycled by seed so every playlist,
+/// album, track, and profile shows a vivid cover without the network.
+const DEMO_COVERS: u32 = 16;
+
 fn image(seed: u32) -> Vec<Image> {
+    let cover = seed % DEMO_COVERS;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets")
+        .join("demo")
+        .join(format!("cover-{cover:02}.jpg"));
+    let url = crate::local_tags::art_url(&path);
     vec![
         Image {
-            url: format!("https://picsum.photos/seed/spotifast{seed}/640/640"),
+            url: url.clone(),
             width: Some(640),
             height: Some(640),
         },
         Image {
-            url: format!("https://picsum.photos/seed/spotifast{seed}/300/300"),
+            url: url.clone(),
             width: Some(300),
             height: Some(300),
         },
         Image {
-            url: format!("https://picsum.photos/seed/spotifast{seed}/64/64"),
+            url,
             width: Some(64),
             height: Some(64),
         },
@@ -4613,10 +4623,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder.parent().unwrap().parent().unwrap());
     }
 
-    /// The About card ends with the author's credit, and the name opens
-    /// the author's website.
+    /// The About card ends with Diquu's credit, and the name opens the
+    /// author's profile.
     #[test]
     fn the_about_card_credits_the_author() {
+        assert_eq!(crate::ui::widgets::AUTHOR_URL, "https://github.com/diquu");
         let (ctx, mut app) = accessible_app("about-credit");
         settings_text(&ctx, &mut app, "Rust");
         let texts = view_frame(&ctx, &mut app, vec![], crate::ui::settings::show);
@@ -4628,7 +4639,7 @@ mod tests {
         );
         let name = texts
             .iter()
-            .find(|(text, _)| text == "Carmine Paolino")
+            .find(|(text, _)| text == "Diquu")
             .map(|(_, rect)| rect.center())
             .expect("the author's name");
         app.actions.clear();
@@ -8950,7 +8961,7 @@ mod tests {
         let accent = crate::theme::Palette::light().accent;
         ctx.set_theme(egui::Theme::Light);
         let mut sizes = Vec::new();
-        let mut sung = None;
+        let mut sung = Vec::new();
         for (step, position) in [0, 41_000].into_iter().enumerate() {
             let remote = app.remote.as_mut().unwrap();
             remote.state.is_playing = false;
@@ -8967,28 +8978,30 @@ mod tests {
                 let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
                 output.textures_delta.clear();
                 if frame == 29 {
-                    let line = output
-                        .shapes
-                        .iter()
-                        .find_map(|shape| {
-                            if let egui::Shape::Text(text) = &shape.shape
-                                && text.galley.job.text
-                                    == "Streetlights blinking down the river road"
-                            {
-                                sung = text.galley.job.sections.first().map(|s| s.format.color);
-                                Some(text.galley.rows.len())
-                            } else {
-                                None
-                            }
-                        })
-                        .expect("the lyric line is rendered");
-                    sizes.push(line);
+                    sung.clear();
+                    let mut rows = None;
+                    for shape in &output.shapes {
+                        if let egui::Shape::Text(text) = &shape.shape
+                            && text.galley.job.text
+                                == "Streetlights blinking down the river road"
+                        {
+                            sung.push(text.override_text_color.unwrap_or(text.fallback_color));
+                            rows.get_or_insert(text.galley.rows.len());
+                        }
+                    }
+                    sizes.push(rows.expect("the lyric line is rendered"));
                 }
             }
         }
         app.backend.shutdown();
         assert_eq!(sizes[0], sizes[1], "highlighting must not rewrap a line");
-        assert_eq!(sung, Some(accent), "the sung line takes the theme's accent");
+        let liquid = sung
+            .iter()
+            .any(|color| color.r() > accent.r() && color.b() > accent.b());
+        assert!(
+            liquid,
+            "the sung line glows with a liquid gradient mixed from the theme accent: {sung:?}"
+        );
     }
 
     #[test]
@@ -11143,7 +11156,7 @@ mod tests {
             &mut app,
             vec![egui::Event::PointerMoved(egui::pos2(
                 start.x,
-                800.0 - crate::theme::PLAYER_BAR_HEIGHT - 14.0,
+                800.0 - crate::theme::PLAYER_BAR_HEIGHT - 22.0,
             ))],
         );
         for _ in 0..400 {
@@ -12991,7 +13004,12 @@ mod tests {
             let Some(Dialog::CoverArt { url, title, .. }) = &app.dialog else {
                 panic!("the cover opens enlarged: {:?}", app.dialog);
             };
-            assert!(url.ends_with("/640/640"), "the largest artwork: {url}");
+            assert_eq!(
+                url,
+                &super::image(301)[0].url,
+                "the enlarged cover is the demo's bundled artwork"
+            );
+            assert!(url.ends_with(".jpg"), "the demo cover is a real picture: {url}");
             assert_eq!(title, "Late night focus");
             // The modal's first frame only measures it.
             accessible_frame(ctx, app, vec![]);

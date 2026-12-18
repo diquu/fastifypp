@@ -39,51 +39,52 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// fastify++ "Hazy" dark: translucent charcoal base, soft bloom tint,
-    /// violet accent inspired by EeveeSpotify's clean premium feel.
+    /// fastify++ "Hazy" dark: deep violet-tinted liquid glass floating over
+    /// the playing art's blurred glow, with the violet accent as its light.
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgba_unmultiplied(0x10, 0x10, 0x14, 0xF2),
-            panel: Color32::from_rgba_unmultiplied(0x16, 0x16, 0x1d, 0xF0),
-            surface: Color32::from_rgba_unmultiplied(0x22, 0x22, 0x2d, 0xE8),
-            surface_hover: Color32::from_rgba_unmultiplied(0x2d, 0x2d, 0x3a, 0xEE),
-            surface_active: Color32::from_rgba_unmultiplied(0x38, 0x36, 0x4a, 0xF2),
-            outline: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x1A),
+            window: Color32::from_rgba_unmultiplied(0x0c, 0x0a, 0x16, 0x5c),
+            panel: Color32::from_rgba_unmultiplied(0x18, 0x14, 0x28, 0xb8),
+            surface: Color32::from_rgba_unmultiplied(0x2c, 0x26, 0x46, 0x94),
+            surface_hover: Color32::from_rgba_unmultiplied(0x3e, 0x36, 0x62, 0xbc),
+            surface_active: Color32::from_rgba_unmultiplied(0x4c, 0x42, 0x78, 0xd8),
+            outline: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x2e),
             text: Color32::from_rgb(0xf6, 0xf4, 0xff),
-            secondary: Color32::from_rgb(0xc8, 0xc2, 0xd8),
-            dim: Color32::from_rgb(0x8e, 0x88, 0x9d),
+            secondary: Color32::from_rgb(0xcf, 0xc6, 0xe4),
+            dim: Color32::from_rgb(0x96, 0x8d, 0xac),
             accent: Color32::from_rgb(0xa7, 0x8b, 0xfa),
             accent_hover: Color32::from_rgb(0xc0, 0xa8, 0xff),
             on_accent: Color32::from_rgb(0x14, 0x10, 0x22),
             danger: Color32::from_rgb(0xff, 0x7a, 0x8a),
             warning: Color32::from_rgb(0xf2, 0xc0, 0x7a),
-            overlay: Color32::from_rgba_unmultiplied(0x1a, 0x1a, 0x24, 0xF6),
-            shadow: Color32::from_black_alpha(160),
+            overlay: Color32::from_rgba_unmultiplied(0x14, 0x10, 0x24, 0xf4),
+            shadow: Color32::from_black_alpha(172),
             tint: Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x28),
         }
     }
 
-    /// fastify++ light companion: airy lilac-tinted surfaces, same accent family.
+    /// fastify++ light companion: frosted white glass over pastel-washed art
+    /// in the same violet family.
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgb(0xf7, 0xf6, 0xfb),
-            panel: Color32::from_rgb(0xff, 0xff, 0xff),
-            surface: Color32::from_rgb(0xf0, 0xee, 0xf7),
-            surface_hover: Color32::from_rgb(0xe7, 0xe3, 0xf2),
-            surface_active: Color32::from_rgb(0xdb, 0xd4, 0xec),
-            outline: Color32::from_rgb(0xdc, 0xd6, 0xe8),
+            window: Color32::from_rgba_unmultiplied(0xf8, 0xf6, 0xfd, 0x9a),
+            panel: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xd2),
+            surface: Color32::from_rgba_unmultiplied(0xf1, 0xed, 0xf9, 0xcc),
+            surface_hover: Color32::from_rgba_unmultiplied(0xe8, 0xe2, 0xf5, 0xe8),
+            surface_active: Color32::from_rgba_unmultiplied(0xdd, 0xd5, 0xf0, 0xf2),
+            outline: Color32::from_rgba_unmultiplied(0x52, 0x44, 0x7c, 0x36),
             text: Color32::from_rgb(0x1a, 0x16, 0x24),
-            secondary: Color32::from_rgb(0x5a, 0x53, 0x6d),
-            dim: Color32::from_rgb(0x8b, 0x84, 0x9a),
+            secondary: Color32::from_rgb(0x52, 0x4a, 0x68),
+            dim: Color32::from_rgb(0x80, 0x77, 0x93),
             accent: Color32::from_rgb(0x7a, 0x5c, 0xd8),
             accent_hover: Color32::from_rgb(0x68, 0x49, 0xc8),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xd8, 0x47, 0x5d),
             warning: Color32::from_rgb(0xb8, 0x7a, 0x14),
-            overlay: Color32::from_rgb(0xff, 0xff, 0xff),
-            shadow: Color32::from_black_alpha(40),
+            overlay: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xfa),
+            shadow: Color32::from_black_alpha(46),
             tint: Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x18),
         }
     }

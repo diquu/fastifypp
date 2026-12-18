@@ -89,8 +89,22 @@ fn embedded(path: &Path) -> Embedded {
 }
 
 /// The picture embedded in the local file at `path`, as the image file's
-/// own bytes.
+/// own bytes; a plain image file is its own cover.
 pub fn picture(path: &Path) -> Option<Vec<u8>> {
+    // A plain image file is read directly, so tagging readers never probe it
+    // as audio (which would log probe errors for every cover).
+    let is_image = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp"
+            )
+        });
+    if is_image {
+        return std::fs::read(path).ok();
+    }
     embedded(path).picture
 }
 

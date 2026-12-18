@@ -1,6 +1,6 @@
 //! The left panel: navigation and Your Library.
 
-use egui::{Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, Vec2, pos2, vec2};
+use egui::{Align, CornerRadius, Frame, Layout, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::api::models::pick_image;
 use crate::app::App;
@@ -552,13 +552,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .default_size(app.settings.sidebar_width)
         .size_range(fit.range.clone())
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.panel).inner_margin(Margin {
-            left: 12,
-            right: 8,
-            top,
-            bottom: if expanded_art { 0 } else { 8 },
-        }));
+        .frame(Frame::new());
     let response = panel.show(ui, |ui| {
+        let card = super::glass::floating_panel(ui, &palette, palette.panel, 6.0);
+        ui.expand_to_include_rect(ui.max_rect());
+        // The traffic lights float over the top-left of the sidebar now, so
+        // the first nav row starts below them, inside the glass card.
+        let content = Rect::from_min_max(
+            pos2(card.left() + 6.0, card.top() + f32::from(top) - 6.0),
+            pos2(card.right() - 6.0, card.bottom() - 6.0),
+        );
+        let mut content_ui = super::glass::child_ui(ui, content);
+        let ui = &mut content_ui;
         let art_rect = expanded_art.then(|| expanded_art_rect(ui));
         if let Some(rect) = art_rect.filter(|_| !floating_art) {
             reserve_expanded_art(ui, rect);
@@ -566,7 +571,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         contents(app, ui, art_rect.filter(|_| floating_art));
         if let Some(rect) = art_rect {
             if floating_art {
-                paint_grid_art_mask(app, ui, rect);
+                paint_grid_art_mask(app, ui, rect, card);
             }
             paint_expanded_art(app, ui, rect);
         }
@@ -601,24 +606,19 @@ fn reserve_expanded_art(ui: &mut egui::Ui, rect: Rect) {
 }
 
 /// In grid mode content continues behind the shared fixed artwork.
-fn paint_grid_art_mask(app: &App, ui: &egui::Ui, rect: Rect) {
-    let bottom_fade_rect = Rect::from_min_max(
-        pos2(ui.max_rect().left(), rect.bottom() - 64.0),
-        pos2(ui.max_rect().right(), rect.bottom()),
+fn paint_grid_art_mask(app: &App, ui: &egui::Ui, rect: Rect, card: Rect) {
+    // Finish the fade just above the artwork so the glass card's own fill
+    // and rounded corners stay visible underneath it.
+    let fade_top = (rect.top() - 64.0).max(card.top() + 8.0);
+    let fade = Rect::from_min_max(
+        pos2(card.left() + 4.0, fade_top),
+        pos2(card.right() - 4.0, rect.top()),
     );
     super::widgets::paint_vertical_gradient(
         ui,
-        bottom_fade_rect,
+        fade,
         egui::Color32::TRANSPARENT,
-        app.palette.panel,
-    );
-    ui.painter().rect_filled(
-        Rect::from_min_max(
-            pos2(ui.max_rect().left(), rect.bottom()),
-            ui.max_rect().right_bottom(),
-        ),
-        0.0,
-        app.palette.panel,
+        super::glass::dense(app.palette.panel),
     );
 }
 

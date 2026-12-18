@@ -1,7 +1,7 @@
 //! The now-playing bar along the bottom of the window.
 
 use egui::emath::GuiRounding as _;
-use egui::{Align, Color32, Frame, Layout, Margin, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align, Color32, Frame, Layout, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::{App, NowPlaying};
 use crate::i18n::gettext;
@@ -31,19 +31,29 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .exact_size(theme::PLAYER_BAR_HEIGHT)
         .resizable(false)
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(fill)
-                .inner_margin(Margin::symmetric(16, 0)),
-        )
+        .frame(Frame::new())
         .show(ui, |ui| {
+            let panel = ui.max_rect();
+            // The bar floats as its own rounded glass card above the
+            // wallpaper, with a little air around it.
+            let card = Rect::from_min_max(
+                pos2(panel.left() + 12.0, panel.top() + 6.0),
+                pos2(panel.right() - 12.0, panel.bottom() - 6.0),
+            );
+            super::glass::paint_card(ui.painter(), card, 22, fill, &palette);
+            // Keep the panel's own rect as its used rect so its resizable
+            // size never collapses to the content child's smaller extent.
+            ui.expand_to_include_rect(ui.max_rect());
+            let content =
+                Rect::from_min_max(card.min + vec2(16.0, 0.0), card.max - vec2(16.0, 0.0));
+            let mut content_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(content)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            let ui = &mut content_ui;
             let rect = ui.max_rect();
             let now = app.now_playing();
-            ui.painter().hline(
-                rect.x_range(),
-                rect.top() + 0.5,
-                egui::Stroke::new(1.0, palette.outline),
-            );
             let width = rect.width();
             let side = (width * 0.3).clamp(200.0, 420.0);
             let cy = rect.center().y;

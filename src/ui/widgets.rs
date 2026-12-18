@@ -3543,20 +3543,20 @@ pub fn search_field(
     let height = 34.0;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let has_focus = ui.memory(|memory| memory.has_focus(id));
-    let fill = if has_focus {
+    let style = if has_focus {
         palette.surface_hover
     } else {
         palette.surface
     };
-    ui.painter().rect_filled(rect, height / 2.0, fill);
-    if has_focus {
-        ui.painter().rect_stroke(
-            rect,
-            height / 2.0,
-            Stroke::new(1.5, palette.text.gamma_multiply(0.6)),
-            egui::StrokeKind::Inside,
-        );
-    }
+    ui.painter().rect_filled(rect, height / 2.0, style);
+    // A fine rim so the pill reads as glass over the wallpaper.
+    let rim = if has_focus {
+        Stroke::new(1.5, palette.text.gamma_multiply(0.6))
+    } else {
+        Stroke::new(1.0, palette.outline)
+    };
+    ui.painter()
+        .rect_stroke(rect, height / 2.0, rim, egui::StrokeKind::Inside);
     let icon_rect =
         Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0));
     Icon::Search
@@ -3642,11 +3642,11 @@ pub fn switch(ui: &mut Ui, _palette: &Palette, label: &str, on: &mut bool) -> eg
     response
 }
 
-/// The author's website, linked from the credit line.
-pub const AUTHOR_URL: &str = "https://paolino.me";
+/// The author's profile, linked from the credit line.
+pub const AUTHOR_URL: &str = "https://github.com/diquu";
 
-/// "Built with love by Carmine Paolino", with the name linking to
-/// [`AUTHOR_URL`]. Returns whether the name was clicked.
+/// "Built with love by Diquu", with the name linking to [`AUTHOR_URL`].
+/// Returns whether the name was clicked.
 pub fn credit(ui: &mut Ui, palette: &Palette, locale: Locale) -> bool {
     // Translators: {name} is replaced by the author's name, shown as a link.
     let sentence = gettext(locale, "Built with love by {name}");
@@ -3656,7 +3656,7 @@ pub fn credit(ui: &mut Ui, palette: &Palette, locale: Locale) -> bool {
         ui.spacing_mut().item_spacing.x = 0.0;
         theme::text(ui, "\u{2665}  ", theme::regular(13.0), palette.danger);
         theme::text(ui, before, theme::regular(13.0), palette.secondary);
-        clicked = theme::link(ui, "Carmine Paolino", theme::medium(13.0), palette.text)
+        clicked = theme::link(ui, "Diquu", theme::medium(13.0), palette.text)
             .on_hover_text(AUTHOR_URL)
             .clicked();
         if !after.is_empty() {

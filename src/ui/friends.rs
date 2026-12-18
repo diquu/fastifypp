@@ -1,6 +1,6 @@
 //! What friends are listening to, in the right panel.
 
-use egui::{Frame, Margin, Sense, Vec2};
+use egui::{Frame, Margin, Rect, Sense, Vec2, pos2};
 
 use crate::app::App;
 use crate::i18n::gettext;
@@ -33,12 +33,17 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         .default_size(app.settings.queue_width)
         .size_range(fit.range.clone())
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.panel)
-                .inner_margin(Margin::symmetric(12, 12)),
-        );
+        .frame(Frame::new());
     let response = panel.show(ui, |ui| {
+        let card =
+            super::glass::floating_panel(ui, &palette, palette.panel, super::glass::PANEL_INSET);
+        ui.expand_to_include_rect(ui.max_rect());
+        let content = Rect::from_min_max(
+            pos2(card.left() + 8.0, card.top() + 8.0),
+            pos2(card.right() - 8.0, card.bottom() - 8.0),
+        );
+        let mut child = super::glass::child_ui(ui, content);
+        let ui = &mut child;
         // The panel sits where the Queue would, under the same controls.
         let window_controls =
             super::window_controls_reservation(ui.ctx(), true, false, ui.available_width());
