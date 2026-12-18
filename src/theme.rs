@@ -44,23 +44,23 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgba_unmultiplied(0x0c, 0x0a, 0x16, 0x5c),
-            panel: Color32::from_rgba_unmultiplied(0x18, 0x14, 0x28, 0xb8),
-            surface: Color32::from_rgba_unmultiplied(0x2c, 0x26, 0x46, 0x94),
-            surface_hover: Color32::from_rgba_unmultiplied(0x3e, 0x36, 0x62, 0xbc),
-            surface_active: Color32::from_rgba_unmultiplied(0x4c, 0x42, 0x78, 0xd8),
-            outline: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x2e),
-            text: Color32::from_rgb(0xf6, 0xf4, 0xff),
-            secondary: Color32::from_rgb(0xcf, 0xc6, 0xe4),
-            dim: Color32::from_rgb(0x96, 0x8d, 0xac),
+            window: Color32::from_rgba_unmultiplied(0x08, 0x0a, 0x12, 0x1c),
+            panel: Color32::from_rgba_unmultiplied(0x12, 0x15, 0x1f, 0x70),
+            surface: Color32::from_rgba_unmultiplied(0x1e, 0x22, 0x30, 0x6e),
+            surface_hover: Color32::from_rgba_unmultiplied(0x3a, 0x40, 0x56, 0x98),
+            surface_active: Color32::from_rgba_unmultiplied(0x5a, 0x63, 0x80, 0xba),
+            outline: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x3e),
+            text: Color32::from_rgb(0xf7, 0xf7, 0xfc),
+            secondary: Color32::from_rgb(0xd6, 0xd9, 0xe6),
+            dim: Color32::from_rgb(0x9a, 0xa3, 0xb8),
             accent: Color32::from_rgb(0xa7, 0x8b, 0xfa),
-            accent_hover: Color32::from_rgb(0xc0, 0xa8, 0xff),
-            on_accent: Color32::from_rgb(0x14, 0x10, 0x22),
+            accent_hover: Color32::from_rgb(0xc4, 0xb5, 0xfd),
+            on_accent: Color32::from_rgb(0x14, 0x10, 0x1f),
             danger: Color32::from_rgb(0xff, 0x7a, 0x8a),
             warning: Color32::from_rgb(0xf2, 0xc0, 0x7a),
-            overlay: Color32::from_rgba_unmultiplied(0x14, 0x10, 0x24, 0xf4),
-            shadow: Color32::from_black_alpha(172),
-            tint: Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x28),
+            overlay: Color32::from_rgba_unmultiplied(0x0b, 0x0d, 0x15, 0xf0),
+            shadow: Color32::from_black_alpha(190),
+            tint: Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x30),
         }
     }
 
@@ -69,12 +69,12 @@ impl Palette {
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgba_unmultiplied(0xf8, 0xf6, 0xfd, 0x9a),
-            panel: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xd2),
-            surface: Color32::from_rgba_unmultiplied(0xf1, 0xed, 0xf9, 0xcc),
-            surface_hover: Color32::from_rgba_unmultiplied(0xe8, 0xe2, 0xf5, 0xe8),
-            surface_active: Color32::from_rgba_unmultiplied(0xdd, 0xd5, 0xf0, 0xf2),
-            outline: Color32::from_rgba_unmultiplied(0x52, 0x44, 0x7c, 0x36),
+            window: Color32::from_rgba_unmultiplied(0xf7, 0xf8, 0xfd, 0x2e),
+            panel: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xa8),
+            surface: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x82),
+            surface_hover: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xb8),
+            surface_active: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xdc),
+            outline: Color32::from_rgba_unmultiplied(0x3a, 0x30, 0x58, 0x38),
             text: Color32::from_rgb(0x1a, 0x16, 0x24),
             secondary: Color32::from_rgb(0x52, 0x4a, 0x68),
             dim: Color32::from_rgb(0x80, 0x77, 0x93),
@@ -83,9 +83,9 @@ impl Palette {
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xd8, 0x47, 0x5d),
             warning: Color32::from_rgb(0xb8, 0x7a, 0x14),
-            overlay: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xfa),
-            shadow: Color32::from_black_alpha(46),
-            tint: Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x18),
+            overlay: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xf8),
+            shadow: Color32::from_black_alpha(58),
+            tint: Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x20),
         }
     }
 
@@ -1365,11 +1365,11 @@ pub(crate) mod tests {
         assert!(!Palette::dark().set("typo", Color32::RED));
         assert_eq!(
             Palette::dark().tint,
-            Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x28)
+            Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x30)
         );
         assert_eq!(
             Palette::light().tint,
-            Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x18)
+            Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x20)
         );
         let light: Palette =
             fastframe_theme::parse_palette(r##"{"base":"light","colors":{"accent":"#8c3fa5"}}"##)

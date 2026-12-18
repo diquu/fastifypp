@@ -1158,17 +1158,27 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
     }
 }
 
-/// The playing song's cover filling the top of `column`, with its title and
-/// artists beneath, aligned to its left edge or centred.
+/// The playing song's cover and words sitting together on a floating glass
+/// card at the top of `column`, aligned to its left edge or centred.
 fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
     let Some(now) = app.now_playing() else {
         return;
     };
     let palette = theme::Palette::dark();
     let side = column.width();
-    let cover = Rect::from_min_size(column.min, vec2(side, side));
-    let radius = super::glass::CARD_RADIUS + 2;
-    super::glass::paint_card(ui.painter(), cover, radius, Color32::TRANSPARENT, &palette);
+    // A smoked pane of glass holds the art and its caption, like the print
+    // and label behind the glass of a record sleeve.
+    super::glass::paint_card(
+        ui.painter(),
+        column,
+        super::glass::PANEL_RADIUS,
+        palette.panel,
+        &palette,
+    );
+    let pad = 12.0;
+    let cover_side = (side - pad * 2.0).max(1.0);
+    let cover = Rect::from_min_size(column.min + vec2(pad, pad), Vec2::splat(cover_side));
+    super::widgets::paint_shadow(ui, &palette, cover, 12.0);
     widgets::playing_cover(
         ui,
         &palette,
@@ -1176,25 +1186,24 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
         "fullscreen-lyrics",
         now.art_url.as_deref().or(now.art_small.as_deref()),
         cover,
-        f32::from(radius),
+        12.0,
     );
-    super::glass::paint_rim(
-        ui.painter(),
-        cover,
-        egui::CornerRadius::same(radius),
-        &palette,
+    let cover_rim = egui::CornerRadius::same(12);
+    super::glass::paint_rim(ui.painter(), cover, cover_rim, &palette);
+    let words = Rect::from_min_max(
+        pos2(column.left() + pad + 4.0, cover.bottom() + 12.0),
+        pos2(column.right() - pad - 4.0, column.bottom() - 8.0),
     );
-    let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 18.0), column.max);
     let mut text = ui.new_child(
         UiBuilder::new()
             .max_rect(words)
             .layout(Layout::top_down(align)),
     );
-    text.spacing_mut().item_spacing.y = 4.0;
+    text.spacing_mut().item_spacing.y = 3.0;
     text.add(
         egui::Label::new(
             egui::RichText::new(&now.title)
-                .font(theme::semibold(22.0))
+                .font(theme::semibold(21.0))
                 .color(Color32::WHITE),
         )
         .truncate(),
@@ -1203,7 +1212,7 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
         egui::Label::new(
             egui::RichText::new(&now.subtitle)
                 .font(theme::regular(14.0))
-                .color(Color32::from_gray(225)),
+                .color(palette.secondary),
         )
         .truncate(),
     );

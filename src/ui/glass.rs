@@ -29,7 +29,7 @@ pub fn paint_wallpaper(app: &mut App, ui: &egui::Ui, rect: Rect) {
     let palette = app.palette;
     let art = app
         .now_playing()
-        .and_then(|now| now.art_small.or(now.art_url));
+        .and_then(|now| now.art_url.or(now.art_small));
     let image = {
         let texture = app
             .lyrics_backdrop
@@ -70,7 +70,7 @@ pub fn paint_lyrics_backdrop(app: &mut App, ui: &egui::Ui, rect: Rect) {
     let palette = Palette::dark();
     let art = app
         .now_playing()
-        .and_then(|now| now.art_small.or(now.art_url));
+        .and_then(|now| now.art_url.or(now.art_small));
     let image = {
         let texture = app
             .lyrics_backdrop
@@ -137,12 +137,14 @@ fn paint_backdrop(
             fill_uv(rect.size(), size)
         };
         let (top, bottom) = match (mode, dark) {
-            (Backdrop::Lyrics, _) => (Color32::from_gray(205), Color32::from_gray(128)),
-            (_, true) => (Color32::from_gray(188), Color32::from_gray(118)),
-            // A light window washes the art into a pastel glow behind dark ink.
+            // The art stays vivid and recognizable, merely veiled enough for
+            // glass panels and letters to read cleanly on top of it.
+            (Backdrop::Lyrics, _) => (Color32::from_gray(242), Color32::from_gray(184)),
+            (_, true) => (Color32::from_gray(238), Color32::from_gray(188)),
+            // A light window washes the art a little toward white behind ink.
             (_, false) => (
-                Color32::from_rgba_unmultiplied(255, 255, 255, 112),
-                Color32::from_rgba_unmultiplied(255, 255, 255, 78),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 74),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 46),
             ),
         };
         painter.add(shaded_image(texture, rect, uv, [top, bottom]));
@@ -151,9 +153,9 @@ fn paint_backdrop(
     paint_blobs(ctx, painter, rect, palette, raw_palette, accent, time, mode);
 
     let (scrim_top, scrim_bottom) = match (mode, dark) {
-        (Backdrop::Lyrics, _) => (38, 168),
-        (Backdrop::Window, true) => (44, 132),
-        (Backdrop::Window, false) => (38, 104),
+        (Backdrop::Lyrics, _) => (16, 122),
+        (Backdrop::Window, true) => (14, 86),
+        (Backdrop::Window, false) => (16, 68),
     };
     if dark {
         painter.add(vertical_gradient(
@@ -175,7 +177,7 @@ fn paint_backdrop(
         painter.add(vertical_gradient(
             floor,
             Color32::TRANSPARENT,
-            Color32::from_black_alpha(if mode == Backdrop::Lyrics { 130 } else { 84 }),
+            Color32::from_black_alpha(if mode == Backdrop::Lyrics { 104 } else { 62 }),
         ));
     }
 }
@@ -256,9 +258,9 @@ pub fn paint_blobs(
     let colors = blob_colors(palette, raw_palette, accent);
     let dark = palette.dark || mode == Backdrop::Lyrics;
     let alpha = match (mode, dark) {
-        (Backdrop::Lyrics, _) => 104.0,
-        (Backdrop::Window, true) => 78.0,
-        (Backdrop::Window, false) => 58.0,
+        (Backdrop::Lyrics, _) => 80.0,
+        (Backdrop::Window, true) => 56.0,
+        (Backdrop::Window, false) => 44.0,
     };
     let span = rect.width().hypot(rect.height()) * 0.5;
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -415,8 +417,8 @@ pub fn vertical_gradient(rect: Rect, top: Color32, bottom: Color32) -> egui::Sha
     egui::Shape::mesh(mesh)
 }
 
-/// Paints a floating rounded glass card: soft shadow, translucent fill, a
-/// crisp rim and a fine sheen along its top edge.
+/// Paints a floating rounded glass card: a soft shadow, a translucent fill,
+/// a gloss across the top and crisp bright rims.
 pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, palette: &Palette) {
     if rect.width() <= 1.0 || rect.height() <= 1.0 {
         return;
@@ -424,36 +426,81 @@ pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, pale
     let corner = CornerRadius::same(radius);
     painter.add(
         egui::epaint::Shadow {
-            offset: [0, if palette.dark { 12 } else { 8 }],
-            blur: if palette.dark { 36 } else { 26 },
+            offset: [0, if palette.dark { 14 } else { 9 }],
+            blur: if palette.dark { 42 } else { 30 },
             spread: 0,
             color: palette.shadow,
         }
         .as_shape(rect, corner),
     );
     painter.rect_filled(rect, corner, fill);
+    paint_glass_finish(painter, rect, radius, palette);
+}
+
+/// The glossy top light, bright upper rim and faint lower rim that turn a
+/// flat translucent fill into frosted liquid glass. Safe to call on any
+/// rounded rectangle: panels, cards, pills and tiles.
+pub fn paint_glass_finish(painter: &Painter, rect: Rect, radius: u8, palette: &Palette) {
+    if rect.width() <= 2.0 || rect.height() <= 2.0 {
+        return;
+    }
+    let corner = CornerRadius::same(radius);
+    let radius_f = f32::from(radius)
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5);
+    // Soft light pooling along the top, like a bright room reflected in
+    // the glass.
+    let blob = blob_texture(painter.ctx());
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    let band = (rect.height() * 0.62).clamp(12.0, 130.0).min(rect.height());
+    let gloss = Rect::from_min_max(
+        pos2(rect.left() + radius_f * 0.2, rect.top()),
+        pos2(rect.right() - radius_f * 0.2, rect.top() + band),
+    );
+    let gloss_alpha: f32 = if palette.dark { 0.18 } else { 0.44 };
+    painter.image(
+        blob.id(),
+        gloss,
+        uv,
+        Color32::from_white_alpha((gloss_alpha * 255.0).round() as u8),
+    );
     paint_rim(painter, rect, corner, palette);
 }
 
-/// The rim and top sheen that make a flat fill read as glass.
+/// The hairline rim and specular top edge that outline a pane of glass.
 pub fn paint_rim(painter: &Painter, rect: Rect, corner: CornerRadius, palette: &Palette) {
+    if rect.width() <= 2.0 || rect.height() <= 2.0 {
+        return;
+    }
     painter.rect_stroke(
         rect,
         corner,
         Stroke::new(1.0, palette.outline),
         StrokeKind::Inside,
     );
-    let inset = f32::from(corner.nw).min(rect.width() * 0.5) + 3.0;
+    let radius = f32::from(corner.nw);
+    let inset = radius.min(rect.width() * 0.25) + 2.0;
     if rect.width() > inset * 2.0 + 4.0 {
-        let sheen = if palette.dark {
-            Color32::from_white_alpha(26)
+        let (top, bottom) = if palette.dark {
+            (
+                Color32::from_white_alpha(128),
+                Color32::from_white_alpha(26),
+            )
         } else {
-            Color32::from_white_alpha(170)
+            (
+                Color32::from_white_alpha(246),
+                Color32::from_white_alpha(128),
+            )
         };
         painter.hline(
             (rect.left() + inset)..=(rect.right() - inset),
             rect.top() + 1.0,
-            Stroke::new(1.0, sheen),
+            Stroke::new(1.15, top),
+        );
+        painter.hline(
+            (rect.left() + inset)..=(rect.right() - inset),
+            rect.bottom() - 1.0,
+            Stroke::new(1.0, bottom),
         );
     }
 }

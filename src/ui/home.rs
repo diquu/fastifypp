@@ -222,17 +222,20 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                     } else {
                         palette.surface
                     };
-                    ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+                    let radius = super::glass::CARD_RADIUS;
+                    ui.painter()
+                        .rect_filled(rect, CornerRadius::same(radius), fill);
+                    super::glass::paint_glass_finish(ui.painter(), rect, radius, &palette);
                     let cover = Rect::from_min_size(rect.min, Vec2::splat(TILE_HEIGHT));
                     if *liked {
-                        super::sidebar::liked_cover(ui, cover, 6.0);
+                        super::sidebar::liked_cover(ui, cover, f32::from(radius));
                     } else {
                         widgets::paint_cover(
                             ui,
                             &palette,
                             image.as_deref(),
                             cover,
-                            6.0,
+                            f32::from(radius),
                             Icon::Music,
                             Some(app.backend.art()),
                         );

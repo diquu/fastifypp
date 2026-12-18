@@ -2901,17 +2901,17 @@ pub fn card(
     let mut play = false;
     if ui.is_rect_visible(rect) {
         let hovered = ui.rect_contains_pointer(rect);
-        if hovered {
-            ui.painter().rect_filled(
-                rect,
-                CornerRadius::same(theme::RADIUS),
-                palette
-                    .surface_hover
-                    .gamma_multiply(if palette.dark { 0.8 } else { 1.0 }),
-            );
-        }
+        let fill = if hovered {
+            palette.surface_hover
+        } else {
+            palette.surface
+        };
+        let card_radius = super::glass::CARD_RADIUS;
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(card_radius), fill);
+        super::glass::paint_glass_finish(ui.painter(), rect, card_radius, &palette);
         let image_rect = Rect::from_min_size(rect.min + vec2(PAD, PAD), Vec2::splat(image_size));
-        let radius = if circular { image_size / 2.0 } else { 6.0 };
+        let radius = if circular { image_size / 2.0 } else { 10.0 };
         paint_shadow(ui, &palette, image_rect, radius);
         paint_cover(
             ui,
@@ -3549,14 +3549,17 @@ pub fn search_field(
         palette.surface
     };
     ui.painter().rect_filled(rect, height / 2.0, style);
-    // A fine rim so the pill reads as glass over the wallpaper.
-    let rim = if has_focus {
-        Stroke::new(1.5, palette.text.gamma_multiply(0.6))
-    } else {
-        Stroke::new(1.0, palette.outline)
-    };
-    ui.painter()
-        .rect_stroke(rect, height / 2.0, rim, egui::StrokeKind::Inside);
+    // Glossy top light and bright rim so the field reads as frosted glass
+    // floating over the wallpaper.
+    super::glass::paint_glass_finish(ui.painter(), rect, (height / 2.0).round() as u8, palette);
+    if has_focus {
+        ui.painter().rect_stroke(
+            rect,
+            height / 2.0,
+            Stroke::new(1.5, palette.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
     let icon_rect =
         Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0));
     Icon::Search

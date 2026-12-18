@@ -879,15 +879,30 @@ fn art_buckets(decoded: &image::DynamicImage) -> Option<Vec<(u64, [u8; 3])>> {
     (!buckets.is_empty()).then_some(buckets)
 }
 
-/// Blur applied to the full-window lyrics backdrop.
-const LYRICS_BLUR: f32 = 9.0;
+/// Blur applied to the full-window album-art backdrop.
+///
+/// Kept light so the wallpaper reads as the playing cover seen through
+/// frosted liquid glass: soft, but with its shapes and colours still
+/// recognizable behind the translucent panels.
+const BACKDROP_BLUR: f32 = 2.8;
+
+/// Largest side of the backdrop texture. Enough detail for the blurred
+/// picture to remain recognizable when stretched across the window.
+const BACKDROP_SIDE: u32 = 512;
+
+/// Saturation boost for the backdrop, so the liquid glass and drifting
+/// colour lights pick up the art's hues strongly.
+const BACKDROP_SATURATION: f32 = 1.3;
 
 /// Blur applied to a library thumbnail standing in for a cover.
 ///
-/// Softening happens at the same bounded size as the backdrop, so this is
-/// weaker than the backdrop's radius: the thumbnail already carries little
-/// detail, and a heavier blur smears it into flat colour.
+/// Softening happens at a smaller bounded size than the backdrop, so this
+/// is weaker: the thumbnail already carries little detail, and a heavier
+/// blur smears it into flat colour.
 const COVER_BLUR: f32 = 1.5;
+
+/// Largest side of a softened stand-in cover.
+const COVER_SIDE: u32 = 256;
 
 /// Softened covers held at once, for library artwork seen recently.
 const HELD_COVERS: usize = 64;
@@ -943,7 +958,14 @@ impl LyricsBackdrop {
                 let result = match inner.fetch(&url).await {
                     Ok(bytes) => inner
                         .runtime
-                        .spawn_blocking(move || blurred_background(&bytes, LYRICS_BLUR))
+                        .spawn_blocking(move || {
+                            blurred_background(
+                                &bytes,
+                                BACKDROP_BLUR,
+                                BACKDROP_SIDE,
+                                BACKDROP_SATURATION,
+                            )
+                        })
                         .await
                         .map_err(|error| error.to_string()),
                     Err(error) => Err(error),
@@ -1100,7 +1122,7 @@ impl SoftenedCovers {
             let result = match inner.fetch(&ready_uri).await {
                 Ok(bytes) => inner
                     .runtime
-                    .spawn_blocking(move || blurred_background(&bytes, COVER_BLUR))
+                    .spawn_blocking(move || blurred_background(&bytes, COVER_BLUR, COVER_SIDE, 1.0))
                     .await
                     .map_err(|error| error.to_string()),
                 Err(error) => Err(error),
@@ -1112,12 +1134,37 @@ impl SoftenedCovers {
     }
 }
 
-fn blurred_background(bytes: &[u8], sigma: f32) -> Option<egui::ColorImage> {
-    Some(blurred_image(decode(bytes).ok()?, sigma))
+fn blurred_background(
+    bytes: &[u8],
+    sigma: f32,
+    side: u32,
+    saturation: f32,
+) -> Option<egui::ColorImage> {
+    Some(blurred_image(decode(bytes).ok()?, sigma, side, saturation))
 }
 
-fn blurred_image(image: image::DynamicImage, sigma: f32) -> egui::ColorImage {
-    let image = image.thumbnail(256, 256).blur(sigma).to_rgba8();
+/// Downsizes to at most `side` pixels, softens by `sigma`, and lifts colour
+/// away from its grey when `saturation` is above 1.
+fn blurred_image(
+    image: image::DynamicImage,
+    sigma: f32,
+    side: u32,
+    saturation: f32,
+) -> egui::ColorImage {
+    let mut image = image.thumbnail(side, side).blur(sigma).to_rgba8();
+    if (saturation - 1.0).abs() > f32::EPSILON {
+        for pixel in image.pixels_mut() {
+            let [r, g, b, a] = pixel.0;
+            let (r, g, b) = (f32::from(r), f32::from(g), f32::from(b));
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            let vivid = |channel: f32| {
+                (luma + (channel - luma) * saturation)
+                    .clamp(0.0, 255.0)
+                    .round() as u8
+            };
+            pixel.0 = [vivid(r), vivid(g), vivid(b), a];
+        }
+    }
     egui::ColorImage::from_rgba_unmultiplied(
         [image.width() as usize, image.height() as usize],
         image.as_raw(),
@@ -1789,7 +1836,15 @@ mod tests {
         let image = image::RgbImage::from_pixel(8193, 1, image::Rgb([20, 30, 40]));
         let mut bytes = std::io::Cursor::new(Vec::new());
         image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
-        assert!(blurred_background(bytes.get_ref(), LYRICS_BLUR).is_none());
+        assert!(
+            blurred_background(
+                bytes.get_ref(),
+                BACKDROP_BLUR,
+                BACKDROP_SIDE,
+                BACKDROP_SATURATION,
+            )
+            .is_none()
+        );
     }
 
     fn softened_test_image() -> egui::ColorImage {
@@ -1967,9 +2022,15 @@ mod tests {
         });
         let mut bytes = std::io::Cursor::new(Vec::new());
         image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
-        let background = blurred_background(bytes.get_ref(), LYRICS_BLUR).expect("valid artwork");
-        assert_eq!(background.resolution(), [256, 128]);
-        let center = background.pixels()[64 * 256 + 128];
+        let background = blurred_background(
+            bytes.get_ref(),
+            BACKDROP_BLUR,
+            BACKDROP_SIDE,
+            BACKDROP_SATURATION,
+        )
+        .expect("valid artwork");
+        assert_eq!(background.resolution(), [512, 256]);
+        let center = background.pixels()[128 * 512 + 256];
         assert!(
             center.r() > 40 && center.b() > 40,
             "the edge must be blurred: {center:?}"
@@ -1978,7 +2039,34 @@ mod tests {
             background.pixels()[0].r() > 240,
             "the cover's colors remain recognizable"
         );
-        assert!(blurred_background(b"broken artwork", LYRICS_BLUR).is_none());
+        assert!(blurred_background(b"broken artwork", BACKDROP_BLUR, BACKDROP_SIDE, 1.0).is_none());
+    }
+
+    #[test]
+    fn backdrop_saturation_keeps_the_art_vivid() {
+        // A muted red/blue cover: boosting saturation pushes each half's
+        // dominant channel further from its luma, so the backdrop reads
+        // as the recognizable artwork rather than grey soup.
+        let image = image::RgbImage::from_fn(64, 64, |x, _| {
+            if x < 32 {
+                image::Rgb([150, 100, 100])
+            } else {
+                image::Rgb([100, 100, 150])
+            }
+        });
+        let plain = blurred_image(image::DynamicImage::ImageRgb8(image.clone()), 1.0, 64, 1.0);
+        let vivid = blurred_image(image::DynamicImage::ImageRgb8(image), 1.0, 64, 1.3);
+        let spread = |pixel: &egui::Color32| i16::from(pixel.r()) - i16::from(pixel.b());
+        let left = 16 * 64 + 8;
+        let right = 16 * 64 + 56;
+        assert!(
+            spread(&vivid.pixels()[left]) > spread(&plain.pixels()[left]) + 10,
+            "red half grows more saturated"
+        );
+        assert!(
+            spread(&vivid.pixels()[right]) < spread(&plain.pixels()[right]) - 10,
+            "blue half grows more saturated"
+        );
     }
 
     /// The media controls ask for a file rather than a URL, and have to be

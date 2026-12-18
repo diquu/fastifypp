@@ -8982,8 +8982,7 @@ mod tests {
                     let mut rows = None;
                     for shape in &output.shapes {
                         if let egui::Shape::Text(text) = &shape.shape
-                            && text.galley.job.text
-                                == "Streetlights blinking down the river road"
+                            && text.galley.job.text == "Streetlights blinking down the river road"
                         {
                             sung.push(text.override_text_color.unwrap_or(text.fallback_color));
                             rows.get_or_insert(text.galley.rows.len());
@@ -13009,7 +13008,10 @@ mod tests {
                 &super::image(301)[0].url,
                 "the enlarged cover is the demo's bundled artwork"
             );
-            assert!(url.ends_with(".jpg"), "the demo cover is a real picture: {url}");
+            assert!(
+                url.ends_with(".jpg"),
+                "the demo cover is a real picture: {url}"
+            );
             assert_eq!(title, "Late night focus");
             // The modal's first frame only measures it.
             accessible_frame(ctx, app, vec![]);

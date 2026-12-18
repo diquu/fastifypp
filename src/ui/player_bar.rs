@@ -40,7 +40,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 pos2(panel.left() + 12.0, panel.top() + 6.0),
                 pos2(panel.right() - 12.0, panel.bottom() - 6.0),
             );
-            super::glass::paint_card(ui.painter(), card, 22, fill, &palette);
+            super::glass::paint_card(ui.painter(), card, 26, fill, &palette);
             // Keep the panel's own rect as its used rect so its resizable
             // size never collapses to the content child's smaller extent.
             ui.expand_to_include_rect(ui.max_rect());
@@ -118,7 +118,7 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
     let cover_rect = Rect::from_min_size(pos2(region.left() + 4.0, cy - 28.0), Vec2::splat(56.0));
 
     let Some(now) = now else {
-        super::widgets::paint_cover(ui, &palette, None, cover_rect, 6.0, Icon::Music, None);
+        super::widgets::paint_cover(ui, &palette, None, cover_rect, 10.0, Icon::Music, None);
         let text_left = cover_rect.right() + 12.0;
         let text_rect = Rect::from_min_size(
             pos2(text_left, cy - 17.0),
@@ -152,7 +152,7 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
         "player-bar",
         app.small_art(now, cover_rect.width()),
         cover_rect,
-        6.0,
+        10.0,
     );
     let song = app.now_playing_item();
     let drag_sense = if song.is_some() {

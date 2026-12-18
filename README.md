@@ -22,19 +22,20 @@
 
 ## What's new in fastify++
 
-- **Liquid glass look.** Translucent glass panels for the sidebar, top bar, queue, friends, and
-  player bar float as rounded cards with hairline rims and soft shadows over a full-window,
-  blurred album-art backdrop. Colours follow the playing cover, with a violet accent (`#a78bfa`),
-  soft bloom, and a matching lilac-tinted light palette. Demo covers are bundled so the glass
-  and wallpaper show without a network connection.
+- **Liquid glass look.** The playing cover becomes a vivid, full-window frosted backdrop with
+  drifting colour light and a soft veil. Panels for the sidebar, top bar, queue, friends, lyrics,
+  and player bar float over it as rounded smoked-glass cards with a glossy top light, bright
+  rims, and soft shadows. Quick tiles, search pill, shelf covers, and the full-screen cover sit
+  in frosted glass frames, with matching white fritted glass in the light palette.
 - **Liquid Lyrics-inspired karaoke.** The sung line sits in a glowing glass card. In the lyrics
   panel and full screen, each word fills in the direction it reads (right to left included)
   with a flowing white-to-violet gradient, halo and glow, a gentle lift and pop on the word
   being sung, a sweeping shimmer, and a flowing liquid underline with a bead of light.
-- **Full-screen lyrics.** The playing art slowly breathes behind the words as drifting colour
-  lights. Rows wrap and grow with the sung line, fade out smoothly at the viewport edges, and
-  scroll with an eased follow. The cover floats in a glass-rimmed card, and the header fades
-  away after a few quiet seconds, then returns as soon as you move or press a key.
+- **Full-screen lyrics.** The playing art fills the window as a vivid blurred backdrop, slowly
+  breathing behind drifting colour lights. Rows wrap and grow with the sung line, fade out
+  smoothly at the viewport edges, and scroll with an eased follow. The cover and its title sit
+  together on a floating smoked-glass card, and the header fades away after a few quiet
+  seconds, then returns as soon as you move or press a key.
 - **EeveeSpotify-inspired polish.** Glassier header and player bar, softer pill controls,
   clearer visual hierarchy, and a proper About/Credits panel that credits Diquu and the projects
   this fork builds on. EeveeSpotifyReincarnated is used strictly as a visual and UX reference;
