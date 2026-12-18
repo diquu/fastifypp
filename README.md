@@ -46,6 +46,9 @@
 - **Rebranded for the fork.** Binary and command are `fastifypp`, data folders use `fastifypp`,
   and desktop integration IDs use the fork's name. Existing Spotifast installs are separate
   applications and are not modified.
+- **Fuller sound.** Soloist defaults to its highest audio quality setting (up to Lossless where
+  the account supports it; otherwise the best available 320 kbps stream) with **Normalize
+  volume** off, so tracks keep their mastered loudness instead of the quieter 160 kbps default.
 
 ## Your music, on your desktop
 
@@ -98,7 +101,9 @@ fastify++ stores its own settings and caches in `fastifypp` folders.
 If the built-in player stays on **Loading…** and the app reports that Spotify refused the
 audio key, Spotify is blocking librespot playback for the account. Use **Set up Soloist**
 from that banner or **Settings → Spotify Soloist** to play through Spotify's own Soloist
-player, which fetches its audio separately.
+player, which fetches its audio separately. Soloist uses its highest audio quality setting
+with volume normalization off by default; both remain adjustable under
+**Settings → Spotify Soloist**.
 
 ## Start listening
 

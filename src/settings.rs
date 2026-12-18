@@ -242,9 +242,10 @@ pub struct Settings {
     /// Run the optional, separately downloaded Spotify Soloist player.
     pub soloist_enabled: bool,
     /// Soloist's audio quality: `None` leaves Spotify's default, or 2 to 5
-    /// for Normal, High, Very high or Lossless.
+    /// for Normal, High, Very high or Lossless. Defaults to Lossless.
     pub soloist_quality: Option<u8>,
-    /// Let Soloist normalize the volume of each song.
+    /// Let Soloist normalize the volume of each song. Off by default so
+    /// quiet masters keep their full loudness.
     pub soloist_normalize: bool,
     /// The Spotify Connect name other devices see.
     pub device_name: String,
@@ -458,8 +459,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             soloist_enabled: false,
-            soloist_quality: None,
-            soloist_normalize: true,
+            soloist_quality: Some(5),
+            soloist_normalize: false,
             device_name: "fastify++".to_string(),
             bitrate: 320,
             normalisation: false,

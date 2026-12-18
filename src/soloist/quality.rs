@@ -11,8 +11,8 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
-            quality: None,
-            normalize: true,
+            quality: Some(5),
+            normalize: false,
         }
     }
 }
@@ -267,7 +267,16 @@ mod tests {
         assert!(written.contains("audio.normalize_v2=false\n"));
         assert_eq!(with_prefs(&written, &lossless), written);
         let default = with_prefs(&written, &Prefs::default());
-        assert!(!default.contains("play_bitrate"));
-        assert!(default.contains("audio.normalize_v2=true\n"));
+        assert!(default.contains("audio.play_bitrate_enumeration=5\n"));
+        assert!(default.contains("audio.play_bitrate_non_metered_enumeration=5\n"));
+        assert!(default.contains("audio.normalize_v2=false\n"));
+        // The platform default is still reachable when chosen explicitly.
+        let spotify = Prefs {
+            quality: None,
+            normalize: true,
+        };
+        let cleared = with_prefs(&written, &spotify);
+        assert!(!cleared.contains("play_bitrate"));
+        assert!(cleared.contains("audio.normalize_v2=true\n"));
     }
 }
