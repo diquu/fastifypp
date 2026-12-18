@@ -79,6 +79,12 @@ it into Cargo's bin folder:
 cargo install --git https://github.com/diquu/fastifypp --locked
 ```
 
+Windows users can instead run the NSIS installer attached to the
+[v0.1 release](https://github.com/diquu/fastifypp/releases/tag/v0.1). It installs for the
+current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, adds
+Start Menu and Desktop shortcuts, and registers an uninstaller in Windows Settings.
+The installer is built from `packaging/windows/fastifypp.nsi` with NSIS 3.11.
+
 To try the interface with demo data and no Spotify account:
 
 ```sh
@@ -88,6 +94,11 @@ cargo run --features demo -- --demo
 Upstream's prebuilt packages and the `spotifast.rocks` installer belong to Spotifast, not to
 this fork. If you previously used Spotifast, you can keep it installed alongside fastify++;
 fastify++ stores its own settings and caches in `fastifypp` folders.
+
+If the built-in player stays on **Loading…** and the app reports that Spotify refused the
+audio key, Spotify is blocking librespot playback for the account. Use **Set up Soloist**
+from that banner or **Settings → Spotify Soloist** to play through Spotify's own Soloist
+player, which fetches its audio separately.
 
 ## Start listening
 
