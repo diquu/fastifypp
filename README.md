@@ -1,71 +1,41 @@
 <p align="center">
-  <img src="docs/assets/images/logo.svg" alt="Spotifast logo" width="88" height="88">
+  <img src="docs/assets/images/logo.svg" alt="fastify++ logo" width="88" height="88">
 </p>
 
-<h1 align="center">Spotifast</h1>
+<h1 align="center">fastify++</h1>
 
-<p align="center"><strong>Spotify, native and fast.</strong><br>A lightweight music app for Linux, macOS, and Windows.</p>
+<p align="center"><strong>Fast Spotify, Hazy feel.</strong><br>A native Rust Spotify client, forked from <a href="https://github.com/crmne/spotifast">Spotifast</a>, with a violet-glass look, lyrics-first polish, and a lighter, cleaner interface.</p>
 
 <p align="center">
-  <a href="https://spotifast.rocks/download/"><strong>Download</strong></a> ·
-  <a href="https://spotifast.rocks/getting-started/">Getting started</a> ·
-  <a href="https://spotifast.rocks/using-spotifast/">User guide</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="https://github.com/diquu/fastifypp"><strong>Repository</strong></a> |
+  <a href="https://github.com/crmne/spotifast">Upstream Spotifast</a> |
+  <a href="https://github.com/Astromations/Hazy">Hazy</a> |
+  <a href="https://github.com/NMWplays/Liquid-Lyrics">Liquid Lyrics</a>
 </p>
 
-<p align="center">
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Built_with-Rust-1ed760" alt="Built with Rust"></a>
-  <a href="https://spotifast.rocks/download/"><img src="https://img.shields.io/badge/Linux_%C2%B7_macOS_%C2%B7_Windows-24292f" alt="Linux, macOS, and Windows"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1ed760" alt="MIT license"></a>
-</p>
+> [!NOTE]
+> **fastify++** is an independent, community fork focused on visual and interaction polish.
+> It keeps Spotifast's native playback core and Spotify Connect support, removes the MilkDrop
+> visualizer and the player-bar background visualizer, and adds a Hazy-inspired theme plus
+> a Liquid Lyrics-inspired lyrics experience. It is not affiliated with Spotify or with the
+> upstream Spotifast maintainer.
 
-Spotifast is a Spotify client written in Rust with
-[egui](https://www.egui.rs) and [fastframe](https://fastframe.dev), the
-framework behind a family of native desktop apps. It plays music through
-[Spotify Soloist](https://spotifast.rocks/soloist/) or the built-in
-[librespot](https://github.com/librespot-org/librespot) player, and has no browser engine.
+## What's new in fastify++
 
-The interface includes complete
-[translations for all supported languages](docs/_reference/translating.md#languages-and-coverage).
-
-**Playback needs Spotify Premium.** Free accounts can browse and search, but
-cannot play music through Spotifast.
-
-![Spotifast Home with the playlist library, recommendations, queue, and player visible](docs/screenshot.png)
-
-<details>
-<summary><strong>Watch Spotifast in action</strong></summary>
-
-https://github.com/user-attachments/assets/a5f669ce-b3b7-4f8e-9933-976a78876c7e
-
-</details>
-
-[Features](#your-music-on-your-desktop) · [Install](#install) · [First playback](#start-listening) · [Mini player](#the-winamp-mini-player) · [MilkDrop](#music-in-motion) · [Help](#guides-and-help)
-
-Since 0.15, setup leads with Spotify's
-[Soloist player](https://spotifast.rocks/soloist/), with guided key setup,
-one-time pairing and automatic renewal of expiring builds. New listeners and
-people updating see this choice once after sign-in on supported platforms.
-**Use the built-in player** keeps librespot, with Spotifast's EQ, visualizers,
-local files and full queue editing. The choice is remembered.
-On Linux with PipeWire, Soloist also supports Spotifast’s EQ and visualizers
-through a private audio route. [Native audio support](https://spotifast.rocks/soloist/#native-audio)
-adds EQ and visualizers on macOS 14.2 or newer, and visualizers on Windows 11,
-including MilkDrop. Windows Soloist playback does not support audible EQ.
-The Mac route keeps Soloist at full volume after redirecting its output,
-then applies Spotifast’s volume after the visualizers, including mute. Phone
-volume changes adjust that output level; Spotify’s indicator returns to 100%.
-Windows visuals keep their level as Soloist’s volume falls and stop only when it is muted.
-When enabled, Soloist appears as **This computer**; settings show the controls
-that apply to it. Turning it off restores the built-in player's preferences.
-While Soloist starts and its account is verified, the Spotify loading screen shows
-**Verifying Soloist…** and waits to accept playback commands. Setup takes three
-steps, and ends with choosing the named device in Spotify, with the built-in
-player available as a quiet alternative below the card. If Soloist stops later,
-a banner over the app says so while Spotifast restarts it, and offers **Try
-again** if that does not work. **Settings → Spotify Soloist → Spotify access**
-connects the separate Spotify session for Made for you, listening activity and
-Spotify lyrics without changing players.
+- **Hazy-inspired look.** Translucent charcoal surfaces, a violet accent (`#a78bfa`), soft bloom
+  defaults, and a matching lilac-tinted light palette. Rounded, calm controls throughout.
+- **Liquid Lyrics-inspired lyrics.** The lyrics panel and full-screen view highlight the active
+  line with a violet glow and a karaoke-style progress underline driven by line timing,
+  with smoother typography and a cleaner header.
+- **EeveeSpotify-inspired polish.** Glassier header and player bar, softer pill controls,
+  clearer visual hierarchy, and a proper About/Credits panel. EeveeSpotifyReincarnated is used
+  strictly as a visual and UX reference; no GPL code was copied.
+- **Less clutter.** MilkDrop was removed completely (dependencies, modules, UI, tests, and
+  build pieces), and the background visualizer behind the player bar is gone. The Winamp mini
+  player keeps its own spectrum and oscilloscope displays.
+- **Rebranded for the fork.** Binary and command are `fastifypp`, data folders use `fastifypp`,
+  and desktop integration IDs use the fork's name. Existing Spotifast installs are separate
+  applications and are not modified.
 
 ## Your music, on your desktop
 
@@ -73,31 +43,45 @@ Spotify lyrics without changing players.
 |---|---|
 | **Library and search** | Browse playlists, Liked Songs, albums, artists, and podcasts. Discover upcoming albums on artist pages and open their countdown to pre-save. Search the catalogue and edit playlists you own. Copy a song's link, title, or artists from its menu. |
 | **Local files** | Play the local files your playlists list from a folder you choose in Settings, at any sample rate. Names show spaces and accents correctly, including in cached playlists. |
-| **Lyrics** | Spotify lyrics when the playback session is signed in, with LRCLIB as fallback. Temporary LRCLIB overloads retry and try search; older cached lyrics remain available during outages. |
+| **Lyrics** | Lyrics from Spotify when the playback session is signed in, with LRCLIB as fallback. Timed lyrics follow the song, support click-to-seek, and have a dedicated full-screen view. Temporary LRCLIB overloads retry and search; older cached lyrics remain available during outages. |
 | **Spotify Connect** | Play on this computer or control playback on your other devices, including Google Cast speakers and groups. Cast devices appear as they are discovered; frequently and recently chosen outputs rise to the top. Remote volume keeps your chosen level while Spotify updates. |
 | **Queue** | Add songs to the queue, or choose **Play next** to put a song or selection first when playing on this computer. |
-| **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. On Omarchy, follow your desktop theme, in the panel, selection and muted shades each theme defines ([details](https://spotifast.rocks/settings-and-files/#follow-an-omarchy-theme)). |
-| **Desktop controls** | Use keyboard shortcuts and media keys. Keep music playing from the tray when supported by your desktop and settings, and start Spotifast with your computer, with its window or in the tray. |
-| **Winamp mini player** | Use classic skins with an equalizer, playlist, and animated sound displays. |
-| **MilkDrop** | Watch music-reactive visuals in a separate window or full screen. See platform availability below. |
+| **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. |
+| **Desktop controls** | Use keyboard shortcuts and media keys. Keep music playing from the tray when supported by your desktop and settings, and start fastify++ with your computer, with its window or in the tray. |
+| **Winamp mini player** | Use classic Winamp `.wsz` and WMP `.wmz` skins with an equalizer, playlist, and animated sound displays. |
+| **Settings and credits** | Adjust playback, appearance, storage, proxy, and update preferences. About shows version information, links, and full project credits. |
 
-## Install
+## Install and build
 
-On Linux and macOS, run:
+fastify++ is currently built from source. You need a recent stable Rust toolchain
+(the project uses the 2024 edition).
 
 ```sh
-curl -fsSL https://spotifast.rocks/install | sh
+git clone https://github.com/diquu/fastifypp
+cd fastifypp
+cargo build --release
 ```
 
-On Linux it adds Plenty's signed package repository and installs Spotifast,
-so it updates with your system; on a Mac it uses Homebrew. On Windows, run
-the installer from the [Download page](https://spotifast.rocks/download/#windows).
-If none of that fits, the Download page has
-[every other way to install](https://spotifast.rocks/download/#if-the-installer-doesnt-work).
+The binary is `target/release/fastifypp` (`fastifypp.exe` on Windows). You can also install
+it into Cargo's bin folder:
+
+```sh
+cargo install --git https://github.com/diquu/fastifypp --locked
+```
+
+To try the interface with demo data and no Spotify account:
+
+```sh
+cargo run --features demo -- --demo
+```
+
+Upstream's prebuilt packages and the `spotifast.rocks` installer belong to Spotifast, not to
+this fork. If you previously used Spotifast, you can keep it installed alongside fastify++;
+fastify++ stores its own settings and caches in `fastifypp` folders.
 
 ## Start listening
 
-1. Register Spotifast with Spotify, as the sign-in screen shows: in the
+1. Register fastify++ with Spotify, as the sign-in screen shows: in the
    [Spotify developer dashboard](https://developer.spotify.com/dashboard),
    click **Create app**, Spotify's name for this registration, with the
    redirect URI `http://127.0.0.1:8989/login` and **Web API** ticked. It takes
@@ -105,48 +89,40 @@ If none of that fits, the Download page has
    account that registers, so a Free account can't do this step itself.
    [Getting started](https://spotifast.rocks/getting-started/#make-a-spotify-app)
    has the steps.
-2. Paste the Client ID into Spotifast and choose **Sign in with Spotify**.
+2. Paste the Client ID into fastify++ and choose **Sign in with Spotify**.
    Approve access in your browser, then return to the app to see your library.
 3. To listen on this computer, open the device menu in the bottom player bar
    and choose **Set up playback here**, also available in Settings.
 4. Complete the separate playback approval in your browser. Your computer
-   appears as a Spotify Connect device named **Spotifast**.
+   appears as a Spotify Connect device named **fastify++**.
 
-Library access and local playback have separate approvals. Spotifast remembers
+Library access and local playback have separate approvals. fastify++ remembers
 both using your computer's protected storage. See
 [Getting started](https://spotifast.rocks/getting-started/) for the full walkthrough
 and [How it connects](https://spotifast.rocks/how-it-connects/) for the details.
 
 ## The Winamp mini player
 
-A classic look for your music, with Winamp 2 `.wsz` and Windows Media Player `.wmz` skins, an equalizer,
-a playlist, and animated sound displays. Switch with **Ctrl+M**
+A classic look for your music, with Winamp 2 `.wsz` and Windows Media Player `.wmz` skins,
+an equalizer, a playlist, and animated sound displays. Switch with **Ctrl+M**
 (**Cmd+Shift+M** on macOS), the shrink button, or Settings.
 The spectrum analyser and oscilloscope also work in the collapsed title bar.
 
 <p align="center">
-  <img src="docs/assets/images/winamp.png" alt="Spotifast's Winamp mini player with the built-in skin, equalizer, and playlist" width="320">
+  <img src="docs/assets/images/winamp.png" alt="The Winamp mini player with a built-in skin, equalizer, and playlist" width="320">
 </p>
 
-[Explore the mini player](https://spotifast.rocks/winamp/), including skins,
-window sizes, controls, and the return to the main player.
+## Lyrics
 
-## Music in motion
-
-MilkDrop reacts to music playing on this computer, with more than 10,000
-presets downloaded on first use. Open it from the visualiser button,
-Settings, or the mini player's **V** menu.
-
-![MilkDrop visualiser displaying coloured concentric patterns in Spotifast](docs/assets/images/milkdrop-poster.jpg)
-
-Included on **Linux**, **macOS**, and **Windows Intel/AMD** builds.
-It is not included in the Windows on ARM download.
-[Read the MilkDrop guide](https://spotifast.rocks/milkdrop/) for presets,
-controls, and fullscreen mode.
+Open the lyrics panel beside the player, or go full screen for a focused view with the cover
+and track heading. Lines with timing follow playback, can be clicked to seek, and fade into
+view near the edges. Scrolling by hand pauses following; **Follow** picks the song back up.
+Lyrics come from Spotify when available, then from LRCLIB.
 
 ## Guides and help
 
-The complete guide lives at **[spotifast.rocks](https://spotifast.rocks/)**.
+The upstream guides at **[spotifast.rocks](https://spotifast.rocks/)** still describe the
+shared features and workflows:
 
 | You want to… | Read |
 |---|---|
@@ -157,63 +133,45 @@ The complete guide lives at **[spotifast.rocks](https://spotifast.rocks/)**.
 | Fix "Spotify refused the audio key" or "Spotify is being slow" | [When something goes wrong](https://spotifast.rocks/troubleshooting/) |
 | Understand what is stored and sent | [Privacy](https://spotifast.rocks/privacy/) · [How it connects](https://spotifast.rocks/how-it-connects/) |
 | Check Spotify and librespot limitations | [What Spotify allows](https://spotifast.rocks/what-spotify-allows/) |
-| Is it safe for my account? | [Account safety](https://spotifast.rocks/what-is-spotifast/#account-safety) |
-| Report a bug or propose a feature | Read [Contributing](CONTRIBUTING.md), then use the [issue forms](https://github.com/crmne/spotifast/issues/new/choose). |
+| Report a fork issue | Open an issue on [diquu/fastifypp](https://github.com/diquu/fastifypp/issues) |
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull
-request. To look at the interface without a Spotify account, run:
+To look at the interface without a Spotify account, run:
 
 ```sh
 cargo run --features demo -- --demo
 ```
 
-Translations live in `assets/i18n/`; see
-[Translating Spotifast](docs/_reference/translating.md). Release packaging
-is described in [PACKAGING.md](PACKAGING.md).
+Translations live in `assets/i18n/` and use gettext PO catalogs. Run `cargo test` before
+sending changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the upstream contribution
+guidelines that still apply to the shared core.
 
-## More native apps
+## Credits and acknowledgements
 
-**Want WhatsApp just as fast and native?** [ZapFast](https://zapfast.rocks)
-is Spotifast's sibling. Both are built on
-[fastframe](https://fastframe.dev).
+**fastify++** stands on the shoulders of these projects:
 
-## Spotify Connect updates
+- **Spotifast** by Carmine Paolino ([crmne/spotifast](https://github.com/crmne/spotifast)) —
+  the upstream application, native Rust/egui core, librespot playback, Spotify Connect,
+  Winamp mini player, localization, and documentation. MIT licensed.
+- **Hazy** by Astromations ([Astromations/Hazy](https://github.com/Astromations/Hazy)) —
+  visual direction inspiration: translucent surfaces, soft bloom, and violet accents.
+  fastify++ contains no Hazy code.
+- **Liquid Lyrics** by NMWplays ([NMWplays/Liquid-Lyrics](https://github.com/NMWplays/Liquid-Lyrics)) —
+  interaction inspiration for lyric highlighting, progress, and full-screen presentation.
+  fastify++ is an independent Rust/egui implementation, not a port.
+- **EeveeSpotifyReincarnated** by SideloadLabs
+  ([SideloadLabs/EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)) —
+  visual and UX reference for a polished, friendly music-app feel. EeveeSpotifyReincarnated is
+  an independent iOS project under GPL-3.0; fastify++ only drew inspiration from its design and
+  does not include or derive code from it.
 
-With local playback enabled, Spotify pushes changes from other devices over
-Spotifast's existing Connect session. Playback changes trigger a refresh.
-Volume-only changes appear directly for the active playback device without
-an extra request; an unconfirmed volume change made in Spotifast takes
-precedence. Push-triggered refreshes are at least a second apart and wait for
-a pending playback read to finish. Changes received during that read are
-folded into one follow-up.
-Connect pushes are ignored when this computer is the active device both
-before and after. A seek on another device triggers a refresh; the position
-updates Spotify sends as a song plays on cause no requests. Regular polling
-remains the fallback.
+fastify++ also uses [librespot](https://github.com/librespot-org/librespot),
+[egui](https://www.egui.rs), [fastframe](https://fastframe.dev), the
+[Inter](https://rsms.me/inter/) typeface (OFL), and [Lucide](https://lucide.dev) icons (ISC).
 
-## Sonos playback
+**fastify++** is an independent project and is not affiliated with Spotify, Spotifast's
+maintainer, or the projects listed above. Spotify is a trademark of Spotify AB.
 
-Sonos speakers use the Spotify Connect session for playback control. Enable
-local playback first, then select the speaker in the device picker.
-
-## Acknowledgements
-
-Spotifast uses [librespot](https://github.com/librespot-org/librespot),
-[egui](https://www.egui.rs), [fastframe](https://fastframe.dev), the [Inter](https://rsms.me/inter/)
-typeface (OFL), and [Lucide](https://lucide.dev) icons (ISC).
-
-Spotifast is an independent project and is not affiliated with Spotify.
-Spotify is a trademark of Spotify AB.
-
-Licensed under the [MIT License](LICENSE).
-
-## Star history
-
-<a href="https://www.star-history.com/?repos=crmne%2Fspotifast&amp;type=date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=crmne/spotifast&amp;type=date&amp;theme=dark">
-    <img alt="Spotifast GitHub stars over time" src="https://api.star-history.com/chart?repos=crmne/spotifast&amp;type=date">
-  </picture>
-</a>
+Licensed under the [MIT License](LICENSE). The original copyright notice is retained; see
+[LICENSE](LICENSE) for details.

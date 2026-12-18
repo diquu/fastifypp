@@ -10,7 +10,7 @@
 //! AppImage someone else owns) still hears about each release, once its
 //! signed `checksums.txt` verifies ([`Updater::verify`]). The update window
 //! then says how it was installed and shows the command that updates it,
-//! with a Copy button ([`Notice`]); Spotifast never runs it.
+//! with a Copy button ([`Notice`]); fastify++ never runs it.
 
 //!
 //! A copy that can replace itself updates on its own, by fastframe-update's
@@ -33,7 +33,7 @@ use std::sync::Mutex;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where the release files are.
-const DOWNLOADS: &str = "https://github.com/crmne/spotifast/releases/download";
+const DOWNLOADS: &str = "https://github.com/diquu/fastifypp/releases/download";
 
 type UpdaterCache = Mutex<Option<(crate::settings::ProxyConfig, Updater)>>;
 static UPDATER: UpdaterCache = Mutex::new(None);
@@ -41,7 +41,7 @@ static UPDATER: UpdaterCache = Mutex::new(None);
 pub const CONFIG: UpdateConfig = UpdateConfig {
     macos: MacConfig {
         bundle_ids: &["rocks.spotifast.Spotifast"],
-        executable_names: &["Spotifast"],
+        executable_names: &["fastify++"],
         legacy_bundle_names: &[],
     },
     // Releases publish an Ed25519 signature for checksums.txt. Require it
@@ -52,14 +52,14 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
     // next one.
     appimage: true,
     ..UpdateConfig::new(
-        "crmne/spotifast",
-        "Spotifast",
-        "spotifast",
+        "diquu/fastifypp",
+        "fastify++",
+        "fastifypp",
         env!("CARGO_PKG_VERSION"),
     )
 };
 
-/// An updater on Spotifast's HTTP client, through the configured proxy.
+/// An updater on fastify++'s HTTP client, through the configured proxy.
 pub fn updater(proxy: &crate::settings::ProxyConfig) -> anyhow::Result<Updater> {
     cached_updater(&UPDATER, proxy, || {
         let builder = crate::http::blocking_builder(proxy).map_err(anyhow::Error::msg)?;
@@ -105,7 +105,7 @@ pub fn offer(release: &str, automatic: bool, newest_run: Option<&str>) -> Offer 
 
 /// At a start, before anything opens: hands the update an earlier run
 /// downloaded to the helper when it installs on its own. `true` when the
-/// helper took it and this process must quit now; it relaunches Spotifast
+/// helper took it and this process must quit now; it relaunches fastify++
 /// with `arguments` once the new version is in place.
 pub fn install_kept(automatic: bool, newest_run: Option<&str>, arguments: Vec<String>) -> bool {
     let updater = Updater::new(CONFIG, NoNetwork);
@@ -167,14 +167,14 @@ impl Notice {
 }
 
 /// The command that adds Plenty's signed package repository (pkgs.plenty.is)
-/// and installs Spotifast from it, upgrading a copy installed another way.
-pub const INSTALLER: &str = "curl -fsSL https://spotifast.rocks/install | sh";
+/// and installs fastify++ from it, upgrading a copy installed another way.
+pub const INSTALLER: &str = "cargo install --git https://github.com/diquu/fastifypp";
 
 /// How a copy that can't replace itself gets a release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     /// A package manager with a repository: pacman and the AUR, apt, dnf
-    /// and zypper with Spotifast's package repository, Homebrew, Nix, Snap,
+    /// and zypper with fastify++'s package repository, Homebrew, Nix, Snap,
     /// cargo. `command` is `None` where there is no one command (NixOS,
     /// Home Manager).
     Managed {
@@ -183,9 +183,9 @@ pub enum Route {
     },
     /// A DEB or RPM package with no repository to upgrade from: one
     /// downloaded from a release, or one from the retired Fedora COPR.
-    /// [`INSTALLER`] adds Spotifast's package repository, which upgrades it.
+    /// [`INSTALLER`] adds fastify++'s package repository, which upgrades it.
     Repository { from: Origin },
-    /// The release's Flatpak bundle: no Flatpak remote publishes Spotifast
+    /// The release's Flatpak bundle: no Flatpak remote publishes fastify++
     /// yet, so `flatpak update` would find nothing.
     FlatpakBundle { download: String, command: String },
 }
@@ -272,7 +272,7 @@ impl From<ManagedUpdate> for Managed {
 
 /// How a copy `managed` reports gets `version` on processor `arch`.
 /// `vendor` reads the installed RPM's vendor, `repository` says whether a
-/// package manager has Spotifast's package repository, and `saved` names
+/// package manager has fastify++'s package repository, and `saved` names
 /// where the browser saves a download.
 fn route(
     managed: Option<Managed>,
@@ -297,7 +297,7 @@ fn route(
             from: Origin::Download,
         }),
         Manager::Flatpak if release_file && arch == "x86_64" => {
-            let name = format!("spotifast-v{version}-x86_64.flatpak");
+            let name = format!("fastifypp-v{version}-x86_64.flatpak");
             Some(Route::FlatpakBundle {
                 command: format!("flatpak install --user {}", saved(&name)),
                 download: format!("{DOWNLOADS}/v{version}/{name}"),
@@ -325,7 +325,7 @@ fn route(
     }
 }
 
-/// Whether `manager` reads Spotifast's package repository, pkgs.plenty.is:
+/// Whether `manager` reads fastify++'s package repository, pkgs.plenty.is:
 /// the installer adds it as `/etc/apt/sources.list.d/plenty.sources`,
 /// `/etc/yum.repos.d/plenty.repo` or `/etc/zypp/repos.d/plenty.repo`, and
 /// a person adding it by hand may name it anything.
@@ -488,7 +488,7 @@ mod tests {
         assert!(!install_kept(true, Some(VERSION), Vec::new()));
     }
 
-    /// Spotifast's releases stay on major version 0, so every release
+    /// fastify++'s releases stay on major version 0, so every release
     /// installs on its own until the person turns it off or goes back.
     #[test]
     fn a_newer_release_installs_on_its_own_unless_the_person_went_back() {
@@ -699,12 +699,12 @@ mod tests {
         assert_eq!(
             flatpak.download(),
             Some(
-                "https://github.com/crmne/spotifast/releases/download/v0.18.0/spotifast-v0.18.0-x86_64.flatpak"
+                "https://github.com/diquu/fastifypp/releases/download/v0.18.0/fastifypp-v0.18.0-x86_64.flatpak"
             )
         );
         assert_eq!(
             flatpak.command(),
-            Some("flatpak install --user ~/Downloads/spotifast-v0.18.0-x86_64.flatpak")
+            Some("flatpak install --user ~/Downloads/fastifypp-v0.18.0-x86_64.flatpak")
         );
         // The release has no ARM Flatpak.
         assert_eq!(

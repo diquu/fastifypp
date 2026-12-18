@@ -1,11 +1,11 @@
-//! Spotifast's look for fastframe-ui's components: fastframe's own look
-//! customised to Spotifast's shapes, drawn in Spotifast's palette, and the
-//! button styles Spotifast's controls draw with.
+//! fastify++'s look for fastframe-ui's components: fastframe's own look
+//! customised to fastify++'s shapes, drawn in fastify++'s palette, and the
+//! button styles fastify++'s controls draw with.
 //!
 //! The palette fills fastframe-ui's colours through the sixteen base
 //! names every fastframe palette shares, so a theme file, Omarchy's palette
 //! or the album-art tint reach the components the same way they reach
-//! Spotifast's own views.
+//! fastify++'s own views.
 
 use egui::{Color32, Rect, StrokeKind, Vec2};
 use fastframe_ui::{
@@ -15,10 +15,10 @@ use fastframe_ui::{
 
 use crate::theme::{Icon, Palette, RADIUS, RADIUS_SMALL};
 
-/// fastframe-ui's colours from a Spotifast palette.
+/// fastframe-ui's colours from a fastify++ palette.
 pub fn colors(palette: &Palette) -> Colors {
     let mut colors = Colors::from_base(
-        "Spotifast",
+        "fastify++",
         palette.dark,
         &BaseColors {
             window: palette.window,
@@ -49,18 +49,18 @@ pub fn colors(palette: &Palette) -> Colors {
     colors
 }
 
-/// The heights Spotifast's controls come in, by fastframe-ui size: the
+/// The heights fastify++'s controls come in, by fastframe-ui size: the
 /// 28-point icon button, the 30-point soft button and 30-point toolbar
 /// icons, the 32-point pill, and the player's 38-point controls.
 const HEIGHTS: [f32; 4] = [28.0, 30.0, 32.0, 38.0];
 
-/// Spotifast's look: fastframe's, with Spotifast's corners, control
+/// fastify++'s look: fastframe's, with fastify++'s corners, control
 /// heights, menu rows and shadows, in `palette`.
 pub fn look(palette: &Palette) -> Look {
     let colors = colors(palette);
     Look::fastframe()
-        .named("Spotifast")
-        .with_theme(Theme::uniform("Spotifast", colors))
+        .named("fastify++")
+        .with_theme(Theme::uniform("fastify++", colors))
         .with_shape(|shape| {
             // Controls round at 6, cards and menus at 8 (theme.rs RADIUS).
             shape.radius = f32::from(RADIUS_SMALL + 2);
@@ -92,13 +92,13 @@ pub fn look(palette: &Palette) -> Look {
             metrics.popover.radius = fastframe_ui::metrics::Corner::Points(f32::from(RADIUS));
             metrics.dialog.radius = fastframe_ui::metrics::Corner::Points(f32::from(RADIUS + 2));
             // Settings rows sit back to back with their text at the top, as
-            // Spotifast's did; the space between them is the caller's.
+            // fastify++'s did; the space between them is the caller's.
             metrics.settings.row_height = 0.0;
             metrics.settings.row_padding = 0.0;
         })
 }
 
-/// Draws fastframe-ui's components in Spotifast's look and `palette`,
+/// Draws fastframe-ui's components in fastify++'s look and `palette`,
 /// keeping the egui style [`crate::theme::apply`] builds.
 pub fn apply(ctx: &egui::Context, palette: &Palette) {
     fastframe_ui::set_look(ctx, look(palette));
@@ -187,7 +187,7 @@ impl ButtonStyle for SoftStyle {
     }
 }
 
-/// Spotifast's focus ring: the accent, two points out, on any button.
+/// fastify++'s focus ring: the accent, two points out, on any button.
 fn focus_ring(ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
     if button.state.focused {
         button.painter().rect_stroke(

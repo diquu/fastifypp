@@ -39,49 +39,52 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// fastify++ "Hazy" dark: translucent charcoal base, soft bloom tint,
+    /// violet accent inspired by EeveeSpotify's clean premium feel.
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x0f, 0x11, 0x14),
-            panel: Color32::from_rgb(0x15, 0x18, 0x1c),
-            surface: Color32::from_rgb(0x1d, 0x21, 0x27),
-            surface_hover: Color32::from_rgb(0x26, 0x2b, 0x33),
-            surface_active: Color32::from_rgb(0x2f, 0x35, 0x3f),
-            outline: Color32::from_rgb(0x2a, 0x30, 0x38),
-            text: Color32::from_rgb(0xf2, 0xf4, 0xf6),
-            secondary: Color32::from_rgb(0xa9, 0xb1, 0xbc),
-            dim: Color32::from_rgb(0x6e, 0x77, 0x84),
-            accent: Color32::from_rgb(0x1e, 0xd7, 0x60),
-            accent_hover: Color32::from_rgb(0x3c, 0xe8, 0x7a),
-            on_accent: Color32::from_rgb(0x0a, 0x14, 0x0e),
-            danger: Color32::from_rgb(0xf5, 0x71, 0x7f),
-            warning: Color32::from_rgb(0xf2, 0xb8, 0x5c),
-            overlay: Color32::from_rgb(0x22, 0x27, 0x2e),
-            shadow: Color32::from_black_alpha(140),
-            tint: Color32::TRANSPARENT,
+            window: Color32::from_rgba_unmultiplied(0x10, 0x10, 0x14, 0xF2),
+            panel: Color32::from_rgba_unmultiplied(0x16, 0x16, 0x1d, 0xF0),
+            surface: Color32::from_rgba_unmultiplied(0x22, 0x22, 0x2d, 0xE8),
+            surface_hover: Color32::from_rgba_unmultiplied(0x2d, 0x2d, 0x3a, 0xEE),
+            surface_active: Color32::from_rgba_unmultiplied(0x38, 0x36, 0x4a, 0xF2),
+            outline: Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0x1A),
+            text: Color32::from_rgb(0xf6, 0xf4, 0xff),
+            secondary: Color32::from_rgb(0xc8, 0xc2, 0xd8),
+            dim: Color32::from_rgb(0x8e, 0x88, 0x9d),
+            accent: Color32::from_rgb(0xa7, 0x8b, 0xfa),
+            accent_hover: Color32::from_rgb(0xc0, 0xa8, 0xff),
+            on_accent: Color32::from_rgb(0x14, 0x10, 0x22),
+            danger: Color32::from_rgb(0xff, 0x7a, 0x8a),
+            warning: Color32::from_rgb(0xf2, 0xc0, 0x7a),
+            overlay: Color32::from_rgba_unmultiplied(0x1a, 0x1a, 0x24, 0xF6),
+            shadow: Color32::from_black_alpha(160),
+            tint: Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x28),
         }
     }
 
+    /// fastify++ light companion: airy lilac-tinted surfaces, same accent family.
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgb(0xf8, 0xf9, 0xfb),
+            window: Color32::from_rgb(0xf7, 0xf6, 0xfb),
             panel: Color32::from_rgb(0xff, 0xff, 0xff),
-            surface: Color32::from_rgb(0xee, 0xf0, 0xf3),
-            surface_hover: Color32::from_rgb(0xe3, 0xe6, 0xeb),
-            surface_active: Color32::from_rgb(0xd7, 0xdb, 0xe1),
-            outline: Color32::from_rgb(0xdd, 0xe1, 0xe6),
-            text: Color32::from_rgb(0x14, 0x17, 0x1a),
-            secondary: Color32::from_rgb(0x53, 0x5b, 0x66),
-            dim: Color32::from_rgb(0x8b, 0x93, 0x9e),
-            accent: Color32::from_rgb(0x15, 0xa6, 0x4a),
-            accent_hover: Color32::from_rgb(0x12, 0x8f, 0x40),
+            surface: Color32::from_rgb(0xf0, 0xee, 0xf7),
+            surface_hover: Color32::from_rgb(0xe7, 0xe3, 0xf2),
+            surface_active: Color32::from_rgb(0xdb, 0xd4, 0xec),
+            outline: Color32::from_rgb(0xdc, 0xd6, 0xe8),
+            text: Color32::from_rgb(0x1a, 0x16, 0x24),
+            secondary: Color32::from_rgb(0x5a, 0x53, 0x6d),
+            dim: Color32::from_rgb(0x8b, 0x84, 0x9a),
+            accent: Color32::from_rgb(0x7a, 0x5c, 0xd8),
+            accent_hover: Color32::from_rgb(0x68, 0x49, 0xc8),
             on_accent: Color32::WHITE,
-            danger: Color32::from_rgb(0xd6, 0x3b, 0x4c),
+            danger: Color32::from_rgb(0xd8, 0x47, 0x5d),
             warning: Color32::from_rgb(0xb8, 0x7a, 0x14),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
-            shadow: Color32::from_black_alpha(50),
-            tint: Color32::TRANSPARENT,
+            shadow: Color32::from_black_alpha(40),
+            tint: Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x18),
         }
     }
 
@@ -161,7 +164,7 @@ impl fastframe_theme::Palette for Palette {
 
     /// Menus, tooltips and dialogs follow a file's window when it leaves
     /// `overlay` out, as Omarchy's template and the shared palettes do:
-    /// otherwise they kept Spotifast's own blue-grey on every other theme.
+    /// otherwise they kept fastify++'s own blue-grey on every other theme.
     /// The proportions are the built-in palettes': a step above the window
     /// toward the text in dark ones, the panel in light ones.
     fn derive(&mut self, given: &std::collections::BTreeSet<&str>) {
@@ -191,8 +194,8 @@ pub type ThemePair = fastframe_theme::Pair<Palette>;
 /// user.
 pub fn enable_desktop_themes(catalog: &mut Catalog) {
     catalog.enable_desktop_themes(fastframe_theme::DesktopThemes {
-        slug: "spotifast",
-        omarchy_template: include_str!("../contrib/omarchy/spotifast.json.tpl"),
+        slug: "fastifypp",
+        omarchy_template: include_str!("../contrib/omarchy/fastifypp.json.tpl"),
         // The first template blended every shade from the background and
         // foreground; an unchanged copy of it is upgraded to Omarchy's own
         // semantic shades.
@@ -249,7 +252,7 @@ fn status_detail(status: Option<fastframe_theme::Status>, locale: Locale) -> Cow
         ),
         Status::Problem(_) => gettext(
             locale,
-            "Custom themes could not be loaded. Run spotifast reload-themes to try again.",
+            "Custom themes could not be loaded. Run fastifypp reload-themes to try again.",
         ),
     }
 }
@@ -457,7 +460,7 @@ fn apply_to_style(style: &mut egui::Style, palette: &Palette) {
 fn install_fonts(ctx: &egui::Context) {
     let emoji = egui::FontData::from_static(include_bytes!("../assets/fonts/NotoEmoji.ttf"));
     // fastframe after eef4014 draws the platform's face by default;
-    // Spotifast keeps Inter.
+    // fastify++ keeps Inter.
     let mut fonts = fastframe_fonts::FontSetup::default()
         .primary(fastframe_fonts::Primary::Inter)
         .companion("noto_emoji", std::sync::Arc::new(emoji))
@@ -468,7 +471,7 @@ fn install_fonts(ctx: &egui::Context) {
 
 fastframe_icons::icons! {
     /// Every icon the interface draws. The shared Lucide icons come from
-    /// fastframe-icons; the rest are Spotifast's own files.
+    /// fastframe-icons; the rest are fastify++'s own files.
     pub enum Icon {
         prefix: "spotifast-icon-",
         directory: "../assets/icons/",
@@ -749,7 +752,7 @@ impl fastframe_ui::ButtonStyle for Unpainted {
 /// Horizontal offset that optically centers play triangles.
 ///
 /// Lucide includes a 1/24-width shift; a measured 3% shift centers the icon at
-/// Spotifast's sizes. Use this everywhere instead of per-call adjustments.
+/// fastify++'s sizes. Use this everywhere instead of per-call adjustments.
 pub fn play_glyph_offset(icon: Icon, icon_size: f32) -> Vec2 {
     if matches!(icon, Icon::PlayFilled | Icon::Play) {
         Vec2::new(icon_size * (0.03 - 1.0 / 24.0), 0.0)
@@ -758,7 +761,7 @@ pub fn play_glyph_offset(icon: Icon, icon_size: f32) -> Vec2 {
     }
 }
 
-/// The app's mark, the same picture as the app icon: the polished green
+/// The app's mark, the same picture as the app icon: the polished violet
 /// disc with the play triangle, rasterised once per size by
 /// `util::app_icon_rgba` and drawn wherever the app shows its logo.
 pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
@@ -1348,7 +1351,7 @@ pub(crate) mod tests {
     }
 
     /// Palette files name the sixteen colours every app shares and
-    /// Spotifast's own `tint`, and only those: a typo is an invalid file,
+    /// fastify++'s own `tint`, and only those: a typo is an invalid file,
     /// not an ignored colour.
     #[test]
     fn palette_files_set_every_base_colour() {
@@ -1359,8 +1362,14 @@ pub(crate) mod tests {
             assert_ne!(palette, Palette::dark(), "{name}");
         }
         assert!(!Palette::dark().set("typo", Color32::RED));
-        assert_eq!(Palette::dark().tint, Color32::TRANSPARENT);
-        assert_eq!(Palette::light().tint, Color32::TRANSPARENT);
+        assert_eq!(
+            Palette::dark().tint,
+            Color32::from_rgba_unmultiplied(0xa7, 0x8b, 0xfa, 0x28)
+        );
+        assert_eq!(
+            Palette::light().tint,
+            Color32::from_rgba_unmultiplied(0x7a, 0x5c, 0xd8, 0x18)
+        );
         let light: Palette =
             fastframe_theme::parse_palette(r##"{"base":"light","colors":{"accent":"#8c3fa5"}}"##)
                 .unwrap();
@@ -1402,8 +1411,8 @@ pub(crate) mod tests {
     fn the_shipped_omarchy_files_are_the_shared_ones() {
         let lines = |text: &str| text.replace("\r\n", "\n");
         assert_eq!(
-            lines(include_str!("../contrib/omarchy/spotifast-theme")),
-            lines(&fastframe_theme::omarchy::hook_script("spotifast"))
+            lines(include_str!("../contrib/omarchy/fastifypp-theme")),
+            lines(&fastframe_theme::omarchy::hook_script("fastifypp"))
         );
         // The first template was the shared one, so an unchanged copy of it
         // is recognised and upgraded.
@@ -1413,7 +1422,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Spotifast's own template takes Omarchy's semantic shades: the panels
+    /// fastify++'s own template takes Omarchy's semantic shades: the panels
     /// its darker background, selections its selection, outlines its muted
     /// colour, menus its lighter background.
     #[test]
@@ -1422,7 +1431,7 @@ pub(crate) mod tests {
             darker_background\t#181d20\nlighter_background\t#343f44\nforeground\t#d3c6aa\n\
             muted\t#475258\nselection\t#3d484d\nred\t#e67e80\nyellow\t#dbbc7f\nmode\tdark\n";
         let text = fastframe_theme::omarchy::render_seed::<Palette>(
-            include_str!("../contrib/omarchy/spotifast.json.tpl"),
+            include_str!("../contrib/omarchy/fastifypp.json.tpl"),
             colors,
         )
         .unwrap();
@@ -1667,7 +1676,7 @@ pub(crate) mod tests {
 
     /// Both spinners, the bare one and the one in a circle, step ten times
     /// a second, fastframe-ui's default for an indicator without a value
-    /// now that Spotifast keeps no spinner style of its own, and draw no
+    /// now that fastify++ keeps no spinner style of its own, and draw no
     /// more frames than that; in a background window they hold still and
     /// ask for none once drawn.
     #[test]

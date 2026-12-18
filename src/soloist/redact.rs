@@ -113,8 +113,8 @@ mod tests {
     fn identifiers_and_queries_go_but_tracks_and_numbers_stay() {
         let redaction = redaction();
         assert_eq!(
-            redaction.line("ready, device_name=Spotifast Soloist (768242fc) device_id=5bda7d0a-e14f-490f-a362-06502dd229f2"),
-            "ready, device_name=Spotifast Soloist (768242fc) device_id=<id>"
+            redaction.line("ready, device_name=fastify++ Soloist (768242fc) device_id=5bda7d0a-e14f-490f-a362-06502dd229f2"),
+            "ready, device_name=fastify++ Soloist (768242fc) device_id=<id>"
         );
         assert_eq!(
             redaction.line(

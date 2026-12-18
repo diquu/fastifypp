@@ -420,17 +420,6 @@ struct ArtistMetadataRead {
     has_counts: bool,
 }
 
-/// MilkDrop edge to edge, what it replaced, and its controls.
-#[derive(Clone, Copy)]
-struct Immersive {
-    /// Whether MilkDrop was behind the lyrics before; it goes back to that.
-    backdrop_was: bool,
-    /// A frame has arrived, so the lyrics, cover and bars have gone.
-    showing: bool,
-    /// Until when the controls show, on the input clock.
-    controls_until: f64,
-}
-
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
@@ -461,7 +450,7 @@ pub struct App {
     /// at login can beat the desktop's tray host, and without one by then
     /// the window opens, since nothing else could bring it back.
     tray_wait: Option<Instant>,
-    /// What the system has registered to start Spotifast at login, as last
+    /// What the system has registered to start fastify++ at login, as last
     /// read; `None` until the first answer.
     pub autostart: Option<fastframe_autostart::State>,
     /// The person's latest choice of how to start at login, shown until the
@@ -501,7 +490,7 @@ pub struct App {
     pub screen_hz: u32,
     /// Whether the desktop asks for less motion.
     pub motion: crate::motion::Motion,
-    /// macOS: whether the Dock shows Spotifast as this window last made it,
+    /// macOS: whether the Dock shows fastify++ as this window last made it,
     /// or `None` until the window applies it (winit puts an unbundled run
     /// back in the Dock as it launches).
     #[cfg(target_os = "macos")]
@@ -570,7 +559,7 @@ pub struct App {
     pub(crate) soloist_status_at: Instant,
     /// The app has opened since sign-in, so the loading screen stays away.
     pub(crate) soloist_settled: bool,
-    /// When Spotifast next starts a stopped player by itself.
+    /// When fastify++ next starts a stopped player by itself.
     pub(crate) soloist_retry_at: Option<Instant>,
     soloist_retries: usize,
     soloist_bound_at: Option<Instant>,
@@ -817,26 +806,6 @@ pub struct App {
     /// Where the open dialog drew itself, so its own layout can be held
     /// to the window it has to fit inside.
     pub dialog_rect: Option<egui::Rect>,
-    /// Where the MilkDrop window last was, as it reported, for restoring it.
-    pub milkdrop_pos: Option<[f32; 2]>,
-    /// The MilkDrop child process; `None` until it is first opened. Its
-    /// `Drop` stops the child when the app does.
-    #[cfg(feature = "milkdrop")]
-    milkdrop_host: Option<crate::milkdrop::host::Host>,
-    /// MilkDrop's frames for a skin's pane; `None` until one first shows.
-    #[cfg(feature = "milkdrop")]
-    milkdrop_pane: Option<crate::milkdrop::pane::Stream>,
-    /// What fills full screen lyrics: MilkDrop rather than the cover's art.
-    /// Follows `settings.lyrics_milkdrop`, or is on for a trip from a skin.
-    milkdrop_backdrop: bool,
-    /// Full screen lyrics came from the mini player and go back to it.
-    skin_return: bool,
-    /// The main window is on its way, and full screen with it.
-    lyrics_after_switch: bool,
-    /// The next switch to the mini player goes back to the same skin.
-    keep_skin: bool,
-    /// Full screen lyrics stepped aside for MilkDrop alone. Not remembered.
-    immersive: Option<Immersive>,
     last_eviction: Instant,
     /// A pass ran since the last eviction, so the next one may let go of
     /// something: it is due `EVICT_EVERY` after the last. With nothing
@@ -1039,9 +1008,9 @@ const HOME_PODCAST_SHOWS: usize = 8;
 const RECENTS_PAGE: u32 = 50;
 
 /// Who the desktop's media controls belong to. Links to Spotify, as
-/// `spotify:` URIs or web addresses, are what they may ask Spotifast to open.
+/// `spotify:` URIs or web addresses, are what they may ask fastify++ to open.
 fn media_app() -> fastframe_now_playing::App {
-    let mut app = fastframe_now_playing::App::new("spotifast", "Spotifast");
+    let mut app = fastframe_now_playing::App::new("fastifypp", "fastify++");
     app.uri_schemes = vec!["spotify".into(), "https".into(), "http".into()];
     app
 }
@@ -1103,7 +1072,7 @@ impl fastframe_shell::Resident for App {
     /// window opens instead.
     fn start_hidden(&mut self) -> bool {
         if self.tray.is_none() || !self.settings.keep_playing_in_background {
-            log::info!("starting with the window: nothing would keep Spotifast in the tray");
+            log::info!("starting with the window: nothing would keep fastify++ in the tray");
             return false;
         }
         self.begin_hidden_start(Instant::now());
@@ -1135,7 +1104,7 @@ const SOLOIST_DEVICE_RETRY: Duration = Duration::from_secs(1);
 /// Every start reports pairing until Soloist answers, and a dropped session
 /// usually comes back. Only past this does it need the listener.
 pub(crate) const SOLOIST_PAIRING_GRACE: Duration = Duration::from_secs(20);
-/// The waits before Spotifast starts a stopped player again by itself.
+/// The waits before fastify++ starts a stopped player again by itself.
 const SOLOIST_RETRIES: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(10),
@@ -1164,7 +1133,7 @@ fn play_pause_label(playing: bool) -> &'static str {
     if playing { "Pause" } else { "Play" }
 }
 
-/// macOS: whether the Dock shows Spotifast. Settings can take it out, but
+/// macOS: whether the Dock shows fastify++. Settings can take it out, but
 /// only while the menu-bar item exists, which is then the way back to a
 /// closed window (#837). There is no setting to hide that item, so in
 /// practice only a capture run, which has no item, keeps the icon anyway.
@@ -1188,18 +1157,18 @@ fn tray_icon_colour(choice: crate::settings::TrayIcon) -> fastframe_tray::IconCo
     }
 }
 
-/// The tray item: Spotifast's icon, and a menu that shows or hides the
+/// The tray item: fastify++'s icon, and a menu that shows or hides the
 /// window, controls playback and quits.
 fn tray_config() -> fastframe_tray::Config {
     use fastframe_tray::MenuItem;
     fastframe_tray::Config {
-        id: "spotifast",
-        title: "Spotifast".into(),
+        id: "fastifypp",
+        title: "fastify++".into(),
         icon: util::app_icon_rgba,
         template_icon: Some(util::tray_template_rgba),
         themed_icon: true,
         menu: vec![
-            MenuItem::action(TRAY_SHOW, "Show or hide Spotifast"),
+            MenuItem::action(TRAY_SHOW, "Show or hide fastify++"),
             MenuItem::action(TRAY_MAIN_WINDOW, "Open main window"),
             MenuItem::Separator,
             MenuItem::action(TRAY_PLAY_PAUSE, play_pause_label(false)),
@@ -1233,7 +1202,6 @@ fn link_recording(
 
 impl App {
     pub fn new(waker: &Waker, dirs: AppDirs, mut settings: Settings, options: AppOptions) -> Self {
-        let milkdrop_backdrop = settings.lyrics_milkdrop;
         // The legacy password file has no endpoint of its own. Keep the old
         // settings beside it until migration binds that password in the store.
         settings.proxy_password_legacy |= dirs.proxy_secret_file().try_exists().unwrap_or(true);
@@ -1553,16 +1521,6 @@ impl App {
             },
             session_lyrics_fullscreen_from: session.lyrics_fullscreen_from,
             dialog_rect: None,
-            milkdrop_pos: session.milkdrop_pos,
-            #[cfg(feature = "milkdrop")]
-            milkdrop_host: None,
-            #[cfg(feature = "milkdrop")]
-            milkdrop_pane: None,
-            milkdrop_backdrop,
-            skin_return: false,
-            lyrics_after_switch: false,
-            keep_skin: false,
-            immersive: None,
             last_eviction: Instant::now(),
             eviction_owed: false,
             #[cfg(test)]
@@ -1666,7 +1624,7 @@ impl App {
         // What was played here is on disk and needs nothing from the
         // network, so the tab has rows before Spotify has answered.
         app.rebuild_recents();
-        // Whether Spotifast starts at login, for its Settings row; the
+        // Whether fastify++ starts at login, for its Settings row; the
         // answer comes from the backend's thread.
         if app.autostart_live {
             app.send_autostart(crate::backend::AutostartRequest::Read);
@@ -1708,7 +1666,7 @@ impl App {
         self.winamp_level_reassert = 0;
         // egui's memory went with the last window, the scroll position with it.
         self.restore_scroll = self.page_scroll.clone();
-        // A new window starts titled "Spotifast"; name the playing song
+        // A new window starts titled "fastify++"; name the playing song
         // again rather than trust what the replaced window was told.
         self.window_title.clear();
         // An unbundled run is put back in the Dock as AppKit finishes
@@ -1760,10 +1718,6 @@ impl App {
     /// The textures of the skin and its pane belong to the last window.
     fn forget_skin_textures(&mut self) {
         self.winamp.forget_textures();
-        #[cfg(feature = "milkdrop")]
-        if let Some(stream) = &mut self.milkdrop_pane {
-            stream.forget_texture();
-        }
     }
 
     /// The window is gone but the process stays: audio, the tray, and the
@@ -1870,10 +1824,10 @@ impl App {
                 }
             }
             Err(error) => {
-                log::warn!("couldn't change how Spotifast starts at login: {error}");
+                log::warn!("couldn't change how fastify++ starts at login: {error}");
                 self.toast_error(gettext(
                     self.locale,
-                    "Couldn't change how Spotifast starts with your computer.",
+                    "Couldn't change how fastify++ starts with your computer.",
                 ));
                 // Show what the system really has.
                 self.autostart_wanted = None;
@@ -1924,7 +1878,7 @@ impl App {
         }
     }
 
-    /// Spotifast is bringing the player back and needs nothing from the
+    /// fastify++ is bringing the player back and needs nothing from the
     /// listener, so a song chosen now waits for it.
     pub fn soloist_recovering(&self) -> bool {
         use crate::soloist::Status;
@@ -3074,7 +3028,7 @@ impl App {
                                 self.toast(
                                     ngettext(
                                         self.locale,
-                                        // Translators: Files in the audio cache that Spotifast did not put there, such as .DS_Store. They were not deleted.
+                                        // Translators: Files in the audio cache that fastify++ did not put there, such as .DS_Store. They were not deleted.
                                         "{count} unrecognized file was left in place.",
                                         "{count} unrecognized files were left in place.",
                                         cleared.skipped as u32,
@@ -3401,7 +3355,7 @@ impl App {
                             if manual || self.update.as_ref() != Some(&notice) {
                                 self.toast(
                                     // Translators: {version} is a version number such as 1.4.0.
-                                    gettext(self.locale, "Spotifast {version} is available")
+                                    gettext(self.locale, "fastify++ {version} is available")
                                         .replace("{version}", &notice.version.to_string()),
                                 );
                             }
@@ -3412,7 +3366,7 @@ impl App {
                         Ok(None) => {
                             self.update = None;
                             if manual {
-                                self.toast(gettext(self.locale, "Spotifast is up to date"));
+                                self.toast(gettext(self.locale, "fastify++ is up to date"));
                             } else {
                                 log::debug!("this is the newest release");
                             }
@@ -3495,7 +3449,7 @@ impl App {
             }
             Update::UpdateReady(version) => self.soloist_update = Some(version),
             Update::UpdateFailed => self.toast_error(gettext(self.locale, "Soloist could not download its renewal. It will retry tomorrow; the current build is still installed.")),
-            Update::RolledBack => self.toast(gettext(self.locale, "Spotify's new Soloist build kept crashing on this computer, so Spotifast went back to the previous one.")),
+            Update::RolledBack => self.toast(gettext(self.locale, "Spotify's new Soloist build kept crashing on this computer, so fastify++ went back to the previous one.")),
             Update::Stream(Some(stream)) => {
                 self.soloist_streams.retain(|kept| kept.uri != stream.uri);
                 self.soloist_streams.push(stream);
@@ -3506,9 +3460,9 @@ impl App {
             Update::Stream(None) => self.soloist_streams.clear(),
             Update::KeyNotKept => {
                 let message = if crate::credentials::sealed_by_portal() {
-                    gettext(self.locale, "Soloist will use this key until Spotifast quits, but can't save it: no Secret portal backend answered. Enable one, such as GNOME Keyring or KWallet, to keep the key.")
+                    gettext(self.locale, "Soloist will use this key until fastify++ quits, but can't save it: no Secret portal backend answered. Enable one, such as GNOME Keyring or KWallet, to keep the key.")
                 } else {
-                    gettext(self.locale, "Soloist will use this key until Spotifast quits, but can't save it: the system credential store is unavailable. Unlock or enable it to keep the key.")
+                    gettext(self.locale, "Soloist will use this key until fastify++ quits, but can't save it: the system credential store is unavailable. Unlock or enable it to keep the key.")
                 };
                 self.toast_error(message);
             }
@@ -5100,268 +5054,17 @@ impl App {
         if self.settings.random_skin && !self.winamp.choices_known() {
             self.winamp.refresh_choices(&self.dirs.skins_dir(), ctx);
         }
-        let fetched = self.winamp.presets.poll();
-        if let Some(fetched) = fetched {
-            match fetched {
-                Ok(count) => {
-                    self.toast(
-                        ngettext(
-                            self.locale,
-                            // Translators: {count} is the number of visualizer presets added.
-                            "Added {count} MilkDrop preset",
-                            "Added {count} MilkDrop presets",
-                            count as u32,
-                        )
-                        .replace("{count}", &count.to_string()),
-                    );
-                    // Restart the child so it loads the new preset list.
-                    #[cfg(feature = "milkdrop")]
-                    if let Some(host) = self.milkdrop_host.as_mut()
-                        && host.is_running()
-                    {
-                        host.close();
-                    }
-                    // A pane that found none starts now.
-                    #[cfg(feature = "milkdrop")]
-                    if let Some(stream) = &mut self.milkdrop_pane {
-                        stream.presets_arrived();
-                    }
-                }
-                Err(error) => self.toast_error(
-                    // Translators: {error} is an error message.
-                    gettext(self.locale, "Couldn't fetch presets: {error}")
-                        .replace("{error}", &error.to_string()),
-                ),
-            }
-        }
     }
 
-    /// Syncs MilkDrop settings and receives window state and commands.
-    #[cfg(feature = "milkdrop")]
-    fn sync_milkdrop(&mut self, ctx: &egui::Context) {
-        let presets = self.dirs.milkdrop_dir();
-        let open = self.plain_milkdrop_wanted();
-        let size = self.settings.milkdrop_size;
-        let pos = self.milkdrop_pos;
-        let fullscreen = self.settings.milkdrop_fullscreen;
-        let fps = crate::power::milkdrop_fps(self.power.conditions(), self.settings.milkdrop_fps);
-        let seconds = self.settings.milkdrop_seconds;
-        let scale = self.settings.milkdrop_scale.max(1);
-        // Track metadata shown when the song changes.
-        let song = self.now_playing().filter(|now| !now.resuming).map(|now| {
-            // Title, artist, and album.
-            vec![
-                now.title.clone(),
-                now.subtitle.clone(),
-                now.album_name.clone(),
-            ]
-        });
-        if self.milkdrop_host.is_none() {
-            let tap = std::sync::Arc::clone(&self.winamp.tap);
-            self.milkdrop_host = Some(crate::milkdrop::host::Host::new(tap));
-        }
-        let poll = {
-            let host = self.milkdrop_host.as_mut().expect("the host was just made");
-            if open {
-                if !host.is_running() {
-                    host.open(&presets, size, pos, fullscreen, fps, seconds, scale);
-                }
-                host.update(fps, seconds, scale);
-                host.song(song);
-            } else if host.is_running() {
-                host.close();
-            }
-            host.poll()
-        };
-        if poll.closed {
-            self.settings.milkdrop_open = false;
-            self.mark_settings_dirty();
-        }
-        if let Some(size) = poll.size
-            && self.settings.milkdrop_size != size
-        {
-            self.settings.milkdrop_size = size;
-            self.mark_settings_dirty();
-        }
-        if let Some(pos) = poll.pos {
-            self.milkdrop_pos = Some(pos);
-        }
-        for command in poll.commands {
-            self.milkdrop_command(&command);
-        }
-        if let Some(hz) = poll.screen_hz {
-            self.learn_screen_hz(hz);
-        }
-        // Poll the child while the main window is otherwise idle.
-        if self.settings.milkdrop_open {
-            ctx.request_repaint_after(std::time::Duration::from_millis(300));
-        }
-    }
-
-    /// Whether MilkDrop is showing in the Winamp frame: open, beside a
-    /// classic skin's mini player.
-    pub fn milkdrop_framed(&self) -> bool {
-        self.settings.milkdrop_open && self.settings.winamp_window && self.winamp.skin.wmp.is_none()
-    }
-
-    /// Puts the demo in full screen lyrics with MilkDrop behind them.
+    /// Puts the demo in full screen lyrics with the album art behind them.
     #[cfg(feature = "demo")]
-    pub fn demo_lyrics_milkdrop(&mut self, milkdrop: bool) {
-        self.milkdrop_backdrop = milkdrop;
+    pub fn demo_lyrics_backdrop(&mut self) {
         self.lyrics_fullscreen = Some(false);
         self.show_lyrics_panel = true;
     }
 
-    /// A first use has nothing to draw but the idle preset, which hardly
-    /// answers the music; the packs are fetched in the background and the
-    /// picture fills up on its own.
-    #[cfg(feature = "milkdrop")]
-    fn fetch_presets_if_none(&mut self, ctx: &egui::Context) {
-        let folder = self.dirs.milkdrop_dir();
-        if self.winamp.presets.downloading().is_none() && !crate::milkdrop::has_presets(&folder) {
-            self.winamp
-                .presets
-                .download_missing(folder, ctx.clone(), self.applied_proxy.clone());
-            self.toast(gettext(self.locale, "Downloading MilkDrop preset packs"));
-        }
-    }
-
-    /// Whether MilkDrop has the whole window, past its first frame.
-    pub fn immersive(&self) -> bool {
-        self.immersive.is_some_and(|mode| mode.showing)
-    }
-
-    /// The first frame is in: the rest of the view may go. Until then it
-    /// stays, so a MilkDrop that cannot draw changes nothing.
-    pub fn immersive_arrived(&mut self) {
-        if let Some(mode) = &mut self.immersive {
-            mode.showing = true;
-        }
-    }
-
-    /// Whether immersive mode's controls show: the pointer moved within the
-    /// last few seconds. Moves them on, and says when to look again.
-    pub fn immersive_controls(&mut self, moved: bool, now: f64) -> Option<f64> {
-        const SHOWN_FOR: f64 = 3.0;
-        let mode = self.immersive.as_mut()?;
-        if moved {
-            mode.controls_until = now + SHOWN_FOR;
-        }
-        (now < mode.controls_until).then_some(mode.controls_until - now)
-    }
-
-    /// Everything back as it was, the backdrop included.
-    fn end_immersive(&mut self) {
-        if let Some(mode) = self.immersive.take() {
-            self.milkdrop_backdrop = mode.backdrop_was;
-        }
-    }
-
-    /// Whether the plain MilkDrop window should be open. Not beside a classic
-    /// skin, whose panel has it; not on a trip to full screen from a skin,
-    /// which took it along; and not while MilkDrop is behind the lyrics. One
-    /// child draws at a time, and the window comes back when that ends.
-    fn plain_milkdrop_wanted(&self) -> bool {
-        self.settings.milkdrop_open
-            && !self.milkdrop_framed()
-            && !self.skin_return
-            && !self.milkdrop_behind_lyrics()
-    }
-
-    /// Whether full screen lyrics want MilkDrop behind them.
-    pub fn milkdrop_behind_lyrics(&self) -> bool {
-        self.milkdrop_backdrop && self.lyrics_fullscreen.is_some()
-    }
-
-    /// MilkDrop's picture for a pane this many physical pixels big. Called
-    /// from drawing; see `milkdrop::pane::Stream::show`.
-    #[cfg(feature = "milkdrop")]
-    pub fn milkdrop_picture(
-        &mut self,
-        ctx: &egui::Context,
-        pixels: [f32; 2],
-    ) -> crate::milkdrop::pane::Picture {
-        let side = if self.milkdrop_behind_lyrics() {
-            crate::milkdrop::frames::FULL_SCREEN_SIDE
-        } else {
-            crate::milkdrop::frames::PANE_SIDE
-        };
-        let scale = self.settings.milkdrop_scale;
-        let tap = &self.winamp.tap;
-        self.milkdrop_pane
-            .get_or_insert_with(|| crate::milkdrop::pane::Stream::new(std::sync::Arc::clone(tap)))
-            .show(ctx, pixels, scale, side)
-    }
-
-    /// Has the picture answer `picture`, whatever a child would.
-    #[cfg(all(test, feature = "milkdrop"))]
-    pub fn answer_milkdrop(&mut self, picture: crate::milkdrop::pane::Picture) {
-        let tap = &self.winamp.tap;
-        self.milkdrop_pane
-            .get_or_insert_with(|| crate::milkdrop::pane::Stream::new(std::sync::Arc::clone(tap)))
-            .answer = Some(picture);
-    }
-
-    /// How bright MilkDrop's picture is, from 0 to 1.
-    #[cfg(feature = "milkdrop")]
-    pub fn milkdrop_glow(&self) -> f32 {
-        self.milkdrop_pane
-            .as_ref()
-            .map_or(0.0, crate::milkdrop::pane::Stream::glow)
-    }
-
-    /// Starts and stops the pane's child, and hands it the settings. A pane
-    /// just opened, in a skin or behind the lyrics, fetches the preset packs
-    /// when there are none, as MilkDrop's own window does: without them the
-    /// pane would keep its bars until MilkDrop had been opened elsewhere.
-    #[cfg(feature = "milkdrop")]
-    fn sync_milkdrop_pane(&mut self, ctx: &egui::Context) {
-        if self
-            .milkdrop_pane
-            .as_mut()
-            .is_some_and(crate::milkdrop::pane::Stream::take_opened)
-        {
-            self.fetch_presets_if_none(ctx);
-        }
-        let fps = self.milkdrop_pane_fps();
-        let seconds = self.settings.milkdrop_seconds;
-        let presets = self.dirs.milkdrop_dir();
-        #[cfg(feature = "demo")]
-        if self.winamp.demo_sounding {
-            self.winamp.tap.push(&crate::demo::demo_sound(), 1.0);
-        }
-        // Behind the lyrics the picture holds still with the music. Anywhere
-        // else it is a visualizer like the others, and they keep moving.
-        let frozen =
-            self.milkdrop_behind_lyrics() && !self.now_playing().is_some_and(|now| now.playing);
-        if let Some(stream) = &mut self.milkdrop_pane {
-            stream.tick(&presets, fps, seconds, frozen);
-        }
-    }
-
-    /// How fast the pane's child draws, up to what is worth copying between
-    /// processes: the visualizers' rate for a skin's pane, which is one of
-    /// them, and MilkDrop's own for its window, which has its own focus. It
-    /// stops by itself once nobody can see the pane.
-    #[cfg(feature = "milkdrop")]
-    pub fn milkdrop_pane_fps(&self) -> u32 {
-        let rate = if self.milkdrop_framed() || self.milkdrop_behind_lyrics() {
-            Some(crate::power::milkdrop_fps(
-                self.power.conditions(),
-                self.settings.milkdrop_fps,
-            ))
-        } else {
-            self.visualiser_fps()
-        };
-        match rate {
-            None | Some(0) => crate::milkdrop::DEFAULT_FPS,
-            Some(rate) => rate.min(crate::milkdrop::DEFAULT_FPS),
-        }
-    }
-
-    /// How many frames a second the player bar's and mini player's
-    /// visualizers draw now, from the user's rate and the power budget;
-    /// `None` draws none.
+    /// How many frames a second the mini player's visualizer draws now,
+    /// from the user's rate and the power budget; `None` draws none.
     pub fn visualiser_fps(&self) -> Option<u32> {
         crate::power::visualiser_fps(
             self.budget,
@@ -5370,51 +5073,10 @@ impl App {
         )
     }
 
-    /// The screen rate the visualizers' frame-rate dial offers: the one
-    /// showing the main window, or the one MilkDrop last saw until that
-    /// has said; 0 while neither is known.
+    /// The screen rate the visualizers' frame-rate dial offers: the
+    /// refresh rate of the monitor showing the main window; 0 while unknown.
     pub fn visualiser_screen_hz(&self) -> u32 {
-        match self.screen_hz {
-            0 => self.settings.milkdrop_screen_hz,
-            hz => hz,
-        }
-    }
-
-    /// Records the MilkDrop screen refresh rate and uses it as the initial FPS.
-    /// Later screen changes do not override a configured FPS, and an answer
-    /// that is no rate, such as Windows's "hardware default", is ignored.
-    #[cfg(feature = "milkdrop")]
-    fn learn_screen_hz(&mut self, hz: u32) {
-        if !crate::milkdrop::is_screen_rate(hz) || self.settings.milkdrop_screen_hz == hz {
-            return;
-        }
-        let first = self.settings.milkdrop_screen_hz == 0
-            && self.settings.milkdrop_fps == crate::milkdrop::DEFAULT_FPS;
-        self.settings.milkdrop_screen_hz = hz;
-        if first {
-            self.settings.milkdrop_fps = hz;
-        }
-        self.mark_settings_dirty();
-    }
-
-    /// Applies playback commands received from the MilkDrop window.
-    #[cfg(feature = "milkdrop")]
-    fn milkdrop_command(&mut self, command: &str) {
-        match command {
-            "previous" => self.actions.push(Action::Previous),
-            "next" => self.actions.push(Action::Next),
-            "play-pause" => self.actions.push(Action::TogglePlay),
-            "mute" => self.actions.push(Action::ToggleMute),
-            "save-toggle" => {
-                if let Some(now) = self.now_playing().filter(|now| !now.is_episode) {
-                    self.actions.push(Action::ToggleSaved(now.uri));
-                }
-            }
-            "shuffle" => self.actions.push(Action::ToggleShuffle),
-            "volume-up" => self.actions.push(Action::VolumeBy(5)),
-            "volume-down" => self.actions.push(Action::VolumeBy(-5)),
-            _ => {}
-        }
+        self.screen_hz
     }
 
     /// Creates a config folder if needed and opens it in the file manager.
@@ -5514,7 +5176,9 @@ impl App {
     /// or stops it if it came off, and does what it asks.
     fn run_wmp_skin(&mut self, ctx: &egui::Context) {
         // A trip to full screen comes back to the skin as it was.
-        let wearing = (self.settings.winamp_window || self.skin_return)
+        let wearing = self
+            .settings
+            .winamp_window
             .then(|| self.winamp.skin.wmp.clone())
             .flatten();
         // Off, or a different skin on: this one's views get to save their
@@ -5683,18 +5347,7 @@ impl App {
                     self.actions.push(Action::SetEqBand(band, 0.0));
                 }
             }
-            Command::Effect(by) => {
-                // With MilkDrop showing, a skin's Next moves through presets.
-                #[cfg(feature = "milkdrop")]
-                if self
-                    .milkdrop_pane
-                    .as_ref()
-                    .is_some_and(|stream| stream.step(by))
-                {
-                    return;
-                }
-                #[cfg(not(feature = "milkdrop"))]
-                let _ = by;
+            Command::Effect(_) => {
                 self.actions.push(Action::CycleVisualiser);
             }
             Command::BackToMain => {
@@ -5925,7 +5578,7 @@ impl App {
     }
 
     /// The palette file's colours to show while the system is `dark` or
-    /// light, `None` for Spotifast's own Light or Dark.
+    /// light, `None` for fastify++'s own Light or Dark.
     fn custom_palette(&self, dark: bool) -> Option<Palette> {
         self.settings.cached_palette(dark)
     }
@@ -6049,7 +5702,7 @@ impl App {
     }
 
     /// The menu bar's picks, read with or without a window, so an item
-    /// chosen while Spotifast runs in the tray is not held until a window
+    /// chosen while fastify++ runs in the tray is not held until a window
     /// opens. Without a window, the items that go somewhere in it (a page,
     /// a panel, a dialog) open it, and editing, which belongs to a text
     /// field, has nothing to act on.
@@ -6074,10 +5727,9 @@ impl App {
                 MenuCommand::VolumeDown => (Action::VolumeBy(-5), false),
                 MenuCommand::ToggleMute => (Action::ToggleMute, false),
                 MenuCommand::CheckForUpdates => (Action::CheckForUpdates, false),
-                MenuCommand::OpenRepo => (
-                    Action::OpenUrl("https://github.com/crmne/spotifast".into()),
-                    false,
-                ),
+                MenuCommand::OpenRepo => {
+                    (Action::OpenUrl(env!("CARGO_PKG_REPOSITORY").into()), false)
+                }
                 MenuCommand::Home => (Action::Open(Page::Home), true),
                 MenuCommand::Search => (Action::FocusSearch, true),
                 MenuCommand::LikedSongs => (Action::Open(Page::LikedSongs), true),
@@ -6462,7 +6114,7 @@ impl App {
         self.backend.send(Command::Rootlist);
     }
 
-    /// Spotify's own apps can reorder playlists and folders while Spotifast
+    /// Spotify's own apps can reorder playlists and folders while fastify++
     /// waits behind them, so coming back reads the tree again. The read
     /// goes over the playback session and spends no Web API quota. A return
     /// soon after the last read waits out the rest of `ROOTLIST_REFRESH`,
@@ -10681,7 +10333,7 @@ impl App {
                 self.pending_link = None;
                 self.toast_error(gettext(
                     self.locale,
-                    "Spotifast cannot open this kind of Spotify link",
+                    "fastify++ cannot open this kind of Spotify link",
                 ));
             }
         }
@@ -11885,7 +11537,7 @@ impl App {
 
     /// `settle` is false while the slider is still moving: the level is heard
     /// at once, and Spotify is told where it ended up on release.
-    /// Whether the playing device takes volume changes from Spotifast.
+    /// Whether the playing device takes volume changes from fastify++.
     /// Spotify refuses them for some remote devices, so the controls are
     /// disabled for those rather than failing when used.
     pub fn can_set_volume(&self) -> bool {
@@ -13200,7 +12852,6 @@ impl App {
     }
 
     fn leave_lyrics_fullscreen(&mut self, ctx: &egui::Context) {
-        self.end_immersive();
         if let Some(was_fullscreen) = self.lyrics_fullscreen.take() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(was_fullscreen));
             if self.lyrics_restore_maximized {
@@ -13209,11 +12860,6 @@ impl App {
             self.lyrics_fullscreen_restoring = Some(was_fullscreen);
             self.lyrics_fullscreen_seen = false;
             self.lyrics_line_shown = None;
-            if std::mem::take(&mut self.skin_return) {
-                self.milkdrop_backdrop = self.settings.lyrics_milkdrop;
-                self.keep_skin = true;
-                self.actions.push(Action::ToggleWinampWindow);
-            }
         }
     }
 
@@ -13283,12 +12929,6 @@ impl App {
         ) {
             // ToggleQueuePanel is deliberately absent: in lyrics fullscreen
             // it flips the queue column instead of leaving the view.
-            // These all ask for a window of their own, so a trip from a skin
-            // ends here rather than going back.
-            if self.lyrics_fullscreen.is_some() && std::mem::take(&mut self.skin_return) {
-                self.milkdrop_backdrop = self.settings.lyrics_milkdrop;
-                self.keep_skin = matches!(action, Action::ToggleWinampWindow);
-            }
             self.leave_lyrics_fullscreen(ctx);
         }
         if self.changes_song_by_hand(&action) {
@@ -14635,8 +14275,7 @@ impl App {
             Action::ToggleWinampWindow => {
                 // One window at a time: this one closes and the loop in
                 // `main` opens the other kind where each was last.
-                let keep_skin = std::mem::take(&mut self.keep_skin);
-                if !self.settings.winamp_window && self.settings.random_skin && !keep_skin {
+                if !self.settings.winamp_window && self.settings.random_skin {
                     self.winamp.poll_choices();
                     self.winamp.refresh_choices(&self.dirs.skins_dir(), ctx);
                     // Until the first listing is back the skin stays as it is.
@@ -14819,10 +14458,6 @@ impl App {
             // The same request the window's own close button makes, so the
             // close-to-tray setting decides what follows.
             Action::CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            Action::CyclePlayerBarVis => {
-                self.settings.player_bar_vis = self.settings.player_bar_vis.next();
-                self.settings_dirty = true;
-            }
             Action::CycleVisualiser => {
                 self.settings.vis = self.settings.vis.next();
                 self.settings_dirty = true;
@@ -14841,99 +14476,6 @@ impl App {
             Action::OpenLocalFilesFolder => {
                 if let Some(folder) = self.settings.local_files_folder() {
                     self.open_folder(folder);
-                }
-            }
-            Action::ToggleWinampMilkdrop => {
-                self.settings.milkdrop_open = !self.settings.milkdrop_open;
-                self.settings_dirty = true;
-                #[cfg(feature = "milkdrop")]
-                if self.settings.milkdrop_open {
-                    self.fetch_presets_if_none(ctx);
-                }
-            }
-            Action::MilkdropEffect(by) => {
-                #[cfg(feature = "milkdrop")]
-                if let Some(stream) = &self.milkdrop_pane {
-                    stream.step(by);
-                }
-                #[cfg(not(feature = "milkdrop"))]
-                let _ = by;
-            }
-            Action::MilkdropFullscreen => {
-                if self.skin_return || self.lyrics_fullscreen.is_some() {
-                    return;
-                }
-                self.milkdrop_backdrop = true;
-                if self.settings.winamp_window {
-                    // One window at a time: the mini player's goes, the main
-                    // one comes, and full screen follows as it arrives.
-                    self.skin_return = true;
-                    self.lyrics_after_switch = true;
-                    self.actions.push(Action::ToggleWinampWindow);
-                } else {
-                    self.actions.push(Action::SetLyricsFullscreen(true));
-                }
-            }
-            Action::EnterImmersive => {
-                if self.lyrics_fullscreen.is_some() && self.immersive.is_none() {
-                    self.immersive = Some(Immersive {
-                        backdrop_was: self.milkdrop_backdrop,
-                        showing: false,
-                        controls_until: 0.0,
-                    });
-                    self.milkdrop_backdrop = true;
-                    #[cfg(feature = "milkdrop")]
-                    self.fetch_presets_if_none(ctx);
-                }
-            }
-            Action::LeaveImmersive => self.end_immersive(),
-            Action::ToggleLyricsMilkdrop => {
-                // Off is a choice of its own, and there is nothing left to be
-                // immersed in; the mode's memory of the backdrop goes with it.
-                self.immersive = None;
-                self.milkdrop_backdrop = !self.milkdrop_backdrop;
-                if !self.skin_return {
-                    self.settings.lyrics_milkdrop = self.milkdrop_backdrop;
-                    self.mark_settings_dirty();
-                }
-            }
-            Action::SetMilkdropPanel(height) => {
-                self.settings.milkdrop_panel_height = height;
-                self.mark_settings_dirty();
-            }
-            Action::SetMilkdropSeconds(seconds) => {
-                self.settings.milkdrop_seconds = seconds.clamp(1, 3600);
-                self.settings_dirty = true;
-            }
-            Action::SetMilkdropFps(fps) => {
-                self.settings.milkdrop_fps = if fps == 0 {
-                    0
-                } else {
-                    fps.clamp(
-                        *crate::milkdrop::FPS_RANGE.start(),
-                        *crate::milkdrop::FPS_RANGE.end(),
-                    )
-                };
-                self.settings_dirty = true;
-            }
-            Action::SetMilkdropScale(scale) => {
-                self.settings.milkdrop_scale = scale.clamp(1, 4);
-                self.settings_dirty = true;
-            }
-            Action::OpenMilkdropFolder => self.open_folder(self.dirs.milkdrop_dir()),
-            Action::DownloadMilkdropPack(index) => {
-                if let Some(pack) = crate::milkdrop::PACKS.get(index) {
-                    self.winamp.presets.download(
-                        pack,
-                        self.dirs.milkdrop_dir(),
-                        ctx.clone(),
-                        self.applied_proxy.clone(),
-                    );
-                    self.toast(
-                        // Translators: {name} is the name of a visualizer preset pack.
-                        gettext(self.locale, "Downloading {name} presets")
-                            .replace("{name}", pack.name),
-                    );
                 }
             }
             Action::Quit => {
@@ -15280,13 +14822,6 @@ impl App {
         self.handle_notch_commands();
         self.tick(ctx);
         self.note_listening();
-        // MilkDrop runs in a child process and can outlive the main window.
-        // Poll it before applying actions because its keys produce actions.
-        #[cfg(feature = "milkdrop")]
-        {
-            self.sync_milkdrop(ctx);
-            self.sync_milkdrop_pane(ctx);
-        }
         self.apply_actions(ctx);
         self.sync_media_controls(ctx);
         self.sync_window_title(ctx);
@@ -15602,16 +15137,10 @@ impl App {
     /// How long the headless loop may sleep after this tick. The shell
     /// sleeps until the soonest repaint the tick asked for, and
     /// `schedule_next_pass` asks for the next pass, the timers in `tick`
-    /// among them. MilkDrop's window outlives the main one and is polled
-    /// every tick. Tray clicks, menu picks, media keys and backend events
+    /// among them. Tray clicks, menu picks, media keys and backend events
     /// wake the loop at once.
     fn headless_wait(&self) -> fastframe_shell::Headless {
-        use fastframe_shell::{HEADLESS_TICK, Headless};
-        if self.settings.milkdrop_open {
-            Headless::WaitFor(HEADLESS_TICK)
-        } else {
-            Headless::Wait
-        }
+        fastframe_shell::Headless::Wait
     }
 
     /// Records a track after enough active listening time.
@@ -15661,7 +15190,7 @@ impl App {
         self.rebuild_recents();
     }
 
-    /// Puts Spotifast in the Dock or takes it out, as Settings asks, on a
+    /// Puts fastify++ in the Dock or takes it out, as Settings asks, on a
     /// window's first pass and whenever the setting changes (#837).
     #[cfg(target_os = "macos")]
     fn sync_dock_icon(&mut self, ctx: &egui::Context) {
@@ -15732,9 +15261,9 @@ impl App {
     /// Keeps the current track in the window and taskbar title (#94).
     fn sync_window_title(&mut self, ctx: &egui::Context) {
         let title = match self.now_playing().filter(|now| now.playing) {
-            Some(now) if now.subtitle.is_empty() => format!("{} - Spotifast", now.title),
+            Some(now) if now.subtitle.is_empty() => format!("{} - fastify++", now.title),
             Some(now) => format!("{} - {}", now.subtitle, now.title),
-            None => "Spotifast".to_string(),
+            None => "fastify++".to_string(),
         };
         if title != self.window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -15784,10 +15313,6 @@ impl App {
             && !(self.is_connected() && self.user.is_none());
         if self.settings.winamp_window && needs_sign_in && !self.switch_intent {
             self.actions.push(Action::ToggleWinampWindow);
-        }
-        if self.lyrics_after_switch && !self.settings.winamp_window && !self.switch_intent {
-            self.lyrics_after_switch = false;
-            self.actions.push(Action::SetLyricsFullscreen(true));
         }
         if self.settings.winamp_window {
             crate::ui::winamp::show(self, ui);
@@ -15962,7 +15487,6 @@ impl App {
                 queue_open: Some(self.show_queue_panel),
                 queue_tab: Some(self.queue_tab.encode().to_string()),
                 winamp_pos: self.winamp.geometry.position,
-                milkdrop_pos: self.milkdrop_pos,
                 lyrics_fullscreen_from: self.lyrics_fullscreen.map(|fullscreen| {
                     crate::settings::WindowMode {
                         fullscreen,
@@ -15988,12 +15512,6 @@ impl App {
 
     /// Final teardown at real quit.
     pub fn shutdown(&mut self) {
-        // Quit on a trip from a skin: the next start opens the mini player,
-        // not the main window the trip borrowed.
-        if std::mem::take(&mut self.skin_return) {
-            self.settings.winamp_window = true;
-            self.settings_dirty = true;
-        }
         self.save_state();
         self.flush_files();
         self.backend.shutdown();
@@ -23915,7 +23433,7 @@ mod tests {
         );
     }
 
-    /// If Spotify returns an unchanged queue order after shuffle, Spotifast
+    /// If Spotify returns an unchanged queue order after shuffle, fastify++
     /// retries up to the limit and then accepts the result as a bounded fallback.
     #[test]
     fn unchanged_shuffle_result_has_bounded_fallback() {
@@ -23955,7 +23473,7 @@ mod tests {
             assert!(app.queue_recheck_at.is_some());
         }
 
-        // The next response exceeds the retry limit, so Spotifast accepts it.
+        // The next response exceeds the retry limit, so fastify++ accepts it.
         app.handle_api(ApiResponse::Queue {
             seq,
             result: Ok(unchanged_response),
@@ -25398,7 +24916,7 @@ mod tests {
         assert!(app.liked_play_wait.is_some());
         assert!(app.library.liked.loading);
 
-        // No cache: Spotifast asks Spotify, and the play still waits.
+        // No cache: fastify++ asks Spotify, and the play still waits.
         app.receive_liked_cache("listener", app.liked_songs.generation, None);
         assert!(app.backend.take_remote_play_requests().is_empty());
         assert!(app.liked_play_wait.is_some());
@@ -25588,7 +25106,7 @@ mod tests {
         let toast = app.toasts.last().expect("a notice");
         assert_eq!(toast.kind, ToastKind::Error);
         assert!(
-            toast.message.contains("until Spotifast quits"),
+            toast.message.contains("until fastify++ quits"),
             "{}",
             toast.message
         );
@@ -25689,20 +25207,20 @@ mod tests {
     fn soloist_binding_requires_one_exact_device_in_the_signed_in_account() {
         let mut app = test_app("soloist-bind");
         app.soloist_status = crate::soloist::Status::Ready {
-            name: "Spotifast Soloist (specific)".into(),
+            name: "fastify++ Soloist (specific)".into(),
             version: "test".into(),
             expires: u64::MAX,
         };
         app.devices = vec![Device {
             id: Some("unrelated".into()),
-            name: "Spotifast Soloist".into(),
+            name: "fastify++ Soloist".into(),
             ..Default::default()
         }];
         app.bind_soloist_device();
         assert!(app.soloist_device_id.is_none());
         let own = Device {
             id: Some("own".into()),
-            name: "Spotifast Soloist (specific)".into(),
+            name: "fastify++ Soloist (specific)".into(),
             ..Default::default()
         };
         app.devices.push(own.clone());
@@ -26925,10 +26443,9 @@ mod tests {
     /// runs (a save, an eviction owed, the update check), each asked for as
     /// a repaint the shell honours. Nothing due means no wake at all; a
     /// timer that could not start is tried again in 4 s, never in a spin.
-    /// MilkDrop's window is polled every tick.
     #[test]
     fn the_tray_sleeps_until_its_next_timer() {
-        use fastframe_shell::{HEADLESS_TICK, Headless};
+        use fastframe_shell::Headless;
         let mut app = headless_app();
         app.settings.check_for_updates = false;
         app.settings_dirty = false;
@@ -26970,9 +26487,6 @@ mod tests {
         app.local.playback = Playback::Playing;
         assert_eq!(app.next_pass(), Some(Duration::from_millis(250)));
         assert_eq!(app.headless_wait(), Headless::Wait);
-
-        app.settings.milkdrop_open = true;
-        assert_eq!(app.headless_wait(), Headless::WaitFor(HEADLESS_TICK));
     }
 
     /// A headless tick asks the shell for its next pass as a repaint, the
@@ -27005,7 +26519,7 @@ mod tests {
         );
     }
 
-    /// A menu-bar pick made while Spotifast runs in the tray is applied by
+    /// A menu-bar pick made while fastify++ runs in the tray is applied by
     /// the headless tick, not held until a window opens: playback items act
     /// at once, an item that goes somewhere in the window opens it there,
     /// and editing, with no text field to act on, is dropped.
@@ -27185,7 +26699,7 @@ mod tests {
         assert_eq!(ctx.theme(), egui::Theme::Dark);
         assert_eq!(app.palette, mocha.palette);
 
-        // Spotifast's own Light for light mode again.
+        // fastify++'s own Light for light mode again.
         app.apply(Action::SetPairTheme(light, None), &ctx);
         system(&mut app, egui::Theme::Light);
         assert_eq!(app.palette, Palette::light());
@@ -28439,7 +27953,7 @@ mod tests {
 
     /// A replaced window, as when the mini player's taskbar setting
     /// changes, is titled with the playing song again, not left as
-    /// "Spotifast".
+    /// "fastify++".
     #[test]
     fn a_new_window_is_titled_with_the_playing_song() {
         let ctx = egui::Context::default();
@@ -29005,668 +28519,6 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// Beside a classic skin MilkDrop opens in the frame, and only there;
-    /// full screen hands it to the plain window until that leaves it.
-    /// The way to full screen from a skin: the mini player's window goes,
-    /// the main one comes, the lyrics take the screen with MilkDrop behind
-    /// them, and leaving goes back to the same skin, not to a random pick.
-    #[test]
-    fn full_screen_from_a_skin_goes_there_and_back() {
-        let ctx = egui::Context::default();
-        let mut app = test_app("milkdrop-trip");
-        app.settings.winamp_window = true;
-        app.settings.milkdrop_open = true;
-        app.settings.random_skin = true;
-        app.settings.skin = Some("mine".into());
-        app.actions.push(Action::MilkdropFullscreen);
-        app.apply_actions(&ctx);
-        assert!(!app.settings.winamp_window);
-        assert!(app.skin_return);
-        assert!(app.lyrics_after_switch);
-        assert!(app.settings.milkdrop_open, "still open for the way back");
-        assert!(!app.settings.lyrics_milkdrop, "the default is not changed");
-
-        // The new window's first frame.
-        app.switch_intent = false;
-        app.lyrics_after_switch = false;
-        app.actions.push(Action::SetLyricsFullscreen(true));
-        app.apply_actions(&ctx);
-        assert!(app.milkdrop_behind_lyrics());
-
-        app.actions.push(Action::SetLyricsFullscreen(false));
-        app.apply_actions(&ctx);
-        assert!(app.settings.winamp_window, "back in the mini player");
-        assert!(!app.skin_return);
-        assert_eq!(app.settings.skin.as_deref(), Some("mine"));
-        assert!(!app.milkdrop_backdrop, "and the art is the default again");
-    }
-
-    /// Quitting in the middle of the trip counts as having gone home.
-    #[test]
-    fn quitting_on_a_trip_from_a_skin_opens_the_mini_player_next() {
-        let ctx = egui::Context::default();
-        let mut app = test_app("milkdrop-trip-quit");
-        app.settings.winamp_window = true;
-        app.actions.push(Action::MilkdropFullscreen);
-        app.apply_actions(&ctx);
-        assert!(!app.settings.winamp_window);
-        app.shutdown();
-        assert!(app.settings.winamp_window);
-    }
-
-    /// A skin's pane, opened first, fetches the preset packs as MilkDrop's
-    /// window does, so the first click on the art needs no visit elsewhere.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn a_milkdrop_pane_opened_with_no_presets_fetches_them() {
-        use crate::milkdrop::pane::Picture;
-        let ctx = egui::Context::default();
-        let mut app = test_app("pane-fetches-presets");
-        // Refused before it leaves the machine: no network in a test.
-        app.applied_proxy = crate::settings::ProxyConfig::Invalid("a test".into());
-        app.answer_milkdrop(Picture::Waiting);
-        app.sync_milkdrop_pane(&ctx);
-        assert!(
-            app.winamp.presets.downloading().is_none(),
-            "nothing fetched for a pane nobody has seen"
-        );
-        let _ = app.milkdrop_picture(&ctx, [424.0, 140.0]);
-        app.sync_milkdrop_pane(&ctx);
-        assert!(app.winamp.presets.downloading().is_some());
-        assert!(!app.settings.milkdrop_open, "and no window of its own");
-    }
-
-    /// One child at a time: the plain window waits out the backdrop, and its
-    /// being open is not forgotten.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn the_plain_milkdrop_window_steps_aside_for_the_backdrop() {
-        let ctx = egui::Context::default();
-        let mut app = test_app("milkdrop-one-child");
-        app.settings.milkdrop_open = true;
-        assert!(app.plain_milkdrop_wanted());
-        app.lyrics_fullscreen = Some(false);
-        assert!(app.plain_milkdrop_wanted(), "art behind the lyrics");
-        app.actions.push(Action::ToggleLyricsMilkdrop);
-        app.apply_actions(&ctx);
-        assert!(!app.plain_milkdrop_wanted());
-        assert!(app.settings.milkdrop_open);
-        app.actions.push(Action::SetLyricsFullscreen(false));
-        app.apply_actions(&ctx);
-        assert!(app.plain_milkdrop_wanted(), "back with the backdrop gone");
-    }
-
-    /// In the main window the key flips the backdrop and it is remembered; a
-    /// page opened from full screen ends a trip from a skin where it is.
-    #[test]
-    fn the_lyrics_backdrop_is_remembered_and_a_page_ends_the_trip() {
-        let ctx = egui::Context::default();
-        let mut app = test_app("milkdrop-backdrop");
-        assert!(!app.milkdrop_backdrop, "art by default");
-        app.actions.push(Action::SetLyricsFullscreen(true));
-        app.actions.push(Action::ToggleLyricsMilkdrop);
-        app.apply_actions(&ctx);
-        assert!(app.milkdrop_behind_lyrics());
-        assert!(app.settings.lyrics_milkdrop);
-        app.actions.push(Action::SetLyricsFullscreen(false));
-        app.apply_actions(&ctx);
-        assert!(!app.milkdrop_behind_lyrics(), "only in full screen");
-        assert!(app.settings.lyrics_milkdrop, "and kept for next time");
-
-        app.settings.lyrics_milkdrop = false;
-        app.milkdrop_backdrop = true;
-        app.skin_return = true;
-        app.lyrics_fullscreen = Some(false);
-        app.actions.push(Action::Open(Page::Home));
-        app.apply_actions(&ctx);
-        assert!(
-            !app.settings.winamp_window,
-            "the page is in the main window"
-        );
-        assert!(!app.skin_return);
-        assert!(!app.milkdrop_backdrop);
-    }
-
-    #[test]
-    fn milkdrop_opens_framed_beside_a_classic_skin() {
-        let mut app = test_app("milkdrop-framed");
-        app.settings.milkdrop_open = true;
-        assert!(
-            !app.milkdrop_framed(),
-            "the main window keeps the plain one"
-        );
-        app.settings.winamp_window = true;
-        assert!(app.milkdrop_framed());
-        app.settings.winamp_window = false;
-        assert!(
-            !app.milkdrop_framed(),
-            "the frame goes with the mini player"
-        );
-        app.settings.winamp_window = true;
-        app.settings.milkdrop_open = false;
-        assert!(!app.milkdrop_framed(), "and closed is closed");
-    }
-
-    /// A skin's next-visualisation button goes through the bars and the wave
-    /// while no MilkDrop picture is on show.
-    #[test]
-    fn a_skins_effect_command_cycles_the_bars_without_a_picture() {
-        let mut app = test_app("wmp-effect");
-        app.wmp_command(
-            crate::skin::wmp::deck::Command::Effect(1),
-            &crate::skin::wmp::deck::Deck::default(),
-        );
-        assert!(matches!(app.actions.as_slice(), [Action::CycleVisualiser]));
-    }
-
-    /// MilkDrop playback keys produce the same actions as the main window.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn the_milkdrop_window_drives_playback() {
-        let mut app = headless_app();
-        app.local.track = Some(crate::player::LocalTrack {
-            uri: "spotify:track:a".into(),
-            ..Default::default()
-        });
-        app.local.playback = Playback::Playing;
-
-        for command in [
-            "play-pause",
-            "next",
-            "previous",
-            "mute",
-            "save-toggle",
-            "shuffle",
-            "volume-up",
-            "volume-down",
-        ] {
-            app.actions.clear();
-            app.milkdrop_command(command);
-            assert_eq!(
-                app.actions.len(),
-                1,
-                "{command} asks the player for one thing"
-            );
-        }
-
-        app.actions.clear();
-        app.milkdrop_command("save-toggle");
-        assert!(matches!(
-            app.actions.first(),
-            Some(Action::ToggleSaved(uri)) if uri == "spotify:track:a"
-        ));
-        app.actions.clear();
-        app.milkdrop_command("next");
-        assert!(matches!(app.actions.first(), Some(Action::Next)));
-        app.actions.clear();
-        app.milkdrop_command("volume-down");
-        assert!(matches!(app.actions.first(), Some(Action::VolumeBy(-5))));
-
-        // Ignore unknown commands.
-        app.actions.clear();
-        app.milkdrop_command("teleport");
-        assert!(app.actions.is_empty());
-    }
-
-    /// The first reported screen rate sets the default FPS, but later reports
-    /// do not override a configured value.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn the_frame_rate_matches_the_screen_the_first_time_it_is_known() {
-        let mut app = headless_app();
-        assert_eq!(app.settings.milkdrop_screen_hz, 0, "no screen has spoken");
-        assert_eq!(app.settings.milkdrop_fps, crate::milkdrop::DEFAULT_FPS);
-
-        app.learn_screen_hz(1);
-        assert_eq!(
-            app.settings.milkdrop_screen_hz, 0,
-            "Windows's hardware default is no rate"
-        );
-        assert_eq!(app.settings.milkdrop_fps, crate::milkdrop::DEFAULT_FPS);
-
-        app.learn_screen_hz(144);
-        assert_eq!(app.settings.milkdrop_screen_hz, 144);
-        assert_eq!(app.settings.milkdrop_fps, 144, "smooth without being asked");
-
-        // Keep the configured FPS when the screen changes.
-        app.settings.milkdrop_fps = 30;
-        app.learn_screen_hz(60);
-        assert_eq!(
-            app.settings.milkdrop_screen_hz, 60,
-            "the new screen is noted"
-        );
-        assert_eq!(app.settings.milkdrop_fps, 30, "their number stands");
-    }
-
-    /// The visualizers' dial offers the rate of the screen showing the main
-    /// window, MilkDrop's until that screen has said, and none before
-    /// either has.
-    #[test]
-    fn the_visualizer_dial_offers_the_main_windows_screen() {
-        let mut app = headless_app();
-        assert_eq!(app.visualiser_screen_hz(), 0, "no screen has said");
-        app.settings.milkdrop_screen_hz = 144;
-        assert_eq!(app.visualiser_screen_hz(), 144, "MilkDrop's meanwhile");
-        app.screen_hz = 165;
-        assert_eq!(app.visualiser_screen_hz(), 165, "the window's own");
-        app.screen_hz = 0;
-        assert_eq!(app.visualiser_screen_hz(), 144, "an unusable answer");
-    }
-
-    /// A window in the Dock is drawn no frames, so the one frame a Show
-    /// request buys has to be the frame that brings it back. Focus alone
-    /// leaves it down there, and nothing asks again.
-    #[test]
-    fn showing_a_minimized_window_restores_it_before_focusing_it() {
-        // #given a window exists, minimized rather than closed
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        assert!(!app.window_hidden, "a window this app still owns");
-
-        // #when something asks for the window: the Dock, the tray, or
-        // `spotifast show`
-        let mut output = ctx.run_ui(Default::default(), |ui| {
-            app.apply(Action::ShowWindow, ui.ctx());
-        });
-        output.textures_delta.clear();
-
-        // #then
-        let commands = &output
-            .viewport_output
-            .get(&egui::ViewportId::ROOT)
-            .expect("the root viewport")
-            .commands;
-        assert!(
-            commands.contains(&egui::ViewportCommand::Minimized(false)),
-            "asked to show, but never asked to come out of the Dock: {commands:?}"
-        );
-        assert!(
-            commands.contains(&egui::ViewportCommand::Focus),
-            "restored but left behind whatever is in front of it: {commands:?}"
-        );
-    }
-
-    #[test]
-    fn repeated_show_requests_never_close_or_hide_the_window() {
-        for hidden in [false, true] {
-            let mut app = headless_app();
-            app.window_hidden = hidden;
-            let ctx = egui::Context::default();
-            let mut output = ctx.run_ui(Default::default(), |ui| {
-                app.apply(Action::ShowWindow, ui.ctx());
-                app.apply(Action::ShowWindow, ui.ctx());
-            });
-            output.textures_delta.clear();
-            assert!(!app.hide_intent);
-            assert_eq!(app.wants_show, hidden);
-            let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
-            assert!(!commands.contains(&egui::ViewportCommand::Close));
-            if !hidden {
-                assert!(commands.contains(&egui::ViewportCommand::Focus));
-            }
-            app.backend.shutdown();
-        }
-    }
-
-    /// The media controls are handed a downloaded file, never a URL: macOS
-    /// loads cover art itself and dereferences a failed load without
-    /// checking it, so a URL that does not answer aborts the process. The
-    /// sync runs every frame, so the answer is remembered -- which means
-    /// emptying the cache has to forget it, or the path outlives the file.
-    #[cfg(not(target_os = "linux"))]
-    #[test]
-    fn the_media_controls_only_hear_about_artwork_that_exists() {
-        // #given
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        let url = "https://i.scdn.co/image/abc";
-        let file = app.dirs.cache.join("art").join("0badc0de");
-        std::fs::create_dir_all(file.parent().expect("a parent")).expect("the art cache");
-        std::fs::write(&file, b"jpeg-ish").expect("a cached file");
-
-        // #then nothing has been downloaded for this song yet
-        assert_eq!(app.media_art_file(&ctx, url), None);
-        assert!(
-            !app.backend.art().prefetch(&ctx, url),
-            "the miss should have started the download"
-        );
-
-        // #when the cache holds it, that file is what the controls are told
-        app.media_art = Some((url.to_owned(), file.clone()));
-        assert_eq!(app.media_art_file(&ctx, url), Some(file.clone()));
-
-        // #then another song is not covered by what is remembered
-        assert_eq!(
-            app.media_art_file(&ctx, "https://i.scdn.co/image/def"),
-            None
-        );
-
-        // #when the artwork cache is emptied, the remembered path goes too
-        app.actions.push(Action::ClearArtCache);
-        app.apply_actions(&ctx);
-        assert_eq!(app.media_art, None, "a path into a deleted cache");
-
-        let _ = std::fs::remove_file(&file);
-    }
-
-    /// Changes the conditions as the power reader would.
-    fn change_power(app: &App, change: impl FnOnce(&mut crate::power::Conditions)) {
-        let mut conditions = app.power.conditions();
-        change(&mut conditions);
-        app.power.set_conditions(conditions);
-    }
-
-    /// On a metered connection the media controls go without the large
-    /// cover rather than download one for every song.
-    #[cfg(not(target_os = "linux"))]
-    #[test]
-    fn a_metered_connection_downloads_no_cover_for_the_controls() {
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        let url = "https://i.scdn.co/image/metered";
-        change_power(&app, |conditions| conditions.metered = true);
-        assert_eq!(app.media_art_file(&ctx, url), None);
-        assert!(
-            app.backend.art().prefetch(&ctx, url),
-            "nothing should have asked for it before"
-        );
-    }
-
-    /// The daily update check waits for a connection that is not metered,
-    /// and, where the app follows the system's word on it, for the internet.
-    /// Where it does not (Windows), a "no internet" hint holds nothing back.
-    #[test]
-    fn a_metered_connection_puts_off_the_update_check() {
-        for (metered, online, follows, checked, why) in [
-            (false, true, true, true, "not checked on a free network"),
-            (true, true, false, false, "checked on a metered network"),
-            (false, false, true, false, "checked without internet"),
-            (
-                false,
-                false,
-                false,
-                true,
-                "held by a hint it does not follow",
-            ),
-        ] {
-            let mut app = headless_app();
-            app.settings.check_for_updates = true;
-            app.last_update_check = None;
-            app.follows_reachability = follows;
-            change_power(&app, |conditions| {
-                conditions.metered = metered;
-                conditions.online = online;
-            });
-            let ctx = egui::Context::default();
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.background_frame(ui.ctx());
-            });
-            output.textures_delta.clear();
-            assert_eq!(app.last_update_check.is_some(), checked, "{why}");
-        }
-    }
-
-    /// An automatic download put off on a metered connection starts once the
-    /// connection is not, rather than at the next daily check, and not while
-    /// the connection is down: a download that fails would stop the next
-    /// automatic one.
-    #[test]
-    fn an_update_held_on_a_metered_connection_downloads_when_it_is_not() {
-        use crate::updates::{DownloadState, Installation, Kind};
-        let mut app = headless_app();
-        app.settings.update_automatically = true;
-        app.settings.check_for_updates = false;
-        // Where the app follows the system's word on reaching the internet.
-        app.follows_reachability = true;
-        app.update = Some(crate::updates::Release {
-            version: "0.999.0".into(),
-            url: "https://example.invalid/release".into(),
-            published_at: None,
-        });
-        change_power(&app, |conditions| conditions.metered = true);
-        app.handle_backend_events(vec![Event::UpdateSupport(Ok(Installation {
-            executable: "/test/spotifast".into(),
-            kind: Kind::Portable,
-        }))]);
-        let ctx = egui::Context::default();
-        let pass = |app: &mut App| {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.background_frame(ui.ctx());
-            });
-            output.textures_delta.clear();
-        };
-        pass(&mut app);
-        assert!(
-            matches!(app.update_download, DownloadState::Idle),
-            "downloaded on a metered network"
-        );
-
-        // A metered connection that drops reads as neither metered nor
-        // online: still nothing to download over.
-        change_power(&app, |conditions| {
-            conditions.metered = false;
-            conditions.online = false;
-        });
-        pass(&mut app);
-        assert!(
-            matches!(app.update_download, DownloadState::Idle),
-            "downloaded without internet"
-        );
-
-        change_power(&app, |conditions| conditions.online = true);
-        pass(&mut app);
-        assert!(matches!(
-            app.update_download,
-            DownloadState::Downloading { .. }
-        ));
-    }
-
-    /// Only a release that installs on its own downloads in the background:
-    /// not a new major version, not with Update automatically off, and not
-    /// the version a person went back from. Those wait for the window.
-    #[test]
-    fn only_a_release_that_installs_on_its_own_downloads_by_itself() {
-        use crate::updates::{DownloadState, Installation, Kind, Offer, VERSION, policy};
-        let major: u64 = VERSION.split('.').next().unwrap().parse().unwrap();
-        let next = format!("{major}.999.0");
-        let left = format!("{major}.998.0");
-        let cases = [
-            ("same major", next.clone(), true, None, true),
-            ("new major", format!("{}.0.0", major + 1), true, None, false),
-            ("switched off", next.clone(), false, None, false),
-            // Went back from `left`: it is offered, never installed on its own.
-            ("went back", left.clone(), true, Some(left.clone()), false),
-            // A release newer than the one they left is automatic again.
-            ("past it", next.clone(), true, Some(left.clone()), true),
-        ];
-        for (why, version, automatic, newest_run, downloads) in cases {
-            let mut app = headless_app();
-            app.settings.update_automatically = automatic;
-            app.settings.newest_run = newest_run;
-            app.update = Some(crate::updates::Release {
-                version,
-                url: "https://example.invalid/release".into(),
-                published_at: None,
-            });
-            app.handle_backend_events(vec![Event::UpdateSupport(Ok(Installation {
-                executable: "/test/spotifast".into(),
-                kind: Kind::Portable,
-            }))]);
-            app.apply_actions(&egui::Context::default());
-            assert_eq!(
-                matches!(app.update_download, DownloadState::Downloading { .. }),
-                downloads,
-                "{why}"
-            );
-            assert_eq!(
-                app.update_offer() == Some(Offer::Automatic),
-                downloads,
-                "{why}"
-            );
-        }
-        // The newest version that ran only moves forward.
-        let mut app = headless_app();
-        app.settings.newest_run = Some(format!("{major}.998.0"));
-        app.remember_newest_run();
-        assert_eq!(
-            app.settings.newest_run,
-            Some(policy::newest_run(VERSION, Some(&left)))
-        );
-        app.settings.newest_run = Some("0.0.1".into());
-        app.remember_newest_run();
-        assert_eq!(app.settings.newest_run.as_deref(), Some(VERSION));
-    }
-
-    /// A step held while automatic downloads are off waits for them to be
-    /// turned back on, rather than being dropped when the network comes back.
-    #[test]
-    fn a_held_update_waits_for_automatic_downloads_to_be_turned_on() {
-        use crate::updates::{DownloadState, Installation, Kind};
-        let mut app = headless_app();
-        app.settings.update_automatically = true;
-        app.settings.check_for_updates = false;
-        app.update = Some(crate::updates::Release {
-            version: "0.999.0".into(),
-            url: "https://example.invalid/release".into(),
-            published_at: None,
-        });
-        change_power(&app, |conditions| conditions.metered = true);
-        app.handle_backend_events(vec![Event::UpdateSupport(Ok(Installation {
-            executable: "/test/spotifast".into(),
-            kind: Kind::Portable,
-        }))]);
-        let ctx = egui::Context::default();
-        let pass = |app: &mut App| {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.background_frame(ui.ctx());
-            });
-            output.textures_delta.clear();
-        };
-        pass(&mut app);
-        assert!(app.held_update.is_some());
-
-        app.settings.update_automatically = false;
-        change_power(&app, |conditions| conditions.metered = false);
-        pass(&mut app);
-        assert!(matches!(app.update_download, DownloadState::Idle));
-        assert!(app.held_update.is_some(), "dropped while turned off");
-
-        app.settings.update_automatically = true;
-        pass(&mut app);
-        assert!(matches!(
-            app.update_download,
-            DownloadState::Downloading { .. }
-        ));
-    }
-
-    /// MPRIS hands the desktop the artwork URL and reads no file, so the
-    /// controls have nothing to download for it: the full-size cover is
-    /// fetched on the platforms that load the image themselves.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_linux_media_controls_are_told_no_file_and_download_nothing() {
-        // #given
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        let url = "https://i.scdn.co/image/abc";
-
-        // #then MPRIS is left to the URL alone
-        assert_eq!(app.media_art_file(&ctx, url), None);
-        assert!(
-            app.backend.art().prefetch(&ctx, url),
-            "a download was started for artwork nothing here reads"
-        );
-    }
-
-    /// Emptying the artwork cache has to let the cover come back. The files
-    /// are gone, so what the loader remembers of them goes too: an entry
-    /// left behind answers the next request with a file that is no longer
-    /// there, and the playing song stays coverless until the track changes.
-    #[test]
-    fn clearing_the_artwork_cache_lets_the_cover_come_back() {
-        // #given artwork that has already been asked for
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        app.attach(&ctx);
-        let url = "https://i.scdn.co/image/abc";
-        assert!(app.backend.art().prefetch(&ctx, url), "the first request");
-
-        // #when the artwork cache is emptied
-        app.actions.push(Action::ClearArtCache);
-        app.apply_actions(&ctx);
-
-        // #then the next request downloads it again
-        assert!(
-            app.backend.art().prefetch(&ctx, url),
-            "the loader still remembers artwork that has been deleted"
-        );
-    }
-
-    #[test]
-    fn audio_clear_failure_releases_the_button_and_refreshes_sizes_offline() {
-        let mut app = headless_app();
-        app.offline = true;
-        app.clearing_audio_cache = true;
-        app.storage_usage.sizes = [crate::storage::Size::Bytes(100); 3];
-        app.handle_backend_events(vec![Event::AudioCacheCleared(Err(
-            crate::storage::ClearAudioError::Failed("fixture failure".into()),
-        ))]);
-        assert!(!app.clearing_audio_cache);
-        assert_eq!(app.storage_usage.sizes, [crate::storage::Size::Checking; 3]);
-        assert_eq!(
-            app.toasts.last().unwrap().message,
-            "Couldn't clear audio cache: fixture failure"
-        );
-    }
-
-    #[test]
-    fn a_clear_that_left_files_says_so_and_its_refusals_are_worded_here() {
-        let mut app = headless_app();
-        app.handle_backend_events(vec![Event::AudioCacheCleared(Ok(
-            crate::storage::AudioCleared {
-                bytes: 2_000,
-                skipped: 2,
-            },
-        ))]);
-        let shown = |app: &App| app.toasts.last().unwrap().message.clone();
-        assert_eq!(shown(&app), "2 unrecognized files were left in place.");
-        app.handle_backend_events(vec![Event::AudioCacheCleared(Err(
-            crate::storage::ClearAudioError::Reconnecting,
-        ))]);
-        assert_eq!(
-            shown(&app),
-            "Couldn't clear audio cache: Playback is reconnecting. Try again once it is ready."
-        );
-    }
-
-    #[test]
-    fn thumbnail_transport_tracks_optimistic_pause_and_window_recreation() {
-        use crate::thumbbar::{Icon, ThumbCommand, buttons};
-        let mut app = headless_app();
-        app.backend.set_offline(true);
-        let ctx = egui::Context::default();
-        assert!(!app.thumb_state(true).has_track);
-        app.local.track = Some(crate::player::LocalTrack {
-            uri: "spotify:track:thumbnail".into(),
-            ..Default::default()
-        });
-        app.local.playback = Playback::Playing;
-        let state = app.thumb_state(true);
-        assert!(state.has_track && state.playing && state.can_control);
-        assert_eq!(buttons(&state)[1].icon, Icon::Pause);
-        app.apply(ThumbCommand::PlayPause.action(&state).unwrap(), &ctx);
-        assert_eq!(
-            buttons(&app.thumb_state(true))[1].icon,
-            Icon::Play,
-            "pause updates before a backend reply"
-        );
-        app.window_gone();
-        app.attach(&ctx);
-        assert_eq!(buttons(&app.thumb_state(false))[1].icon, Icon::Play);
-        assert!(!app.thumb_state(false).dark);
-        app.backend.shutdown();
-    }
-
     #[test]
     fn changing_mini_taskbar_visibility_recreates_only_an_open_mini_window() {
         let mut app = headless_app();
@@ -30043,7 +28895,7 @@ mod tests {
         app
     }
 
-    /// Settings takes Spotifast out of the Dock only while its menu-bar
+    /// Settings takes fastify++ out of the Dock only while its menu-bar
     /// item is there to bring a closed window back (#837).
     #[test]
     fn the_dock_icon_goes_only_while_the_menu_bar_item_stays() {
@@ -31542,7 +30394,7 @@ mod tests {
         assert_eq!(app.update, None);
         assert_eq!(
             app.toasts.last().map(|toast| toast.message.as_str()),
-            Some("Spotifast is up to date")
+            Some("fastify++ is up to date")
         );
 
         app.toasts.clear();
@@ -31765,7 +30617,7 @@ mod tests {
         );
         assert_eq!(
             app.toasts.last().map(|toast| toast.message.as_str()),
-            Some("Spotifast 1.2.3 is available")
+            Some("fastify++ 1.2.3 is available")
         );
     }
 
@@ -38181,7 +37033,7 @@ mod tests {
                 "unknown",
                 // Local playback is this computer, which Spotify has not
                 // named because it is not a remote device.
-                "Spotifast",
+                "fastify++",
             ]
         );
         // No devices seen yet is an empty array, not an empty string, so a
@@ -38681,7 +37533,7 @@ mod tests {
             .unwrap();
         let call = |uri: &str| {
             client.call_method(
-                Some("org.mpris.MediaPlayer2.spotifast"),
+                Some("org.mpris.MediaPlayer2.fastifypp"),
                 "/org/mpris/MediaPlayer2",
                 Some("org.mpris.MediaPlayer2.Player"),
                 "OpenUri",
@@ -38708,7 +37560,7 @@ mod tests {
         assert!(matches!(app.actions.as_slice(), [Action::OpenLink(_)]));
         let schemes: Vec<String> = zbus::blocking::Proxy::new(
             &client,
-            "org.mpris.MediaPlayer2.spotifast",
+            "org.mpris.MediaPlayer2.fastifypp",
             "/org/mpris/MediaPlayer2",
             "org.mpris.MediaPlayer2",
         )
@@ -38880,7 +37732,7 @@ mod tests {
         assert_eq!(app.editable_context_playlist(), None, "no context");
     }
 
-    /// Spotify's own apps reorder playlists while Spotifast is in the
+    /// Spotify's own apps reorder playlists while fastify++ is in the
     /// background (#683); coming back reads the tree again, at most every
     /// `ROOTLIST_REFRESH`, once every playlist has arrived.
     #[test]

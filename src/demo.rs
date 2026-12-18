@@ -719,7 +719,7 @@ pub fn populate(app: &mut App) {
     app.devices = vec![
         Device {
             id: Some("local-demo".into()),
-            name: "Spotifast".into(),
+            name: "fastify++".into(),
             is_active: false,
             is_restricted: false,
             volume_percent: Some(70),
@@ -1227,7 +1227,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             }
             "soloist-audio" => {
                 app.soloist_audio = true;
-                app.settings.player_bar_vis = crate::settings::PlayerBarVis::Spectrum;
+                app.settings.vis = crate::settings::VisMode::Bars;
                 app.winamp.tap.push(&demo_sound(), 1.0);
             }
             "soloist-welcome" => {
@@ -1281,7 +1281,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                         total: 14_000_000,
                     },
                     "soloist-pairing" => Status::Pairing {
-                        name: "Spotifast Soloist (12345678)".into(),
+                        name: "fastify++ Soloist (12345678)".into(),
                         version: "1.3.10".into(),
                     },
                     "soloist-ready" | "soloist-playing" | "soloist-verifying" => {
@@ -1290,7 +1290,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                         if surface == "soloist-playing" {
                             let device = Device {
                                 id: app.soloist_device_id.clone(),
-                                name: "Spotifast Soloist (12345678)".into(),
+                                name: "fastify++ Soloist (12345678)".into(),
                                 kind: "speaker".into(),
                                 is_active: true,
                                 volume_percent: Some(62),
@@ -1307,7 +1307,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                             }
                         }
                         Status::Ready {
-                            name: "Spotifast Soloist (12345678)".into(),
+                            name: "fastify++ Soloist (12345678)".into(),
                             version: "1.3.10".into(),
                             expires: crate::soloist::install::now()
                                 + 75 * crate::soloist::install::DAY,
@@ -1393,11 +1393,6 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.local.playback = crate::player::Playback::Paused;
             }
             "player-bar-spectrum" | "player-bar-waveform" => {
-                app.settings.player_bar_vis = if surface == "player-bar-spectrum" {
-                    crate::settings::PlayerBarVis::Spectrum
-                } else {
-                    crate::settings::PlayerBarVis::Waveform
-                };
                 play_here(app);
                 app.local.playback = crate::player::Playback::Playing;
                 app.winamp.tap.push(&demo_sound(), 1.0);
@@ -1599,19 +1594,19 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             "update" => {
                 app.update = Some(crate::updates::Release {
                     version: "0.7.1".into(),
-                    url: "https://spotifast.rocks/download/".into(),
+                    url: "https://github.com/diquu/fastifypp/releases".into(),
                     published_at: None,
                 });
             }
             // The update window with a download ready to install.
             "update-ready" => {
                 let installation = crate::updates::Installation {
-                    executable: "/opt/spotifast/spotifast".into(),
+                    executable: "/opt/fastifypp/fastifypp".into(),
                     kind: crate::updates::Kind::Portable,
                 };
                 app.update = Some(crate::updates::Release {
                     version: "0.18.0".into(),
-                    url: "https://github.com/crmne/spotifast/releases/tag/v0.18.0".into(),
+                    url: "https://github.com/diquu/fastifypp/releases/tag/v0.18.0".into(),
                     published_at: None,
                 });
                 app.update_support = Some(Ok(installation.clone()));
@@ -1625,14 +1620,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.winamp.demo_settings_filter = Some("Update automatically".into());
             }
             // The update window of a copy that can't update itself, for
-            // each way Spotifast is installed.
+            // each way fastify++ is installed.
             "update-aur" | "update-homebrew" | "update-apt" | "update-copr" | "update-nixos"
             | "update-deb" | "update-flatpak" | "update-appimage" => {
                 use crate::updates::{Manager, Notice, Origin, Route};
                 let version = "0.18.0";
                 let file = |name: &str| {
                     format!(
-                        "https://github.com/crmne/spotifast/releases/download/v{version}/{name}"
+                        "https://github.com/diquu/fastifypp/releases/download/v{version}/{name}"
                     )
                 };
                 let managed = |manager, command: Option<&str>| Route::Managed {
@@ -1640,14 +1635,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                     command: command.map(str::to_owned),
                 };
                 let route = match surface {
-                    "update-aur" => Some(managed(Manager::Aur, Some("yay -Syu spotifast-bin"))),
+                    "update-aur" => Some(managed(Manager::Aur, Some("yay -Syu fastifypp-bin"))),
                     "update-homebrew" => Some(managed(
                         Manager::HomebrewCask,
-                        Some("brew upgrade --cask spotifast"),
+                        Some("brew upgrade --cask fastifypp"),
                     )),
                     "update-apt" => Some(managed(
                         Manager::Apt,
-                        Some("sudo apt update && sudo apt install --only-upgrade spotifast"),
+                        Some("sudo apt update && sudo apt install --only-upgrade fastifypp"),
                     )),
                     "update-copr" => Some(Route::Repository { from: Origin::Copr }),
                     "update-nixos" => Some(managed(Manager::Nix, None)),
@@ -1655,9 +1650,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                         from: Origin::Download,
                     }),
                     "update-flatpak" => Some(Route::FlatpakBundle {
-                        download: file("spotifast-v0.18.0-x86_64.flatpak"),
+                        download: file("fastifypp-v0.18.0-x86_64.flatpak"),
                         command:
-                            "flatpak install --user ~/Downloads/spotifast-v0.18.0-x86_64.flatpak"
+                            "flatpak install --user ~/Downloads/fastifypp-v0.18.0-x86_64.flatpak"
                                 .into(),
                     }),
                     _ => None,
@@ -1669,7 +1664,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 };
                 app.update = Some(crate::updates::Release {
                     version: version.into(),
-                    url: format!("https://github.com/crmne/spotifast/releases/tag/v{version}"),
+                    url: format!("https://github.com/diquu/fastifypp/releases/tag/v{version}"),
                     published_at: None,
                 });
                 app.update_support = Some(Err(Notice {
@@ -1740,6 +1735,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             }
             "settings-player-skins" => {
                 app.winamp.demo_settings_filter = Some("Windows Media Player".into());
+            }
+            "settings-about" => {
+                app.open(Page::Settings);
+                app.winamp.demo_settings_filter = Some("Credits & inspiration".into());
             }
             // Follow system on a desktop fixed light or dark (Linux), for
             // shots of the light and dark mode themes.
@@ -1839,25 +1838,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                     app.winamp.demo_sounding = true;
                 }
             }
-            // MilkDrop with something to answer, beside a skin: give it
-            // after the skin, whose window the Winamp frame then opens from.
-            "milkdrop-framed" => {
-                app.settings.milkdrop_open = true;
-                app.settings.skin_scale = Some(2);
-                app.winamp.demo_sounding = true;
-            }
-            // Full screen lyrics with MilkDrop behind them, on whatever is
-            // in the demo's presets folder.
-            "lyrics-immersive" => {
-                app.demo_lyrics_milkdrop(true);
-                app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
-                app.winamp.demo_sounding = true;
-                play_here(app);
-                app.local.playback = crate::player::Playback::Playing;
-                app.actions.push(crate::model::Action::EnterImmersive);
-            }
-            "lyrics-milkdrop" | "lyrics-art" => {
-                app.demo_lyrics_milkdrop(surface == "lyrics-milkdrop");
+            // Full screen lyrics over the playing cover's blurred art.
+            "lyrics-immersive" | "lyrics-art" => {
+                app.demo_lyrics_backdrop();
                 app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
                 app.winamp.demo_sounding = true;
                 play_here(app);
@@ -1922,7 +1905,6 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.settings.eq_open = true;
                 app.settings.eq_shaded = true;
             }
-            "milkdrop" => app.settings.milkdrop_open = true,
             "pins" => {
                 app.settings.pinned_contexts =
                     vec!["spotify:playlist:pl2".into(), "spotify:playlist:pl4".into()];
@@ -2375,7 +2357,7 @@ mod tests {
         use egui::accesskit::Role;
         // fastframe-ui names its menu rows menu items, its checked menu
         // rows menu item check boxes and its switches switches, where
-        // Spotifast's own widgets said button and check box.
+        // fastify++'s own widgets said button and check box.
         let same = |found: Role| {
             found == role
                 || (role == Role::Button
@@ -3971,7 +3953,7 @@ mod tests {
             let button = accessible_node(
                 &tree,
                 if setup {
-                    "Register Spotifast"
+                    "Register fastify++"
                 } else {
                     "Close banner"
                 },
@@ -4058,7 +4040,7 @@ mod tests {
             let button = accessible_node(
                 &tree,
                 if setup {
-                    "Register Spotifast"
+                    "Register fastify++"
                 } else {
                     "Not now"
                 },
@@ -4113,7 +4095,7 @@ mod tests {
             published_at: None,
         });
         let installation = Installation {
-            executable: std::path::PathBuf::from("/test/spotifast"),
+            executable: std::path::PathBuf::from("/test/fastifypp"),
             kind: Kind::Portable,
         };
         app.update_support = Some(Ok(installation.clone()));
@@ -4376,7 +4358,6 @@ mod tests {
             ("Normalize volume", Role::CheckBox),
             ("Dark", Role::Button),
             ("Switch to it", Role::Button),
-            ("MilkDrop window", Role::CheckBox),
             ("Equalizer", Role::CheckBox),
             ("Clear artwork", Role::Button),
             ("Check for updates", Role::Button),
@@ -4415,7 +4396,7 @@ mod tests {
         app.dialog = Some(Dialog::PersonalAppIntro);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        let setup = accessible_node(&tree, "Register Spotifast", Role::Button);
+        let setup = accessible_node(&tree, "Register fastify++", Role::Button);
         accessible_frame(
             &ctx,
             &mut app,
@@ -4726,13 +4707,13 @@ mod tests {
 
         app.settings.web_client_id = None;
         app.web_app = None;
-        let text = settings_text(&ctx, &mut app, "Spotifast registered");
+        let text = settings_text(&ctx, &mut app, "fastify++ registered");
         assert!(!text.iter().any(|text| text == "Account"));
         assert!(text.iter().any(|text| text.starts_with("No settings for")));
         app.settings.web_client_id = Some("test-client".into());
         app.web_app = Some("test-client".into());
-        let text = settings_text(&ctx, &mut app, "Spotifast registered");
-        assert!(text.iter().any(|text| text == "Spotifast registered"));
+        let text = settings_text(&ctx, &mut app, "fastify++ registered");
+        assert!(text.iter().any(|text| text == "fastify++ registered"));
         app.backend.shutdown();
     }
 
@@ -4742,17 +4723,17 @@ mod tests {
         app.settings.web_client_id = None;
         app.web_app = None;
         let text = settings_text(&ctx, &mut app, "Account");
-        assert!(text.iter().any(|text| text == "Register Spotifast"));
+        assert!(text.iter().any(|text| text == "Register fastify++"));
 
         app.settings.web_client_id = Some("test-client".into());
         let text = settings_text(&ctx, &mut app, "Account");
-        assert!(text.iter().any(|text| text == "Register Spotifast"));
+        assert!(text.iter().any(|text| text == "Register fastify++"));
         assert!(text.iter().any(|text| text == "Authorize your Client ID"));
 
         app.web_app = Some("test-client".into());
         let text = settings_text(&ctx, &mut app, "Account");
-        assert!(text.iter().any(|text| text == "Spotifast registered"));
-        assert!(!text.iter().any(|text| text == "Register Spotifast"));
+        assert!(text.iter().any(|text| text == "fastify++ registered"));
+        assert!(!text.iter().any(|text| text == "Register fastify++"));
         assert!(!text.iter().any(|text| text == "Setup guide"));
         app.backend.shutdown();
     }
@@ -5320,344 +5301,6 @@ mod tests {
 
     fn frame(ctx: &egui::Context, app: &mut App) {
         frame_events(ctx, app, Vec::new());
-    }
-
-    /// Where a line of lyrics was drawn, in a frame of full screen lyrics.
-    fn lyric_at(ctx: &egui::Context, app: &mut App, line: &str) -> egui::Pos2 {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1280.0, 800.0),
-            )),
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
-        output.textures_delta.clear();
-        output
-            .shapes
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == line => {
-                    Some(text.pos + text.galley.size() / 2.0)
-                }
-                _ => None,
-            })
-            .expect("the line is drawn")
-    }
-
-    /// A frame at this input time, with what egui hands back.
-    #[cfg(feature = "milkdrop")]
-    fn timed(
-        ctx: &egui::Context,
-        app: &mut App,
-        time: f64,
-        events: Vec<egui::Event>,
-    ) -> Vec<String> {
-        let (text, _) = timed_output(ctx, app, time, events);
-        text
-    }
-
-    #[cfg(feature = "milkdrop")]
-    fn timed_output(
-        ctx: &egui::Context,
-        app: &mut App,
-        time: f64,
-        events: Vec<egui::Event>,
-    ) -> (Vec<String>, egui::CursorIcon) {
-        let input = egui::RawInput {
-            time: Some(time),
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1280.0, 800.0),
-            )),
-            events,
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
-        output.textures_delta.clear();
-        let text = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) => Some(text.galley.job.text.clone()),
-                _ => None,
-            })
-            .collect();
-        (text, output.platform_output.cursor_icon)
-    }
-
-    #[cfg(feature = "milkdrop")]
-    fn immersive_app(name: &str) -> (egui::Context, App) {
-        use crate::milkdrop::pane::Picture;
-        let (ctx, mut app) = accessible_app(name);
-        app.backend.set_offline(true);
-        populate(&mut app);
-        app.show_lyrics_panel = true;
-        app.lyrics_fullscreen = Some(false);
-        app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
-        app.lyrics_following = false;
-        app.answer_milkdrop(Picture::Frame(egui::TextureId::default()));
-        // With a preset here, nothing is fetched.
-        let presets = app.dirs.milkdrop_dir();
-        std::fs::create_dir_all(&presets).unwrap();
-        std::fs::write(presets.join("test.milk"), "").unwrap();
-        (ctx, app)
-    }
-
-    /// The cover opens MilkDrop alone; any click brings back just what was
-    /// there; the controls come with the mouse and go again.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn the_cover_opens_milkdrop_alone_and_any_click_comes_back() {
-        use egui::PointerButton::Primary;
-        const LINE: &str = "Streetlights blinking down the river road";
-        const BAR: &str = "1:23";
-        let (ctx, mut app) = immersive_app("immersive");
-        let cover = egui::pos2(288.0, 300.0);
-        let mut t = 10.0;
-        let mut step = |ctx: &egui::Context, app: &mut App, events| {
-            t += 0.1;
-            timed_output(ctx, app, t, events)
-        };
-        let (text, _) = step(&ctx, &mut app, vec![egui::Event::PointerMoved(cover)]);
-        assert!(text.iter().any(|text| text == LINE), "lyrics to begin with");
-        step(&ctx, &mut app, Vec::new());
-        step(&ctx, &mut app, pointer_click(cover, Primary));
-        assert!(
-            !app.settings.lyrics_milkdrop,
-            "the backdrop's memory is safe"
-        );
-        assert!(app.milkdrop_behind_lyrics(), "MilkDrop comes on");
-        step(&ctx, &mut app, Vec::new());
-        let (text, cursor) = step(&ctx, &mut app, Vec::new());
-        assert!(app.immersive());
-        assert!(text.is_empty(), "nothing but the picture: {text:?}");
-        assert_eq!(cursor, egui::CursorIcon::None, "and no cursor while idle");
-
-        // The mouse brings the controls over the picture, and they leave.
-        let (text, cursor) = step(
-            &ctx,
-            &mut app,
-            vec![egui::Event::PointerMoved(cover + egui::vec2(9.0, 0.0))],
-        );
-        assert!(text.iter().any(|text| text.contains(BAR)), "{text:?}");
-        assert_ne!(cursor, egui::CursorIcon::None);
-        let (text, _) = timed_output(&ctx, &mut app, 40.0, Vec::new());
-        assert!(text.is_empty(), "gone again: {text:?}");
-
-        // Any click: lyrics again, and the backdrop off as it was.
-        let far = egui::pos2(1000.0, 100.0);
-        timed(&ctx, &mut app, 41.0, vec![egui::Event::PointerMoved(far)]);
-        timed(&ctx, &mut app, 41.1, pointer_click(far, Primary));
-        assert!(!app.immersive());
-        assert!(!app.milkdrop_behind_lyrics(), "off as it was, not toggled");
-        let text = timed(&ctx, &mut app, 41.2, Vec::new());
-        assert!(text.iter().any(|text| text == LINE));
-
-        // With the backdrop on, it stays on.
-        app.actions.push(Action::ToggleLyricsMilkdrop);
-        timed(&ctx, &mut app, 45.0, vec![egui::Event::PointerMoved(cover)]);
-        timed(&ctx, &mut app, 45.1, Vec::new());
-        timed(&ctx, &mut app, 45.2, pointer_click(cover, Primary));
-        timed(&ctx, &mut app, 45.3, Vec::new());
-        timed(&ctx, &mut app, 45.4, Vec::new());
-        assert!(app.immersive());
-        timed(&ctx, &mut app, 45.5, pointer_click(far, Primary));
-        assert!(app.milkdrop_behind_lyrics(), "on as it was");
-        assert!(app.settings.lyrics_milkdrop);
-        app.actions.push(Action::ToggleLyricsMilkdrop);
-        timed(&ctx, &mut app, 45.6, Vec::new());
-
-        // Esc leaves full screen as ever, and the backdrop as it was.
-        timed(&ctx, &mut app, 49.8, vec![egui::Event::PointerMoved(cover)]);
-        timed(&ctx, &mut app, 49.9, Vec::new());
-        timed(&ctx, &mut app, 50.0, pointer_click(cover, Primary));
-        timed(&ctx, &mut app, 50.1, Vec::new());
-        timed(&ctx, &mut app, 50.2, Vec::new());
-        assert!(app.immersive());
-        let esc = egui::Event::Key {
-            key: egui::Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        timed(&ctx, &mut app, 50.3, vec![esc]);
-        assert!(app.lyrics_fullscreen.is_none());
-        assert!(!app.immersive());
-        app.actions.push(Action::SetLyricsFullscreen(true));
-        timed(&ctx, &mut app, 50.4, Vec::new());
-        assert!(!app.milkdrop_behind_lyrics());
-        app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
-
-        // V stays a choice of its own: MilkDrop off, and remembered.
-        timed(&ctx, &mut app, 54.8, vec![egui::Event::PointerMoved(cover)]);
-        timed(&ctx, &mut app, 54.9, Vec::new());
-        timed(&ctx, &mut app, 55.0, pointer_click(cover, Primary));
-        timed(&ctx, &mut app, 55.1, Vec::new());
-        timed(&ctx, &mut app, 55.2, Vec::new());
-        assert!(app.immersive());
-        let key = |key| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        timed(&ctx, &mut app, 55.3, vec![key(egui::Key::N)]);
-        assert!(app.immersive(), "N changes the preset and nothing else");
-        timed(&ctx, &mut app, 55.4, vec![key(egui::Key::V)]);
-        assert!(!app.immersive());
-        assert!(!app.milkdrop_behind_lyrics(), "V is the backdrop's own key");
-        app.backend.shutdown();
-    }
-
-    /// With no MilkDrop, or no art to click, nothing changes.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn the_cover_changes_nothing_without_milkdrop_or_art() {
-        use crate::milkdrop::pane::Picture;
-        use egui::PointerButton::Primary;
-        let (ctx, mut app) = immersive_app("immersive-none");
-        app.answer_milkdrop(Picture::None);
-        let cover = egui::pos2(288.0, 300.0);
-        timed(&ctx, &mut app, 10.0, vec![egui::Event::PointerMoved(cover)]);
-        timed(&ctx, &mut app, 10.1, Vec::new());
-        timed(&ctx, &mut app, 10.2, pointer_click(cover, Primary));
-        for frame in 0..4 {
-            timed(&ctx, &mut app, 10.3 + f64::from(frame) / 10.0, Vec::new());
-        }
-        assert!(!app.immersive());
-        assert!(!app.milkdrop_behind_lyrics(), "and the backdrop as it was");
-
-        let (ctx, mut app) = immersive_app("immersive-no-art");
-        if let Some(remote) = &mut app.remote
-            && let Some(PlayableItem::Track(track)) = &mut remote.state.item
-        {
-            track.album = None;
-        }
-        timed(&ctx, &mut app, 10.0, vec![egui::Event::PointerMoved(cover)]);
-        timed(&ctx, &mut app, 10.1, Vec::new());
-        timed(&ctx, &mut app, 10.2, pointer_click(cover, Primary));
-        timed(&ctx, &mut app, 10.3, Vec::new());
-        timed(&ctx, &mut app, 10.4, Vec::new());
-        assert!(!app.immersive());
-        app.backend.shutdown();
-    }
-
-    /// A click on nothing in full screen lyrics is the backdrop's switch, and
-    /// nothing else that happens there touches it.
-    #[cfg(feature = "milkdrop")]
-    #[test]
-    fn only_a_click_on_nothing_switches_the_lyrics_backdrop() {
-        use egui::PointerButton::Primary;
-        let (ctx, mut app) = accessible_app("lyrics-backdrop-click");
-        app.backend.set_offline(true);
-        populate(&mut app);
-        app.show_lyrics_panel = true;
-        app.lyrics_fullscreen = Some(false);
-        app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
-        app.lyrics_following = false;
-        let empty = egui::pos2(20.0, 400.0);
-        for _ in 0..3 {
-            frame(&ctx, &mut app);
-        }
-        assert!(!app.milkdrop_behind_lyrics(), "the art by default");
-
-        // Far enough apart in time that no two make a double click.
-        let run = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
-            let time = ctx.input(|input| input.time) + 2.0;
-            let input = egui::RawInput {
-                time: Some(time),
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1280.0, 800.0),
-                )),
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
-            output.textures_delta.clear();
-        };
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(empty)]);
-        run(&ctx, &mut app, pointer_click(empty, Primary));
-        assert!(app.milkdrop_behind_lyrics(), "a click turns it on");
-        assert!(app.settings.lyrics_milkdrop, "remembered as V is");
-        run(&ctx, &mut app, Vec::new());
-        run(&ctx, &mut app, pointer_click(empty, Primary));
-        assert!(!app.milkdrop_behind_lyrics(), "and off");
-        run(&ctx, &mut app, Vec::new());
-
-        // A drag is no click.
-        let press = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        let far = egui::pos2(160.0, 400.0);
-        run(&ctx, &mut app, vec![press(empty, true)]);
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(far)]);
-        run(&ctx, &mut app, vec![press(far, false)]);
-        assert!(!app.milkdrop_behind_lyrics(), "dragged, not clicked");
-
-        // A synced line still seeks and a plain one does nothing; neither
-        // reaches the backdrop.
-        let line = lyric_at(&ctx, &mut app, "Streetlights blinking down the river road");
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(line)]);
-        run(&ctx, &mut app, pointer_click(line, Primary));
-        assert!(!app.milkdrop_behind_lyrics(), "a timed line");
-        if let Loadable::Loaded(Some(lyrics)) = &mut app.lyrics {
-            lyrics.synced = false;
-        }
-        app.lyrics_following = false;
-        run(&ctx, &mut app, Vec::new());
-        let line = lyric_at(&ctx, &mut app, "Streetlights blinking down the river road");
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(line)]);
-        run(&ctx, &mut app, pointer_click(line, Primary));
-        assert!(!app.milkdrop_behind_lyrics(), "an untimed line");
-
-        // A double click is two clicks, back where it started, and leaves
-        // nothing: full screen has no double click of its own.
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(empty)]);
-        frame_clicks_close_together(&ctx, &mut app, empty);
-        assert!(app.lyrics_fullscreen.is_some());
-        assert!(!app.milkdrop_behind_lyrics(), "off, on, off");
-
-        // The bar's button is a control: it leaves and comes back, and the
-        // backdrop stays out of it.
-        let button = egui::pos2(1280.0 - 16.0 - 15.0, 800.0 - 45.0);
-        run(&ctx, &mut app, vec![egui::Event::PointerMoved(button)]);
-        run(&ctx, &mut app, pointer_click(button, Primary));
-        assert!(app.lyrics_fullscreen.is_none(), "the button leaves");
-        assert!(!app.settings.lyrics_milkdrop);
-        run(&ctx, &mut app, Vec::new());
-        run(&ctx, &mut app, Vec::new());
-        run(&ctx, &mut app, pointer_click(button, Primary));
-        assert!(app.lyrics_fullscreen.is_some(), "and enters");
-        assert!(!app.settings.lyrics_milkdrop);
-    }
-
-    #[cfg(feature = "milkdrop")]
-    fn frame_clicks_close_together(ctx: &egui::Context, app: &mut App, at: egui::Pos2) {
-        let start = ctx.input(|input| input.time) + 2.0;
-        for step in 0..4 {
-            let input = egui::RawInput {
-                time: Some(start + f64::from(step) * 0.1),
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1280.0, 800.0),
-                )),
-                events: if step % 2 == 0 {
-                    pointer_click(at, egui::PointerButton::Primary)
-                } else {
-                    Vec::new()
-                },
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| app.frame_ui(ui));
-            output.textures_delta.clear();
-        }
     }
 
     #[test]
@@ -6502,67 +6145,6 @@ mod tests {
         view_frame(ctx, app, events, crate::ui::search::show)
     }
 
-    /// Beside an artist line shorter than the title, the player bar's empty
-    /// space is the visualizer's control (#979), and the words keep their
-    /// links.
-    #[test]
-    fn a_click_beside_the_playing_artist_changes_the_visualizer() {
-        use crate::player::{LocalState, LocalTrack, Playback};
-
-        let (ctx, mut app) = accessible_app("player-bar-beside-artist");
-        app.settings.player_bar_vis_click = true;
-        app.local = LocalState {
-            playback: Playback::Playing,
-            track: Some(LocalTrack {
-                uri: "spotify:track:long".into(),
-                title: "A song with a rather long title".into(),
-                artists: vec![ArtistRef {
-                    id: Some("short".into()),
-                    name: "Abba".into(),
-                    uri: Some("spotify:artist:short".into()),
-                }],
-                duration_ms: 200_000,
-                ..LocalTrack::default()
-            }),
-            ..LocalState::default()
-        };
-        let view = crate::ui::player_bar::show;
-        view_frame(&ctx, &mut app, vec![], view);
-        let text = view_frame(&ctx, &mut app, vec![], view);
-        let rect = |label: &str| text.iter().find(|(text, _)| text == label).unwrap().1;
-        let title = rect("A song with a rather long title");
-        let artist = rect("Abba");
-        assert!(title.right() > artist.right() + 40.0);
-
-        app.actions.clear();
-        let beside = egui::pos2((artist.right() + title.right()) / 2.0, artist.center().y);
-        view_frame(
-            &ctx,
-            &mut app,
-            pointer_click(beside, egui::PointerButton::Primary),
-            view,
-        );
-        assert!(
-            matches!(app.actions.as_slice(), [Action::CyclePlayerBarVis]),
-            "{:?}",
-            app.actions
-        );
-
-        app.actions.clear();
-        view_frame(
-            &ctx,
-            &mut app,
-            pointer_click(artist.center(), egui::PointerButton::Primary),
-            view,
-        );
-        assert!(
-            matches!(app.actions.as_slice(), [Action::Open(Page::Artist(id))] if id == "short"),
-            "{:?}",
-            app.actions
-        );
-        app.backend.shutdown();
-    }
-
     #[test]
     fn playing_artist_links_work_before_web_metadata_and_after_focus_returns() {
         use crate::player::{LocalState, LocalTrack, Playback};
@@ -6859,194 +6441,6 @@ mod tests {
             (heading - album).abs() < 1.0,
             "album heading at {heading}, album names at {album}"
         );
-    }
-
-    /// The player bar's visualizer draws only when chosen and while the
-    /// song plays on this computer, and asks for frames only then.
-    #[cfg(feature = "demo")]
-    #[test]
-    fn the_player_bar_visualizer_moves_only_when_chosen_and_playing() {
-        use crate::settings::PlayerBarVis;
-        let (ctx, mut app) = accessible_app("player-bar-vis");
-        let draw = |app: &mut App| {
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1280.0, 800.0),
-                    )),
-                    ..Default::default()
-                },
-                |ui| crate::ui::player_bar::show(app, ui),
-            );
-            output.textures_delta.clear();
-            output
-        };
-        // Both draw an untextured mesh; the waveform also strokes its line
-        // in many short runs.
-        let lines = |output: &egui::FullOutput| {
-            output
-                .shapes
-                .iter()
-                .filter(|shape| matches!(&shape.shape, egui::Shape::Path(_)))
-                .count()
-        };
-        let drawn = |output: &egui::FullOutput| {
-            output.shapes.iter().any(|shape| {
-                matches!(&shape.shape, egui::Shape::Mesh(mesh)
-                    if mesh.texture_id == egui::TextureId::default() && !mesh.vertices.is_empty())
-            })
-        };
-        let spectrum = |output: &egui::FullOutput| drawn(output) && lines(output) < 20;
-        let waveform = |output: &egui::FullOutput| drawn(output) && lines(output) >= 20;
-        let wants_frames = |output: &egui::FullOutput| {
-            output
-                .viewport_output
-                .get(&egui::ViewportId::ROOT)
-                .is_some_and(|viewport| {
-                    viewport.repaint_delay < std::time::Duration::from_millis(100)
-                })
-        };
-
-        // #given a song playing here with the spectrum chosen
-        apply_flags(&mut app, None, Some("player-bar-spectrum"));
-        draw(&mut app);
-        let output = draw(&mut app);
-        assert!(spectrum(&output), "the spectrum is drawn");
-        assert!(wants_frames(&output));
-
-        // #when the waveform is chosen
-        app.settings.player_bar_vis = PlayerBarVis::Waveform;
-        let output = draw(&mut app);
-        assert!(waveform(&output), "the waveform is drawn");
-        assert!(!spectrum(&output));
-
-        // #when it is turned off
-        app.settings.player_bar_vis = PlayerBarVis::Off;
-        let output = draw(&mut app);
-        assert!(!drawn(&output));
-        assert!(!wants_frames(&output), "nothing to animate");
-
-        // #when the song is paused
-        app.settings.player_bar_vis = PlayerBarVis::Waveform;
-        app.local.playback = crate::player::Playback::Paused;
-        let output = draw(&mut app);
-        assert!(!waveform(&output), "a paused song is still");
-        app.backend.shutdown();
-    }
-
-    /// A click on the player bar's empty space moves the visualizer to its
-    /// next mode, and a click on a control does not.
-    #[cfg(feature = "demo")]
-    #[test]
-    fn clicking_the_player_bars_empty_space_cycles_the_visualizer() {
-        let (ctx, mut app) = accessible_app("player-bar-cycle");
-        let draw = |app: &mut App, events: Vec<egui::Event>| {
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1280.0, 800.0),
-                    )),
-                    events,
-                    ..Default::default()
-                },
-                |ui| crate::ui::player_bar::show(app, ui),
-            );
-            output.textures_delta.clear();
-        };
-        draw(&mut app, vec![]);
-        // The margin at the bar's left edge, beside the cover.
-        let empty = egui::pos2(6.0, 796.0);
-        draw(&mut app, pointer_click(empty, egui::PointerButton::Primary));
-        assert!(
-            app.actions
-                .iter()
-                .any(|action| matches!(action, Action::CyclePlayerBarVis))
-        );
-
-        app.actions.clear();
-        app.settings.player_bar_vis_click = false;
-        draw(&mut app, pointer_click(empty, egui::PointerButton::Primary));
-        assert!(
-            !app.actions
-                .iter()
-                .any(|action| matches!(action, Action::CyclePlayerBarVis))
-        );
-        app.settings.player_bar_vis_click = true;
-
-        // The play button, in the middle of the bar, is still the play button.
-        app.actions.clear();
-        let play = egui::pos2(640.0, 800.0 - crate::theme::PLAYER_BAR_HEIGHT / 2.0 - 10.0);
-        draw(&mut app, pointer_click(play, egui::PointerButton::Primary));
-        assert!(
-            !app.actions
-                .iter()
-                .any(|action| matches!(action, Action::CyclePlayerBarVis)),
-            "{:?}",
-            app.actions
-        );
-        app.backend.shutdown();
-    }
-
-    /// The empty space's tooltip belongs to the empty space: once shown, it
-    /// closes when the pointer moves onto a control drawn over the bar.
-    #[cfg(feature = "demo")]
-    #[test]
-    fn the_visualizer_tooltip_stays_off_the_player_bar_controls() {
-        let (ctx, mut app) = accessible_app("player-bar-tooltip");
-        ctx.global_style_mut(|style| style.interaction.tooltip_delay = 0.0);
-        let mut time = 0.0;
-        let mut draw = |app: &mut App, pos: egui::Pos2| {
-            time += 1.0;
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1280.0, 800.0),
-                    )),
-                    time: Some(time),
-                    events: vec![egui::Event::PointerMoved(pos)],
-                    ..Default::default()
-                },
-                |ui| crate::ui::player_bar::show(app, ui),
-            );
-            output.textures_delta.clear();
-            fn texts(shape: &egui::epaint::Shape, found: &mut Vec<String>) {
-                match shape {
-                    egui::epaint::Shape::Text(text) => found.push(text.galley.job.text.clone()),
-                    egui::epaint::Shape::Vec(shapes) => {
-                        shapes.iter().for_each(|shape| texts(shape, found));
-                    }
-                    _ => {}
-                }
-            }
-            let mut found = Vec::new();
-            output
-                .shapes
-                .iter()
-                .for_each(|clipped| texts(&clipped.shape, &mut found));
-            found
-        };
-        let tip = "Click to change the visualizer";
-
-        // #given the tooltip shown over the empty margin beside the cover
-        let empty = egui::pos2(6.0, 796.0);
-        for _ in 0..3 {
-            draw(&mut app, empty);
-        }
-        assert!(draw(&mut app, empty).iter().any(|text| text == tip));
-
-        // #when the pointer moves onto the play button
-        let play = egui::pos2(640.0, 800.0 - crate::theme::PLAYER_BAR_HEIGHT / 2.0 - 10.0);
-        for _ in 0..3 {
-            draw(&mut app, play);
-        }
-
-        // #then the tooltip is gone
-        let shown = draw(&mut app, play);
-        assert!(!shown.iter().any(|text| text == tip), "{shown:?}");
-        app.backend.shutdown();
     }
 
     /// Hovering the player bar's play button with a custom dark theme fills
@@ -7569,7 +6963,7 @@ mod tests {
         let painted = view_frame(&ctx, &mut app, vec![], App::frame_ui);
         let title = sidebar_text(&painted, "Light mode theme");
         assert!(sidebar_text(&painted, "Dark mode theme").top() > title.top());
-        // The picker beside the title shows Spotifast's own Light.
+        // The picker beside the title shows fastify++'s own Light.
         let picker = painted
             .iter()
             .find(|(text, rect)| {
@@ -8678,7 +8072,7 @@ mod tests {
                             "{:?} is cut off at {size:?} in {state:?}",
                             text.galley.job.text
                         );
-                        if text.galley.job.text == "Spotifast" {
+                        if text.galley.job.text == "fastify++" {
                             title = Some(rect);
                         }
                     }
@@ -8991,11 +8385,10 @@ mod tests {
     /// The frame rate is a dial with detents: it stops at the rates
     /// worth having, names the one it is on, and moving it one notch
     /// lands on the next of them rather than somewhere in between.
-    #[cfg(feature = "milkdrop")]
     #[test]
     fn the_frame_rate_dial_steps_between_its_stops() {
         let root =
-            std::env::temp_dir().join(format!("spotifast-fps-dial-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("fastifypp-fps-dial-test-{}", std::process::id()));
         let dirs = AppDirs {
             config: root.join("config"),
             state: root.join("state"),
@@ -9017,17 +8410,13 @@ mod tests {
         );
         app.attach(&ctx);
         populate(&mut app);
-        app.settings.milkdrop_screen_hz = 144;
-        app.settings.milkdrop_fps = 60;
-        // The main window's screen is not MilkDrop's: its dial keeps
-        // the rate MilkDrop reported.
-        app.screen_hz = 60;
+        app.screen_hz = 144;
+        app.settings.visualizer_fps = 60;
         app.open(Page::Settings);
 
         // Read labels from the real Settings page.
         let drawn = |app: &mut App, ctx: &egui::Context| -> Vec<String> {
             let input = egui::RawInput {
-                // Draw the full Settings page, including MilkDrop.
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(1280.0, 4000.0),
@@ -9066,7 +8455,7 @@ mod tests {
             (0, "Uncapped"),
             (30, "30 fps"),
         ] {
-            app.settings.milkdrop_fps = rate;
+            app.settings.visualizer_fps = rate;
             let said = drawn(&mut app, &ctx);
             assert!(
                 said.iter().any(|text| text == expected),
@@ -9074,15 +8463,16 @@ mod tests {
             );
         }
         app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
     }
 
-    /// The visualizers' frame-rate dial names the rate of the screen showing
-    /// the main window as the screen's with MilkDrop never opened, and
-    /// MilkDrop's until the window's screen has said.
+    /// The mini player's frame-rate dial names the refresh rate of the
+    /// screen showing the main window once it is known, and the chosen rate
+    /// alone while the screen has not said.
     #[test]
-    fn the_visualizer_dial_knows_the_screen_without_milkdrop() {
+    fn the_visualizer_dial_knows_the_screen() {
         let root =
-            std::env::temp_dir().join(format!("spotifast-screen-dial-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("fastifypp-screen-dial-test-{}", std::process::id()));
         let dirs = AppDirs {
             config: root.join("config"),
             state: root.join("state"),
@@ -9106,7 +8496,6 @@ mod tests {
         populate(&mut app);
         app.open(Page::Settings);
 
-        // Read labels from the real Settings page.
         let drawn = |app: &mut App, ctx: &egui::Context| -> Vec<String> {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -9122,7 +8511,7 @@ mod tests {
                 match shape {
                     egui::epaint::Shape::Text(text) => said.push(text.galley.job.text.clone()),
                     egui::epaint::Shape::Vec(shapes) => {
-                        shapes.iter().for_each(|shape| walk(shape, said))
+                        shapes.iter().for_each(|shape| walk(shape, said));
                     }
                     _ => {}
                 }
@@ -9133,7 +8522,6 @@ mod tests {
             said
         };
 
-        assert_eq!(app.settings.milkdrop_screen_hz, 0, "MilkDrop never opened");
         app.screen_hz = 165;
         app.settings.visualizer_fps = 165;
         let mut said = Vec::new();
@@ -9146,12 +8534,10 @@ mod tests {
         );
 
         app.screen_hz = 0;
-        app.settings.milkdrop_screen_hz = 144;
-        app.settings.visualizer_fps = 144;
         let said = drawn(&mut app, &ctx);
         assert!(
-            said.iter().any(|text| text == "144 fps, your screen"),
-            "MilkDrop's screen until the window's has said: {said:?}"
+            said.iter().any(|text| text == "165 fps"),
+            "without the screen it names the chosen rate: {said:?}"
         );
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(root);
@@ -9635,8 +9021,6 @@ mod tests {
                 "Local files",
                 "Audio cache",
                 "Equalizer",
-                "MilkDrop",
-                "Player bar visualizer",
             ] {
                 let text = settings_text(&ctx, &mut app, title);
                 assert_eq!(
@@ -9693,10 +9077,10 @@ mod tests {
         let (ctx, mut app) = accessible_app("soloist-processing");
         app.settings.soloist_enabled = true;
         app.soloist_audio = true;
-        for title in ["Equalizer", "MilkDrop", "Player bar visualizer"] {
+        for title in ["Equalizer"] {
             let text = settings_text(&ctx, &mut app, title);
             // Windows can observe the owned process but cannot apply EQ to
-            // its audible output. Keep the visualizers without promising EQ.
+            // its audible output.
             let supported = title != "Equalizer" || !cfg!(target_os = "windows");
             assert_eq!(
                 text.iter().filter(|label| *label == title).count() > 1,
@@ -9839,16 +9223,16 @@ mod tests {
         // A matching name is not proof that a player belongs to this process.
         app.devices.push(Device {
             id: Some("someone-elses-soloist".into()),
-            name: "Spotifast Soloist (12345678)".into(),
+            name: "fastify++ Soloist (12345678)".into(),
             kind: "speaker".into(),
             ..Default::default()
         });
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         accessible_node(&tree, "This computer", Role::Button);
-        accessible_node(&tree, "Spotifast Soloist (12345678)", Role::Button);
+        accessible_node(&tree, "fastify++ Soloist (12345678)", Role::Button);
         assert!(!tree.nodes.iter().any(|(_, n)| n.label().is_some_and(|s| {
-            s.starts_with("Playing on") || s == "Spotifast (this computer)" || s == "Audio output"
+            s.starts_with("Playing on") || s == "fastify++ (this computer)" || s == "Audio output"
         })));
         assert!(app.targets_own_soloist());
         assert!(
@@ -9871,14 +9255,14 @@ mod tests {
         assert!(!app.targets_own_soloist());
         accessible_node(
             &tree,
-            "Playing on Spotifast Soloist (12345678)",
+            "Playing on fastify++ Soloist (12345678)",
             Role::Button,
         );
 
         app.apply(Action::SetSoloist(false), &ctx);
         accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
-        accessible_node(&tree, "Spotifast (this computer)", Role::Button);
+        accessible_node(&tree, "fastify++ (this computer)", Role::Button);
         accessible_node(&tree, "Audio output", Role::Button);
         app.backend.shutdown();
     }
@@ -10079,7 +9463,7 @@ mod tests {
                     };
                     let title = bounds(title);
                     let instruction = bounds(instruction);
-                    let device = bounds("Spotifast Soloist (12345678)");
+                    let device = bounds("fastify++ Soloist (12345678)");
                     let status = bounds(waiting);
                     let fallback = bounds("Use the built-in player");
                     assert!(title.bottom() < instruction.top());
@@ -10125,7 +9509,7 @@ mod tests {
         let (ctx, mut app) = accessible_app("soloist-long-device");
         app.backend.set_offline(true);
         apply_flags(&mut app, None, Some("soloist-onboarding,soloist-pairing"));
-        let name = "Spotifast Soloist on the living room computer (12345678)";
+        let name = "fastify++ Soloist on the living room computer (12345678)";
         app.soloist_status = crate::soloist::Status::Pairing {
             name: name.into(),
             version: "test".into(),
@@ -10263,7 +9647,7 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// While Spotifast restarts the player there is nothing to press.
+    /// While fastify++ restarts the player there is nothing to press.
     #[cfg(feature = "demo")]
     #[test]
     fn a_reconnecting_soloist_asks_for_nothing() {
@@ -10366,11 +9750,11 @@ mod tests {
                     total: 10,
                 },
                 crate::soloist::Status::Pairing {
-                    name: "Spotifast Soloist (12345678)".into(),
+                    name: "fastify++ Soloist (12345678)".into(),
                     version: "1.3".into(),
                 },
                 crate::soloist::Status::Ready {
-                    name: "Spotifast Soloist (12345678)".into(),
+                    name: "fastify++ Soloist (12345678)".into(),
                     version: "1.3".into(),
                     expires: crate::soloist::install::now() + 86400,
                 },
@@ -11586,7 +10970,7 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// "Next up" plays from the current context, not from a list Spotifast
+    /// "Next up" plays from the current context, not from a list fastify++
     /// can rewrite, so it is never a drop target: dropping a queued row on
     /// it must not move or insert anything, even though the row sits inside
     /// the same scrollable list as "Playing next".
@@ -13379,7 +12763,7 @@ mod tests {
                     Some("Update ready"),
                     DownloadState::Ready(Box::new(Prepared::sample(
                         Installation {
-                            executable: "/test/spotifast".into(),
+                            executable: "/test/fastifypp".into(),
                             kind: Kind::Portable,
                         },
                         "9.9.9",

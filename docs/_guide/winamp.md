@@ -15,12 +15,6 @@ the shortcut again, to return to the main window.
 
 ![The mini player wearing the built-in skin](/assets/images/winamp.png)
 
-Watch the skins run, with MilkDrop inside, in the 0.17 film:
-
-<video controls playsinline preload="none" poster="/assets/images/skins-0-17-poster.jpg" aria-label="Spotifast 0.17 in 31 seconds: Spotifast Tall and Wide, the Winamp skin and three classic Windows Media Player skins, all running MilkDrop, then MilkDrop behind lyrics and alone" style="display:block;width:100%;height:auto;border-radius:12px">
-  <source src="/assets/videos/skins-0-17.mp4" type="video/mp4">
-</video>
-
 ## Skins and window size
 
 Drop a `.wsz` file on either window to install and use it. Settings shows each
@@ -50,19 +44,6 @@ Spotifast remembers the window position where your desktop allows it.
 Skins can have transparent areas and shapes other than rectangles. Modern
 Winamp 3 and 5 skin formats are not supported; choose classic Winamp 2 skins.
 
-MilkDrop, opened from a classic skin's mini player, is a panel of the player,
-under the equalizer and the playlist. It wears the skin's generic window frame
-from `gen.bmp`; a skin without one borrows the built-in skin's. Drag its bottom
-right corner to make it taller, and the window grows with it. It stays as wide
-as the player. It moves with the
-player, and the skin's double size applies to it.
-
-The button beside its close button, a double click on the picture, or **F**
-takes MilkDrop to full screen. A Windows Media Player skin's visualisation area
-does the same with a double click, or the button that shows when you point at
-it. Full screen is the lyrics view, with MilkDrop behind the words in place of
-the cover's art; leaving it brings the skin back as it was.
-
 ## Windows Media Player skins
 
 ![Headspace, Cerulean and Activate, three classic Windows Media Player skins, with their panels open](/assets/images/wmp-skins.png)
@@ -74,13 +55,13 @@ with a Winamp skin, and pick it in Settings. The Internet Archive's
 has over 170 of them.
 
 Spotifast comes with two of its own, listed first under Windows Media Player
-in Settings. **Spotifast Tall** is small enough to keep at the side of your screen: a white
+in Settings. **fastify++ Tall** is small enough to keep at the side of your screen: a white
 ceramic ribbon round a smoked-glass core. It opens with a thread of green light
 tracing its outline, and that light burns under the arch while the music plays.
 Click the square, or the small button below it, to switch between the album art
 and the visualizer. The dots at the top of the glass change its page, from Now
 Playing to the equalizer to the queue, where a click plays a song. It remembers
-what you chose. **Spotifast Wide**, listed after it, is the same object laid on
+what you chose. **fastify++ Wide**, listed after it, is the same object laid on
 its side, with the ribbon arching over the right of a long glass core, for the
 top or bottom of a screen. It works the same way and remembers its own choices.
 
@@ -102,12 +83,9 @@ Skins work with what Spotifast has:
 - **Equalizer** panels change Spotifast's equalizer, and balance changes the
   balance. Moving a band turns the equalizer on. Skins with settings Spotifast
   has no match for, such as SRS WOW or crossfade, show them without effect.
-- **Visualisation** areas show MilkDrop, moving and scaling with the skin. A
-  skin's next and previous visualisation buttons change the preset. Until the
-  picture arrives, and whenever there are no presets or the graphics card
-  cannot draw it, they show the same bars or sound wave as the Winamp display.
-  Either way the picture comes from the sound after the equalizer and before
-  the volume. Open MilkDrop once to download its presets.
+- **Visualisation** areas show the same bars or sound wave as the Winamp
+  display, moving and scaling with the skin. The picture comes from the sound
+  after the equalizer and before the volume.
 - **Video** areas show the song's cover. Spotify audio has no video, so a skin
   that waits for video to open its video view does not open it.
 - **File, CD, library and web** buttons do nothing: a skin plays what Spotifast

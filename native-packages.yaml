@@ -54,12 +54,12 @@ nfpm:
     dst: "/usr/share/icons/hicolor/scalable/apps/"
     file_info:
       mode: 420
-  - src: contrib/omarchy/spotifast.json.tpl
-    dst: /usr/share/spotifast/omarchy/spotifast.json.tpl
+  - src: contrib/omarchy/fastifypp.json.tpl
+    dst: /usr/share/fastifypp/omarchy/fastifypp.json.tpl
     file_info:
       mode: 420
-  - src: contrib/omarchy/spotifast-theme
-    dst: /usr/share/spotifast/omarchy/spotifast-theme
+  - src: contrib/omarchy/fastifypp-theme
+    dst: /usr/share/fastifypp/omarchy/fastifypp-theme
     file_info:
       mode: 493
   overrides:

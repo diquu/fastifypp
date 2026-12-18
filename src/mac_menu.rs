@@ -36,7 +36,7 @@ pub fn dock_play_pause_label(playing: bool) -> &'static str {
 }
 
 /// Menu-bar picks waiting for the app's next pass. The app reads them with
-/// or without a window: an item chosen while Spotifast runs in the tray ends
+/// or without a window: an item chosen while fastify++ runs in the tray ends
 /// the shell's sleep, and its pass applies the pick.
 static COMMANDS: std::sync::Mutex<Vec<MenuCommand>> = std::sync::Mutex::new(Vec::new());
 
@@ -709,7 +709,7 @@ mod mac_impl {
         ));
         help_menu.addItem(&create_item(
             mtm,
-            ns_string!("Spotifast on GitHub"),
+            ns_string!("fastify++ on GitHub"),
             Some(sel!(openRepo:)),
             ns_string!(""),
             None,

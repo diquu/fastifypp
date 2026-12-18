@@ -12,7 +12,7 @@ struct Cli {
     control: Option<Control>,
 
     /// A Spotify link to open: spotify:track:…, or an open.spotify.com
-    /// address. The running Spotifast opens it when there is one, which
+    /// address. The running fastify++ opens it when there is one, which
     /// is how the desktop hands links over.
     #[arg(value_name = "LINK")]
     link: Option<String>,
@@ -273,7 +273,7 @@ fn run_control(control: Control) -> i32 {
             }
         }
         Err(error) => {
-            eprintln!("Spotifast is not running or does not support remote control: {error}");
+            eprintln!("fastify++ is not running or does not support remote control: {error}");
             return 1;
         }
     };
@@ -299,7 +299,7 @@ fn write_reply(out: &mut impl std::io::Write, text: &str) -> i32 {
 /// sandbox's app id, which Flatpak always sets in `FLATPAK_ID`.
 #[cfg(target_os = "linux")]
 fn desktop_entry() -> String {
-    fastframe_desktop::desktop_entry("spotifast")
+    fastframe_desktop::desktop_entry("fastifypp")
 }
 
 /// The `nowplaying` snapshot as one human-readable line.
@@ -358,15 +358,6 @@ pub(crate) fn run() -> eframe::Result<()> {
     let launch = fastframe_update::intercept(&spotifast::updates::CONFIG);
     // Before any output is listed or opened.
     spotifast::sink::name_in_mixers();
-    // A MilkDrop child launch is a bare visualiser window, not the app: it has
-    // its own event loop and OpenGL context, reads the sound from a shared
-    // buffer, and never touches the app's state. Handle it before anything
-    // else, including the argument parser, which does not know its flags.
-    #[cfg(feature = "milkdrop")]
-    if let Some(args) = spotifast::milkdrop::child::Args::parse() {
-        std::process::exit(spotifast::milkdrop::child::run(args));
-    }
-
     let cli = Cli::from_arg_matches(&Cli::command().get_matches_from(&launch.arguments))
         .unwrap_or_else(|error| error.exit());
     // Demo mode invents plays, settings, and a signed-in account. Without a
@@ -376,7 +367,7 @@ pub(crate) fn run() -> eframe::Result<()> {
     let cli = if (cli.demo || cli.demo_shot.is_some()) && cli.demo_data.is_none() {
         Cli {
             demo_data: Some(
-                std::env::temp_dir().join(format!("spotifast-demo-{}", std::process::id())),
+                std::env::temp_dir().join(format!("fastifypp-demo-{}", std::process::id())),
             ),
             ..cli
         }
@@ -419,11 +410,11 @@ pub(crate) fn run() -> eframe::Result<()> {
         match single_instance::acquire(&waker, link.as_deref(), hidden) {
             single_instance::Outcome::Only(guard) => Some(guard),
             single_instance::Outcome::Surfaced if hidden => {
-                log::info!("Spotifast is already running");
+                log::info!("fastify++ is already running");
                 return Ok(());
             }
             single_instance::Outcome::Surfaced => {
-                log::info!("Spotifast is already running; asked it to show its window");
+                log::info!("fastify++ is already running; asked it to show its window");
                 return Ok(());
             }
         }
@@ -431,11 +422,11 @@ pub(crate) fn run() -> eframe::Result<()> {
         None
     };
     let default_filter = if cli.verbose {
-        "info,librespot=info,spotifast=debug"
+        "info,librespot=info,fastifypp=debug"
     } else {
         // Which system face draws each script the interface font lacks,
         // one line per script at startup, for reports of odd-looking text.
-        "warn,spotifast=info,fastframe_fonts=info"
+        "warn,spotifast=info,fastifypp=info,fastframe_fonts=info"
     };
     #[cfg(feature = "demo")]
     let demo_dirs = cli.demo_data.as_ref().map(|base| paths::AppDirs {
@@ -457,7 +448,7 @@ pub(crate) fn run() -> eframe::Result<()> {
     // Launched from a desktop, stderr goes nowhere; keep the run's log where
     // a bug report can find it, and a line per panic in the panic log (with
     // any link in its message removed: a URL can carry a token).
-    if let Err(error) = fastframe_log::Logging::new("spotifast", env!("CARGO_PKG_VERSION"))
+    if let Err(error) = fastframe_log::Logging::new("fastifypp", env!("CARGO_PKG_VERSION"))
         .filter(default_filter)
         .file(dirs.log_file())
         // A repeated warning once grew the log to 155 GB (#1233). 10 MiB
@@ -755,7 +746,7 @@ pub(crate) fn run() -> eframe::Result<()> {
                 screen_asked: None,
             }))
         }));
-        fastframe_graphics::Graphics::new("Spotifast")
+        fastframe_graphics::Graphics::new("fastify++")
             .help(spotifast::window::DOWNLOAD_PAGE)
             .dialog(move |trouble| spotifast::window::no_window_dialog(locale, trouble))
             .run_native(
@@ -897,7 +888,7 @@ fn native_options(
     #[cfg(target_os = "linux")]
     let app_id = desktop_entry();
     #[cfg(not(target_os = "linux"))]
-    let app_id = "spotifast";
+    let app_id = "fastifypp";
     let icon = if cfg!(target_os = "macos") {
         // macOS takes the dock icon from the bundle's .icns, which is the
         // 1024px drawing with the platform's rounding. Setting a window
@@ -907,7 +898,7 @@ fn native_options(
         app_icon()
     };
     let viewport = egui::ViewportBuilder::default()
-        .with_title("Spotifast")
+        .with_title("fastify++")
         .with_app_id(app_id)
         .with_taskbar(true)
         .with_icon(icon);
@@ -915,8 +906,7 @@ fn native_options(
         Some(mini) => {
             let level = app::on_top_window_level(mini.on_top);
             // See-through, for skins that are not rectangles; the skin
-            // paints every pixel that is the window. MilkDrop runs in its own
-            // process, so nothing else shares this window's surface.
+            // paints every pixel that is the window.
             let viewport = viewport
                 .with_decorations(false)
                 .with_transparent(true)
@@ -1062,7 +1052,7 @@ mod native_window_tests {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            assert_eq!(main.viewport.app_id.as_deref(), Some("spotifast"));
+            assert_eq!(main.viewport.app_id.as_deref(), Some("fastifypp"));
             assert_eq!(mini.viewport.app_id, main.viewport.app_id);
             assert_eq!(main.persistence_path, None);
         }
@@ -1361,7 +1351,7 @@ impl Shell {
     /// otherwise once a second, as a display can change its mode in place
     /// and Wayland names the monitor only once the window is on it. A
     /// monitor with no usable answer clears the window's rate rather than
-    /// keeping the last screen's, so the dial falls back to MilkDrop's.
+    /// keeping the last screen's, so the frame-rate dial offers 30 and 60.
     fn read_screen_hz(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let place = ctx.input(|input| input.viewport().outer_rect);
         if let Some((asked, when)) = self.screen_asked
@@ -1375,7 +1365,8 @@ impl Shell {
             .winit_window()
             .and_then(|window| window.current_monitor())
             .and_then(|monitor| monitor.refresh_rate_millihertz())
-            .and_then(spotifast::milkdrop::screen_hz)
+            .map(|millihertz| (f64::from(millihertz) / 1000.0).round() as u32)
+            .filter(|hz| (10..=360).contains(hz))
             .unwrap_or(0);
     }
 
@@ -1614,7 +1605,7 @@ mod tests {
         // fastframe_update::intercept reads no flag past `--`, and the
         // helper puts its receipt flag after these.
         assert!(!arguments.iter().any(|argument| argument == "--"));
-        let mut relaunched = vec!["spotifast".to_owned()];
+        let mut relaunched = vec!["fastifypp".to_owned()];
         relaunched.extend(arguments);
         let cli = Cli::try_parse_from(&relaunched).expect("it parses");
         assert_eq!(cli.link.as_deref(), Some(link));
@@ -1627,10 +1618,10 @@ mod tests {
     /// launch has something to show.
     #[test]
     fn a_start_at_login_in_the_tray_waits_unless_there_is_something_to_show() {
-        let launch = Cli::try_parse_from(["spotifast", "--start-hidden"]).expect("it parses");
+        let launch = Cli::try_parse_from(["fastifypp", "--start-hidden"]).expect("it parses");
         assert!(launch.start_hidden);
         assert!(
-            !Cli::try_parse_from(["spotifast"])
+            !Cli::try_parse_from(["fastifypp"])
                 .expect("it parses")
                 .start_hidden
         );
@@ -1657,7 +1648,7 @@ mod tests {
     #[test]
     fn a_link_and_a_verb_are_told_apart() {
         // #given / #when / #then
-        let launch = Cli::try_parse_from(["spotifast", "spotify:track:4uLU6hMCjMI75M1A2tKUQC"])
+        let launch = Cli::try_parse_from(["fastifypp", "spotify:track:4uLU6hMCjMI75M1A2tKUQC"])
             .expect("a link parses");
         assert_eq!(
             launch.link.as_deref(),
@@ -1666,7 +1657,7 @@ mod tests {
         assert!(launch.control.is_none());
 
         let launch = Cli::try_parse_from([
-            "spotifast",
+            "fastifypp",
             "https://open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3?si=x",
             "--verbose",
         ])
@@ -1674,11 +1665,11 @@ mod tests {
         assert!(launch.link.is_some());
         assert!(launch.verbose);
 
-        let verb = Cli::try_parse_from(["spotifast", "next"]).expect("a verb parses");
+        let verb = Cli::try_parse_from(["fastifypp", "next"]).expect("a verb parses");
         assert!(matches!(verb.control, Some(Control::Next)));
         assert!(verb.link.is_none());
 
-        let bare = Cli::try_parse_from(["spotifast"]).expect("a plain launch parses");
+        let bare = Cli::try_parse_from(["fastifypp"]).expect("a plain launch parses");
         assert!(bare.link.is_none() && bare.control.is_none());
     }
 }

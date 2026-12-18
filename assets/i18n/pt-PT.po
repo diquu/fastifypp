@@ -1,14 +1,14 @@
-# European Portuguese translation of the Spotifast navigation pilot.
-# Distributed under the same MIT license as Spotifast.
+# European Portuguese translation of the fastify++ navigation pilot.
+# Distributed under the same MIT license as fastify++.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Spotifast\n"
+"Project-Id-Version: fastify++\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
 "POT-Creation-Date: 2026-12-14 16:41+0100\n"
 "PO-Revision-Date: 2026-09-23 20:00+0000\n"
-"Last-Translator: Spotifast contributors\n"
+"Last-Translator: fastify++ contributors\n"
 "Language-Team: European Portuguese\n"
 "Language: pt_PT\n"
 "MIME-Version: 1.0\n"
@@ -307,8 +307,8 @@ msgid "Mute"
 msgstr "Silenciar"
 
 #: src/ui/player_bar.rs:1056
-msgid "This device's volume can't be changed from Spotifast"
-msgstr "O volume deste dispositivo não pode ser alterado a partir do Spotifast"
+msgid "This device's volume can't be changed from fastify++"
+msgstr "O volume deste dispositivo não pode ser alterado a partir do fastify++"
 
 #: src/ui/player_bar.rs:1076 src/ui/devices.rs:400
 msgid "Connect to a device"
@@ -457,9 +457,9 @@ msgstr "Estás offline"
 #: src/ui/collection.rs:3230 src/ui/collection.rs:3489 src/ui/home.rs:34
 #: src/ui/library.rs:263 src/ui/show.rs:69 src/ui/show.rs:115
 #: src/ui/show.rs:145
-msgid "Spotifast will reconnect automatically when your connection returns."
+msgid "fastify++ will reconnect automatically when your connection returns."
 msgstr ""
-"O Spotifast voltará a ligar-se automaticamente quando a ligação for "
+"O fastify++ voltará a ligar-se automaticamente quando a ligação for "
 "restabelecida."
 
 #. Translators: Keep {error} unchanged. It is the original failure detail.
@@ -733,8 +733,8 @@ msgid "Restoring proxy settings"
 msgstr "A repor as definições de proxy"
 
 #: src/app.rs:1876
-msgid "Couldn't change how Spotifast starts with your computer."
-msgstr "Não foi possível alterar como o Spotifast inicia com o computador."
+msgid "Couldn't change how fastify++ starts with your computer."
+msgstr "Não foi possível alterar como o fastify++ inicia com o computador."
 
 #: src/app.rs:2191 src/ui/soloist.rs:894
 msgid "Starting Soloist…"
@@ -759,7 +759,7 @@ msgstr "A ligar ao Spotify…"
 msgid "Cleared {size} of audio"
 msgstr "{size} de áudio eliminados"
 
-#. Translators: Files in the audio cache that Spotifast did not put there, such as .DS_Store. They were not deleted.
+#. Translators: Files in the audio cache that fastify++ did not put there, such as .DS_Store. They were not deleted.
 #: src/app.rs:3078
 #, rust-format
 msgid "{count} unrecognized file was left in place."
@@ -802,12 +802,12 @@ msgstr ""
 #. Translators: {version} is a version number such as 1.4.0.
 #: src/app.rs:3404
 #, rust-format
-msgid "Spotifast {version} is available"
-msgstr "O Spotifast {version} está disponível"
+msgid "fastify++ {version} is available"
+msgstr "O fastify++ {version} está disponível"
 
 #: src/app.rs:3415
-msgid "Spotifast is up to date"
-msgstr "O Spotifast está atualizado"
+msgid "fastify++ is up to date"
+msgstr "O fastify++ está atualizado"
 
 #. Translators: {error} is an error message.
 #: src/app.rs:3423
@@ -825,28 +825,28 @@ msgstr ""
 
 #: src/app.rs:3498
 msgid ""
-"Spotify's new Soloist build kept crashing on this computer, so Spotifast "
+"Spotify's new Soloist build kept crashing on this computer, so fastify++ "
 "went back to the previous one."
 msgstr ""
 "A nova compilação do Soloist do Spotify continuava a falhar neste "
-"computador, por isso o Spotifast voltou à anterior."
+"computador, por isso o fastify++ voltou à anterior."
 
 #: src/app.rs:3509
 msgid ""
-"Soloist will use this key until Spotifast quits, but can't save it: no "
+"Soloist will use this key until fastify++ quits, but can't save it: no "
 "Secret portal backend answered. Enable one, such as GNOME Keyring or "
 "KWallet, to keep the key."
 msgstr ""
-"O Soloist vai usar esta chave até fechar o Spotifast, mas não a consegue "
+"O Soloist vai usar esta chave até fechar o fastify++, mas não a consegue "
 "guardar: nenhum backend do portal Secret respondeu. Ative um, como o GNOME "
 "Keyring ou o KWallet, para manter a chave."
 
 #: src/app.rs:3511
 msgid ""
-"Soloist will use this key until Spotifast quits, but can't save it: the "
+"Soloist will use this key until fastify++ quits, but can't save it: the "
 "system credential store is unavailable. Unlock or enable it to keep the key."
 msgstr ""
-"O Soloist vai usar esta chave até fechar o Spotifast, mas não a consegue "
+"O Soloist vai usar esta chave até fechar o fastify++, mas não a consegue "
 "guardar: o armazenamento de credenciais do sistema não está disponível. "
 "Desbloqueie-o ou ative-o para manter a chave."
 
@@ -885,23 +885,11 @@ msgstr "Álbum"
 msgid "Podcast"
 msgstr "Podcast"
 
-#. Translators: {count} is the number of visualizer presets added.
-#: src/app.rs:5111
-#, rust-format
-msgid "Added {count} MilkDrop preset"
-msgid_plural "Added {count} MilkDrop presets"
-msgstr[0] "{count} predefinição do MilkDrop adicionada"
-msgstr[1] "{count} predefinições do MilkDrop adicionadas"
-
 #. Translators: {error} is an error message.
 #: src/app.rs:5132
 #, rust-format
 msgid "Couldn't fetch presets: {error}"
 msgstr "Não foi possível obter as predefinições: {error}"
-
-#: src/app.rs:5225
-msgid "Downloading MilkDrop preset packs"
-msgstr "A transferir pacotes de predefinições do MilkDrop"
 
 #. Translators: {folder} is a folder path and {error} is an error message.
 #: src/app.rs:5426
@@ -1083,8 +1071,8 @@ msgid "This song's album is not on Spotify"
 msgstr "O álbum desta música não está no Spotify"
 
 #: src/app.rs:10684
-msgid "Spotifast cannot open this kind of Spotify link"
-msgstr "O Spotifast não consegue abrir este tipo de ligação do Spotify"
+msgid "fastify++ cannot open this kind of Spotify link"
+msgstr "O fastify++ não consegue abrir este tipo de ligação do Spotify"
 
 #: src/app.rs:10933
 msgid "Nothing is playing. Pick something first"
@@ -1403,29 +1391,29 @@ msgstr "Registo no Spotify"
 
 #: src/ui/settings.rs:545
 msgid ""
-"You're still on the shared sign-in Spotifast used before, which Spotify can "
-"stop accepting at any time. Register Spotifast to keep listening."
+"You're still on the shared sign-in fastify++ used before, which Spotify can "
+"stop accepting at any time. Register fastify++ to keep listening."
 msgstr ""
-"Ainda usas o início de sessão partilhado que o Spotifast usava antes, e o "
-"Spotify pode deixar de o aceitar a qualquer momento. Regista o Spotifast "
+"Ainda usas o início de sessão partilhado que o fastify++ usava antes, e o "
+"Spotify pode deixar de o aceitar a qualquer momento. Regista o fastify++ "
 "para continuares a ouvir."
 
 #: src/ui/settings.rs:550
-msgid "Spotifast connects with the Client ID you registered with Spotify."
-msgstr "O Spotifast liga-se com o Client ID que registaste no Spotify."
+msgid "fastify++ connects with the Client ID you registered with Spotify."
+msgstr "O fastify++ liga-se com o Client ID que registaste no Spotify."
 
 #: src/ui/settings.rs:555 src/ui/dialogs.rs:54 src/ui/login.rs:456
 #: src/ui/mod.rs:439
-msgid "Register Spotifast"
-msgstr "Registar o Spotifast"
+msgid "Register fastify++"
+msgstr "Registar o fastify++"
 
 #: src/ui/settings.rs:558
 msgid "It takes about two minutes in Spotify's developer dashboard."
 msgstr "Demora cerca de dois minutos no painel de programador do Spotify."
 
 #: src/ui/settings.rs:563
-msgid "Spotifast registered"
-msgstr "Spotifast registado"
+msgid "fastify++ registered"
+msgstr "fastify++ registado"
 
 #: src/ui/settings.rs:567
 msgid ""
@@ -1435,8 +1423,8 @@ msgstr ""
 "sessão partilhado."
 
 #: src/ui/settings.rs:572
-msgid "Spotifast uses your Client ID for Spotify's Web API."
-msgstr "O Spotifast usa o teu Client ID para a Web API do Spotify."
+msgid "fastify++ uses your Client ID for Spotify's Web API."
+msgstr "O fastify++ usa o teu Client ID para a Web API do Spotify."
 
 #: src/ui/settings.rs:578
 msgid "Authorize your Client ID"
@@ -1590,16 +1578,16 @@ msgstr "Reproduz as faixas sem silêncio entre elas."
 
 #: src/ui/settings.rs:806
 msgid ""
-"Spotifast hides to the system tray. Quit from the tray menu or with Ctrl+Q."
+"fastify++ hides to the system tray. Quit from the tray menu or with Ctrl+Q."
 msgstr ""
-"O Spotifast fica na área de notificação. Sai pelo menu da área de "
+"O fastify++ fica na área de notificação. Sai pelo menu da área de "
 "notificação ou com Ctrl+Q."
 
 #: src/ui/settings.rs:811
 msgid ""
-"Spotifast hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q."
+"fastify++ hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q."
 msgstr ""
-"O Spotifast fica na barra de menus. Sai pelo ícone na barra de menus ou com "
+"O fastify++ fica na barra de menus. Sai pelo ícone na barra de menus ou com "
 "Cmd+Q."
 
 #: src/ui/settings.rs:817
@@ -1637,10 +1625,10 @@ msgstr "Ficheiros locais"
 
 #: src/ui/settings.rs:843
 msgid ""
-"When off, Spotifast lives in the menu bar and leaves Cmd+Tab. Open it from "
+"When off, fastify++ lives in the menu bar and leaves Cmd+Tab. Open it from "
 "its menu-bar icon."
 msgstr ""
-"Desativado, o Spotifast fica só na barra de menus e não aparece no Cmd+Tab. "
+"Desativado, o fastify++ fica só na barra de menus e não aparece no Cmd+Tab. "
 "Abre-o a partir do ícone na barra de menus."
 
 #: src/ui/settings.rs:849
@@ -1812,9 +1800,9 @@ msgstr ""
 
 #: src/ui/settings.rs:1304
 msgid ""
-"Draw Spotifast's own title bar and window buttons instead of the desktop's."
+"Draw fastify++'s own title bar and window buttons instead of the desktop's."
 msgstr ""
-"Desenha a barra de título e os botões de janela do próprio Spotifast em vez "
+"Desenha a barra de título e os botões de janela do próprio fastify++ em vez "
 "dos do ambiente de trabalho."
 
 #: src/ui/settings.rs:1312
@@ -1833,15 +1821,6 @@ msgstr ""
 #: src/ui/settings.rs:1320 src/ui/settings.rs:2110
 msgid "Frame rate"
 msgstr "Taxa de fotogramas"
-
-#: src/ui/settings.rs:1323
-msgid ""
-"How often the player bar and mini player visualizers draw. Lower rates use "
-"fewer resources. MilkDrop has its own."
-msgstr ""
-"Com que frequência os visualizadores da barra do leitor e do minileitor "
-"desenham. Taxas mais baixas usam menos recursos. O MilkDrop tem a sua "
-"própria."
 
 #: src/ui/settings.rs:1472
 msgid "Spectrum"
@@ -1997,10 +1976,6 @@ msgstr "Coleção de skins do Windows Media Player"
 msgid "Installed skins are in {folder}. None of this kind yet."
 msgstr "As skins instaladas estão em {folder}. Ainda nenhuma deste tipo."
 
-#: src/ui/settings.rs:2059
-msgid "MilkDrop window"
-msgstr "Janela do MilkDrop"
-
 #: src/ui/settings.rs:2067
 msgid ""
 "A projectM visualiser for local playback. Open it here, from the top bar, "
@@ -2024,46 +1999,6 @@ msgstr ""
 #: src/ui/settings.rs:2077 src/ui/settings.rs:2256
 msgid "Presets"
 msgstr "Predefinições"
-
-#. Translators: {folder} is the path of the MilkDrop presets folder.
-#: src/ui/settings.rs:2082
-#, rust-format
-msgid ""
-"None yet in {folder}. Add .milk files here. Spotifast downloads presets when "
-"MilkDrop first opens with an empty folder."
-msgstr ""
-"Ainda não há nenhuma em {folder}. Adiciona ficheiros .milk aqui. O Spotifast "
-"transfere predefinições quando o MilkDrop abre pela primeira vez com a pasta "
-"vazia."
-
-#. Translators: {folder} is the path of the MilkDrop presets folder.
-#: src/ui/settings.rs:2088
-#, rust-format
-msgid ""
-"One preset in {folder}. Add .milk files here. Spotifast downloads presets "
-"when MilkDrop first opens with an empty folder."
-msgstr ""
-"Uma predefinição em {folder}. Adiciona ficheiros .milk aqui. O Spotifast "
-"transfere predefinições quando o MilkDrop abre pela primeira vez com a pasta "
-"vazia."
-
-#. Translators: {count} is the number of presets, {folder} the path of the MilkDrop presets folder.
-#: src/ui/settings.rs:2094
-#, rust-format
-msgid ""
-"{count} preset in {folder}. Add .milk files here. Spotifast downloads "
-"presets when MilkDrop first opens with an empty folder."
-msgid_plural ""
-"{count} presets in {folder}. Add .milk files here. Spotifast downloads "
-"presets when MilkDrop first opens with an empty folder."
-msgstr[0] ""
-"{count} predefinição em {folder}. Adiciona ficheiros .milk aqui. O Spotifast "
-"transfere predefinições quando o MilkDrop abre pela primeira vez com a pasta "
-"vazia."
-msgstr[1] ""
-"{count} predefinições em {folder}. Adiciona ficheiros .milk aqui. O "
-"Spotifast transfere predefinições quando o MilkDrop abre pela primeira vez "
-"com a pasta vazia."
 
 #: src/ui/settings.rs:2103
 msgid "Time per preset"
@@ -2098,20 +2033,9 @@ msgstr "Resolução"
 msgid "Half and Quarter use fewer resources and scale the image back up."
 msgstr "Metade e Um quarto usam menos recursos e voltam a ampliar a imagem."
 
-#. Translators: search keywords for the MilkDrop preset download buttons.
-#: src/ui/settings.rs:2136
-msgid "Get presets"
-msgstr "Obter predefinições"
-
 #: src/ui/settings.rs:2174
 msgid "Fetching..."
 msgstr "A obter..."
-
-#. Translators: {pack} is the name of a MilkDrop preset pack.
-#: src/ui/settings.rs:2177
-#, rust-format
-msgid "Get {pack}"
-msgstr "Obter {pack}"
 
 #: src/ui/settings.rs:2228
 msgctxt "resolution"
@@ -2234,10 +2158,10 @@ msgstr "Consulta o GitHub uma vez por dia. Não são enviados dados pessoais."
 #: src/ui/settings.rs:2466
 msgid ""
 "Downloads new releases in the background and installs them the next time "
-"Spotifast starts."
+"fastify++ starts."
 msgstr ""
 "Transfere as novas versões em segundo plano e instala-as da próxima vez que "
-"o Spotifast iniciar."
+"o fastify++ iniciar."
 
 #: src/ui/settings.rs:2500 src/ui/show.rs:42
 msgid "About"
@@ -2293,9 +2217,9 @@ msgid "In the tray"
 msgstr "Na área de notificação"
 
 #: src/ui/settings.rs:2647
-msgid "Allow Spotifast in System Settings, General, Login Items."
+msgid "Allow fastify++ in System Settings, General, Login Items."
 msgstr ""
-"Permite o Spotifast em Definições do Sistema, Geral, Elementos de início de "
+"Permite o fastify++ em Definições do Sistema, Geral, Elementos de início de "
 "sessão."
 
 #: src/ui/settings.rs:2653
@@ -2315,13 +2239,13 @@ msgstr ""
 "janela”. Até lá, a janela abre."
 
 #: src/ui/settings.rs:2664
-msgid "Open Spotifast when you log in, with its window or in the menu bar."
-msgstr "Abre o Spotifast ao iniciar sessão, com a janela ou na barra de menus."
+msgid "Open fastify++ when you log in, with its window or in the menu bar."
+msgstr "Abre o fastify++ ao iniciar sessão, com a janela ou na barra de menus."
 
 #: src/ui/settings.rs:2669
-msgid "Open Spotifast when you log in, with its window or in the tray."
+msgid "Open fastify++ when you log in, with its window or in the tray."
 msgstr ""
-"Abre o Spotifast ao iniciar sessão, com a janela ou na área de notificação."
+"Abre o fastify++ ao iniciar sessão, com a janela ou na área de notificação."
 
 #: src/ui/settings.rs:2775
 msgctxt "language"
@@ -2348,10 +2272,10 @@ msgstr "Ouça com o Spotify Soloist"
 
 #: src/ui/soloist.rs:320
 msgid ""
-"Spotify's own player, running on this computer. Spotifast sets it up and "
+"Spotify's own player, running on this computer. fastify++ sets it up and "
 "keeps it updated."
 msgstr ""
-"O leitor oficial do Spotify, neste computador. O Spotifast configura-o e "
+"O leitor oficial do Spotify, neste computador. O fastify++ configura-o e "
 "mantém-no atualizado."
 
 #: src/ui/soloist.rs:326
@@ -2359,8 +2283,8 @@ msgid "Get your personal key from Spotify."
 msgstr "Obtém a tua chave pessoal no Spotify."
 
 #: src/ui/soloist.rs:327
-msgid "Spotifast downloads the player."
-msgstr "O Spotifast transfere o leitor."
+msgid "fastify++ downloads the player."
+msgstr "O fastify++ transfere o leitor."
 
 #: src/ui/soloist.rs:328
 msgid "Choose it once in the Spotify app."
@@ -2384,10 +2308,10 @@ msgstr "Obtém a tua chave do Soloist"
 
 #: src/ui/soloist.rs:373
 msgid ""
-"Spotify gives each Premium account its own key. Spotifast keeps it in your "
+"Spotify gives each Premium account its own key. fastify++ keeps it in your "
 "system's credential store."
 msgstr ""
-"O Spotify dá a cada conta Premium uma chave própria. O Spotifast guarda-a no "
+"O Spotify dá a cada conta Premium uma chave própria. O fastify++ guarda-a no "
 "armazenamento de credenciais do sistema."
 
 #: src/ui/soloist.rs:389
@@ -2544,8 +2468,8 @@ msgid "Soloist needs your key"
 msgstr "O Soloist precisa da tua chave"
 
 #: src/ui/soloist.rs:780 src/ui/soloist.rs:901
-msgid "Spotifast can't find the key you saved."
-msgstr "O Spotifast não encontra a chave que guardaste."
+msgid "fastify++ can't find the key you saved."
+msgstr "O fastify++ não encontra a chave que guardaste."
 
 #: src/ui/soloist.rs:783 src/ui/soloist.rs:1048
 msgid "Add your key"
@@ -2672,17 +2596,17 @@ msgstr "Isso não parece uma chave do Soloist."
 
 #: src/soloist/mod.rs:88
 msgid ""
-"Spotifast couldn't reach your saved key. Unlock the system credential store "
+"fastify++ couldn't reach your saved key. Unlock the system credential store "
 "and try again."
 msgstr ""
-"O Spotifast não conseguiu aceder à tua chave guardada. Desbloqueia o "
+"O fastify++ não conseguiu aceder à tua chave guardada. Desbloqueia o "
 "armazenamento de credenciais do sistema e tenta novamente."
 
 #: src/soloist/mod.rs:92
 msgid ""
-"Spotifast couldn't download Soloist. Check your connection and try again."
+"fastify++ couldn't download Soloist. Check your connection and try again."
 msgstr ""
-"O Spotifast não conseguiu transferir o Soloist. Verifica a tua ligação e "
+"O fastify++ não conseguiu transferir o Soloist. Verifica a tua ligação e "
 "tenta novamente."
 
 #: src/soloist/mod.rs:96
@@ -2859,7 +2783,7 @@ msgstr ""
 
 #: src/theme.rs:252
 msgid ""
-"Custom themes could not be loaded. Run spotifast reload-themes to try again."
+"Custom themes could not be loaded. Run fastifypp reload-themes to try again."
 msgstr ""
 "Não foi possível carregar os temas personalizados. Executa spotifast reload-"
 "themes para tentar novamente."
@@ -3082,18 +3006,18 @@ msgid "Play here"
 msgstr "Reproduzir aqui"
 
 #: src/ui/dialogs.rs:48
-msgid "Register Spotifast with Spotify"
-msgstr "Registar o Spotifast no Spotify"
+msgid "Register fastify++ with Spotify"
+msgstr "Registar o fastify++ no Spotify"
 
 #: src/ui/dialogs.rs:50
 msgid ""
-"You're on the shared sign-in Spotifast used before. Spotifast no longer "
-"offers it, and Spotify can stop accepting it at any time. Register Spotifast "
+"You're on the shared sign-in fastify++ used before. fastify++ no longer "
+"offers it, and Spotify can stop accepting it at any time. Register fastify++ "
 "so nothing stops your music. It takes about two minutes."
 msgstr ""
-"Estás no início de sessão partilhado que o Spotifast usava antes. O "
-"Spotifast já não o disponibiliza, e o Spotify pode deixar de o aceitar a "
-"qualquer momento. Regista o Spotifast para que nada pare a tua música. "
+"Estás no início de sessão partilhado que o fastify++ usava antes. O "
+"fastify++ já não o disponibiliza, e o Spotify pode deixar de o aceitar a "
+"qualquer momento. Regista o fastify++ para que nada pare a tua música. "
 "Demora cerca de dois minutos."
 
 #: src/ui/dialogs.rs:68
@@ -3140,10 +3064,10 @@ msgstr "Esta conta não pode reproduzir música aqui"
 #: src/ui/dialogs.rs:212
 msgid ""
 "Playback needs Spotify Premium. Free accounts can browse and search, but "
-"cannot play music through Spotifast."
+"cannot play music through fastify++."
 msgstr ""
 "A reprodução requer o Spotify Premium. As contas gratuitas podem navegar e "
-"pesquisar, mas não podem reproduzir música no Spotifast."
+"pesquisar, mas não podem reproduzir música no fastify++."
 
 #: src/ui/dialogs.rs:221
 msgid "OK"
@@ -3344,10 +3268,6 @@ msgstr "Mostrar a fila"
 msgid "Show the lyrics"
 msgstr "Mostrar a letra"
 
-#: src/ui/keys.rs:310
-msgid "Full screen lyrics: MilkDrop behind the words"
-msgstr "Letra em ecrã inteiro: MilkDrop atrás das palavras"
-
 #: src/ui/keys.rs:315
 msgid "Full screen lyrics: next or previous preset"
 msgstr "Letra em ecrã inteiro: predefinição seguinte ou anterior"
@@ -3418,34 +3338,10 @@ msgstr "Ir para o artista da música atual"
 msgid "Go to the playing album"
 msgstr "Ir para o álbum da música atual"
 
-#: src/ui/keys.rs:389
-msgid "MilkDrop, under the mini player"
-msgstr "MilkDrop, abaixo do minileitor"
-
 #. Translators: Keep the key name F. Translate "or" and "double-click".
 #: src/ui/keys.rs:393
 msgid "F  or  double-click"
 msgstr "F  ou  duplo clique"
-
-#: src/ui/keys.rs:394
-msgid "MilkDrop: fill the screen"
-msgstr "MilkDrop: ecrã inteiro"
-
-#: src/ui/keys.rs:396
-msgid "MilkDrop: next preset"
-msgstr "MilkDrop: predefinição seguinte"
-
-#: src/ui/keys.rs:399
-msgid "MilkDrop: previous preset"
-msgstr "MilkDrop: predefinição anterior"
-
-#: src/ui/keys.rs:401
-msgid "MilkDrop: keep this preset"
-msgstr "MilkDrop: manter esta predefinição"
-
-#: src/ui/keys.rs:404
-msgid "MilkDrop: leave full screen, or close"
-msgstr "MilkDrop: sair do ecrã inteiro ou fechar"
 
 #. Translators: Keep the key names. Only the word "or" is translated.
 #: src/ui/keys.rs:413
@@ -3512,8 +3408,8 @@ msgstr "Os novos álbuns e singles dos artistas que segues vão aparecer aqui."
 
 #: src/ui/login.rs:156
 #, rust-format
-msgid "Spotifast {version} • not affiliated with Spotify"
-msgstr "Spotifast {version} • sem afiliação ao Spotify"
+msgid "fastify++ {version} • not affiliated with Spotify"
+msgstr "fastify++ {version} • sem afiliação ao Spotify"
 
 #: src/ui/login.rs:170
 msgid ""
@@ -3541,11 +3437,11 @@ msgstr ""
 
 #: src/ui/login.rs:182
 msgid ""
-"Spotify no longer accepts the shared sign-in Spotifast used before. Register "
-"Spotifast to keep listening."
+"Spotify no longer accepts the shared sign-in fastify++ used before. Register "
+"fastify++ to keep listening."
 msgstr ""
-"O Spotify já não aceita o início de sessão partilhado que o Spotifast usava "
-"antes. Regista o Spotifast para continuares a ouvir."
+"O Spotify já não aceita o início de sessão partilhado que o fastify++ usava "
+"antes. Regista o fastify++ para continuares a ouvir."
 
 #: src/ui/login.rs:219
 msgid "A native Spotify client."
@@ -3574,15 +3470,15 @@ msgstr "Iniciar sessão com o Spotify"
 
 #: src/ui/login.rs:321
 msgid ""
-"Sign in through your browser. Spotifast never sees your password. Local "
+"Sign in through your browser. fastify++ never sees your password. Local "
 "playback needs Spotify Premium."
 msgstr ""
-"Inicia sessão no navegador. O Spotifast nunca vê a tua palavra-passe. A "
+"Inicia sessão no navegador. O fastify++ nunca vê a tua palavra-passe. A "
 "reprodução local requer o Spotify Premium."
 
 #: src/ui/login.rs:330
-msgid "How to register Spotifast"
-msgstr "Como registar o Spotifast"
+msgid "How to register fastify++"
+msgstr "Como registar o fastify++"
 
 #: src/ui/login.rs:354
 msgid "Proxy Settings"
@@ -3598,10 +3494,10 @@ msgstr ""
 
 #: src/ui/login.rs:464
 msgid ""
-"Spotify asks you to register Spotifast once, on an account with Premium. It "
+"Spotify asks you to register fastify++ once, on an account with Premium. It "
 "takes about two minutes and gives you a Client ID."
 msgstr ""
-"O Spotify pede-te que registes o Spotifast uma vez, numa conta com Premium. "
+"O Spotify pede-te que registes o fastify++ uma vez, numa conta com Premium. "
 "Demora cerca de dois minutos e dá-te um Client ID."
 
 #: src/ui/login.rs:474
@@ -3633,11 +3529,11 @@ msgstr "O Spotify está lento no início de sessão partilhado."
 
 #: src/ui/mod.rs:434
 msgid ""
-"Spotifast no longer offers the shared sign-in, and Spotify can stop "
-"accepting it at any time. Register Spotifast and you won't have to wait."
+"fastify++ no longer offers the shared sign-in, and Spotify can stop "
+"accepting it at any time. Register fastify++ and you won't have to wait."
 msgstr ""
-"O Spotifast já não disponibiliza o início de sessão partilhado, e o Spotify "
-"pode deixar de o aceitar a qualquer momento. Regista o Spotifast e não terás "
+"O fastify++ já não disponibiliza o início de sessão partilhado, e o Spotify "
+"pode deixar de o aceitar a qualquer momento. Regista o fastify++ e não terás "
 "de esperar."
 
 #. Translators: a button that opens a page explaining why
@@ -3648,11 +3544,11 @@ msgstr "Porquê?"
 
 #: src/ui/mod.rs:468
 msgid ""
-"Spotify refused the key that unlocks the audio. Spotifast can't fix that, "
+"Spotify refused the key that unlocks the audio. fastify++ can't fix that, "
 "but it sometimes clears up on its own. You can still play on your phone or "
 "another Spotify device."
 msgstr ""
-"O Spotify recusou a chave que desbloqueia o áudio. O Spotifast não consegue "
+"O Spotify recusou a chave que desbloqueia o áudio. O fastify++ não consegue "
 "resolver isso, mas às vezes passa sozinho. Continuas a poder ouvir no "
 "telemóvel ou noutro dispositivo com Spotify."
 
@@ -3892,18 +3788,10 @@ msgstr "O que queres ouvir?"
 
 #: src/ui/topbar.rs:559
 msgid ""
-"Spotifast is offline. Reconnecting automatically when connection returns."
+"fastify++ is offline. Reconnecting automatically when connection returns."
 msgstr ""
-"O Spotifast está offline. Voltará a ligar-se automaticamente quando a "
+"O fastify++ está offline. Voltará a ligar-se automaticamente quando a "
 "ligação for restabelecida."
-
-#: src/ui/topbar.rs:587
-msgid "MilkDrop visualiser (Ctrl+Shift+K)"
-msgstr "Visualizador MilkDrop (Ctrl+Shift+K)"
-
-#: src/ui/topbar.rs:588
-msgid "MilkDrop visualiser (Cmd+Shift+K)"
-msgstr "Visualizador MilkDrop (Cmd+Shift+K)"
 
 #: src/ui/topbar.rs:602
 msgid "Mini player (Ctrl+M)"
@@ -3928,8 +3816,8 @@ msgid "Version {version} is available."
 msgstr "A versão {version} está disponível."
 
 #: src/ui/update.rs:21
-msgid "Update Spotifast"
-msgstr "Atualizar o Spotifast"
+msgid "Update fastify++"
+msgstr "Atualizar o fastify++"
 
 #: src/ui/update.rs:53
 msgid "Close update"
@@ -3944,14 +3832,14 @@ msgid "Ready to install"
 msgstr "Pronto para instalar"
 
 #: src/ui/update.rs:118
-msgid "Music playing on this computer will stop when Spotifast restarts."
+msgid "Music playing on this computer will stop when fastify++ restarts."
 msgstr ""
-"A música a tocar neste computador vai parar quando o Spotifast reiniciar."
+"A música a tocar neste computador vai parar quando o fastify++ reiniciar."
 
 #: src/ui/update.rs:131
-msgid "If you don't restart now, it installs the next time Spotifast starts."
+msgid "If you don't restart now, it installs the next time fastify++ starts."
 msgstr ""
-"Se não reiniciares agora, será instalada da próxima vez que o Spotifast "
+"Se não reiniciares agora, será instalada da próxima vez que o fastify++ "
 "iniciar."
 
 #: src/ui/update.rs:139
@@ -3995,19 +3883,19 @@ msgstr "Instalado a partir do AUR. Atualiza-o com este comando:"
 #: src/ui/update.rs:291
 msgid ""
 "Installed from the Fedora COPR, which no longer gets new versions. Move to "
-"Spotifast's package repository with this command:"
+"fastify++'s package repository with this command:"
 msgstr ""
 "Instalado a partir do COPR do Fedora, que já não recebe versões novas. Muda "
-"para o repositório de pacotes do Spotifast com este comando:"
+"para o repositório de pacotes do fastify++ com este comando:"
 
 #. Translators: a command to copy follows.
 #: src/ui/update.rs:298
 msgid ""
-"Installed from a downloaded package. Add Spotifast's package repository, "
+"Installed from a downloaded package. Add fastify++'s package repository, "
 "which updates it with the rest of your system, with this command:"
 msgstr ""
 "Instalado a partir de um pacote transferido. Adiciona o repositório de "
-"pacotes do Spotifast, que o atualiza com o resto do sistema, com este "
+"pacotes do fastify++, que o atualiza com o resto do sistema, com este "
 "comando:"
 
 #. Translators: a command to copy follows.
@@ -4323,8 +4211,8 @@ msgstr ""
 "de trabalho."
 
 #: src/window.rs:31
-msgid "Spotifast cannot open its window"
-msgstr "O Spotifast não consegue abrir a janela"
+msgid "fastify++ cannot open its window"
+msgstr "O fastify++ não consegue abrir a janela"
 
 #: src/window.rs:34
 msgid "Open page"
@@ -4332,24 +4220,25 @@ msgstr "Abrir página"
 
 #: src/window.rs:51
 msgid ""
-"On Windows on ARM, the OpenGL that Spotifast draws with comes from "
+"On Windows on ARM, the OpenGL that fastify++ draws with comes from "
 "Microsoft's OpenCL, OpenGL & Vulkan Compatibility Pack. Open its Microsoft "
 "Store page to install or repair it?"
 msgstr ""
-"No Windows on ARM, o OpenGL que o Spotifast usa para desenhar vem do OpenCL, "
+"No Windows on ARM, o OpenGL que o fastify++ usa para desenhar vem do OpenCL, "
 "OpenGL & Vulkan Compatibility Pack da Microsoft. Abrir a respetiva página na "
 "Microsoft Store para o instalar ou reparar?"
 
 #. Translators: Keep {url} exactly as written. It becomes the address
-#. of the Spotifast download page.
+#. of the fastify++ download page.
 #: src/window.rs:58
 #, rust-format
 msgid ""
-"Spotifast needs a graphics driver with OpenGL 2.0 or newer, and this PC or "
+"fastify++ needs a graphics driver with OpenGL 2.0 or newer, and this PC or "
 "virtual machine does not provide one. Install the graphics driver, or turn "
 "on GPU acceleration for the virtual machine. Open {url} to read more?"
 msgstr ""
-"O Spotifast precisa de um controlador gráfico com OpenGL 2.0 ou mais "
+"O fastify++ precisa de um controlador gráfico com OpenGL 2.0 ou mais "
 "recente, e este PC ou máquina virtual não o disponibiliza. Instale o "
 "controlador gráfico ou ative a aceleração por GPU da máquina virtual. Abrir "
 "{url} para saber mais?"
+

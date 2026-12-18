@@ -39,7 +39,7 @@ const SEARCH_MIN: f32 = 80.0;
 /// button, so this counts three gaps, not four. The spinner and the badges
 /// are measured on top of it because they come and go.
 const RIGHT_CONTROLS_WIDTH: f32 =
-    super::widgets::PAGE_PADDING + AVATAR_SIZE + 4.0 + 3.0 * ICON_BUTTON_SIZE + 3.0 * ITEM_SPACING;
+    super::widgets::PAGE_PADDING + AVATAR_SIZE + 4.0 + 2.0 * ICON_BUTTON_SIZE + 2.0 * ITEM_SPACING;
 
 /// What precedes the field until the bar has drawn once: the page padding,
 /// the back and forward buttons and the gaps after them.
@@ -328,11 +328,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     + badge_width(update_galley.as_ref(), UPDATE_BADGE_PADDING, labels)
             };
             let controls = RIGHT_CONTROLS_WIDTH
-                - if !app.visualizers_available() {
-                    ICON_BUTTON_SIZE + ITEM_SPACING
-                } else {
-                    0.0
-                }
                 + if !app.network_reachable {
                     ICON_BUTTON_SIZE + 4.0
                 } else {
@@ -556,7 +551,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                     response.on_hover_text(gettext(
                         locale,
-                        "Spotifast is offline. Reconnecting automatically when connection returns.",
+                        "fastify++ is offline. Reconnecting automatically when connection returns.",
                     ));
                 }
                 ui.add_space(4.0);
@@ -571,26 +566,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .clicked()
                 {
                     app.actions.push(Action::Open(Page::Settings));
-                }
-                if app.visualizers_available()
-                    && theme::icon_button(
-                        ui,
-                        Icon::AudioLines,
-                        ICON_BUTTON_ICON,
-                        if app.settings.milkdrop_open {
-                            palette.accent
-                        } else {
-                            palette.secondary
-                        },
-                        palette.text,
-                        super::keys::platform_shortcut(
-                            &gettext(locale, "MilkDrop visualiser (Ctrl+Shift+K)"),
-                            &gettext(locale, "MilkDrop visualiser (Cmd+Shift+K)"),
-                        ),
-                    )
-                    .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampMilkdrop);
                 }
                 if theme::icon_button(
                     ui,

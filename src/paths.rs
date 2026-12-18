@@ -1,20 +1,20 @@
-//! Where Spotifast keeps its files.
+//! Where fastify++ keeps its files.
 //!
 //! Configuration, durable non-secret state, and disposable caches live in the
 //! platform's conventional directories, or, for a copy started from the
-//! portable Windows zip, in `spotifast-data` next to the executable (#703).
+//! portable Windows zip, in `fastifypp-data` next to the executable (#703).
 //! Spotify grants use the platform store; the token paths below are retained
 //! only for migration and sign-out cleanup.
 
 use std::path::{Path, PathBuf};
 
-/// Where Spotifast's folders are: the per-user folders, or a portable copy's
+/// Where fastify++'s folders are: the per-user folders, or a portable copy's
 /// own. A new portable folder copies the per-user settings and state, except
 /// the single-instance files a running installed copy holds locked and the
 /// logs of its runs.
 const FOLDERS: fastframe_dirs::App = fastframe_dirs::App {
-    not_copied: &["instance", "spotifast.log", "spotifast.1.log", "panic.log"],
-    ..fastframe_dirs::App::new("spotifast", "me", "paolino", "spotifast")
+    not_copied: &["instance", "fastifypp.log", "fastifypp.1.log", "panic.log"],
+    ..fastframe_dirs::App::new("fastifypp", "me", "paolino", "fastifypp")
 };
 
 #[derive(Clone, Debug)]
@@ -125,9 +125,9 @@ impl AppDirs {
     fn fallback() -> Self {
         let fallback = std::env::current_dir().unwrap_or_default();
         Self {
-            config: fallback.join("spotifast-config"),
-            state: fallback.join("spotifast-state"),
-            cache: fallback.join("spotifast-cache"),
+            config: fallback.join("fastifypp-config"),
+            state: fallback.join("fastifypp-state"),
+            cache: fallback.join("fastifypp-cache"),
         }
     }
 
@@ -143,12 +143,6 @@ impl AppDirs {
     /// Winamp skins the listener has added, as `.wsz` files or folders.
     pub fn skins_dir(&self) -> PathBuf {
         self.config.join("skins")
-    }
-
-    /// MilkDrop presets, as `.milk` files, in folders or not, with any
-    /// textures they use in a `textures` folder inside.
-    pub fn milkdrop_dir(&self) -> PathBuf {
-        self.config.join("milkdrop")
     }
 
     pub fn session_file(&self) -> PathBuf {
@@ -175,7 +169,7 @@ impl AppDirs {
 
     /// The log of the current run, replaced at every start.
     pub fn log_file(&self) -> PathBuf {
-        self.state.join("spotifast.log")
+        self.state.join("fastifypp.log")
     }
 
     /// Where a panic is recorded before the process dies of it.
@@ -299,9 +293,9 @@ fn account_file_name(account_id: &str) -> String {
 }
 
 /// What eframe remembers about the main window, in the folder it picks
-/// itself, which on Windows is `%APPDATA%\spotifast\data`.
+/// itself, which on Windows is `%APPDATA%\fastifypp\data`.
 pub fn installed_window_file() -> Option<PathBuf> {
-    eframe::storage_dir("spotifast").map(|dir| dir.join("app.ron"))
+    eframe::storage_dir("fastifypp").map(|dir| dir.join("app.ron"))
 }
 
 /// Gives a portable copy that has no window file yet a copy of `from`, so
@@ -433,7 +427,7 @@ mod tests {
     fn the_log_says_which_folders_a_portable_copy_uses_and_why() {
         let installed = AppDirs::from(fastframe_dirs::Dirs::inside(Path::new("/user")));
         assert!(describe(&installed, &fastframe_dirs::Mode::Installed).is_none());
-        let folder = PathBuf::from("/usb/Spotifast/spotifast-data");
+        let folder = PathBuf::from("/usb/fastify++/fastifypp-data");
         let portable = AppDirs::from(fastframe_dirs::Dirs::inside(&folder));
         let (level, line) = describe(
             &portable,
@@ -445,7 +439,7 @@ mod tests {
         .unwrap();
         assert_eq!(level, log::Level::Info);
         assert!(
-            line.contains("spotifast-data") && line.contains("/user"),
+            line.contains("fastifypp-data") && line.contains("/user"),
             "{line}"
         );
         let (level, line) = describe(
@@ -463,11 +457,11 @@ mod tests {
         );
     }
 
-    /// Installed copies, and every copy on Linux and macOS, keep the folders
-    /// they always had.
+    /// Installed copies, and every copy on Linux and macOS, use the
+    /// fork's own folders.
     #[test]
-    fn the_per_user_folders_are_the_ones_spotifast_always_used() {
-        let Some(project) = directories::ProjectDirs::from("me", "paolino", "spotifast") else {
+    fn the_per_user_folders_are_the_ones_fastify_uses() {
+        let Some(project) = directories::ProjectDirs::from("me", "paolino", "fastifypp") else {
             return;
         };
         let dirs = AppDirs::installed();

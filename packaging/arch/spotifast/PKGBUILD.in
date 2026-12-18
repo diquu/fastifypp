@@ -76,7 +76,7 @@ package() {
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/spotifast.svg"
   # Older release fixtures predate the optional integration.
   if [[ -d contrib/omarchy ]]; then
-    install -Dm644 contrib/omarchy/spotifast.json.tpl "${pkgdir}/usr/share/spotifast/omarchy/spotifast.json.tpl"
-    install -Dm755 contrib/omarchy/spotifast-theme "${pkgdir}/usr/share/spotifast/omarchy/spotifast-theme"
+    install -Dm644 contrib/omarchy/fastifypp.json.tpl "${pkgdir}/usr/share/fastifypp/omarchy/fastifypp.json.tpl"
+    install -Dm755 contrib/omarchy/fastifypp-theme "${pkgdir}/usr/share/fastifypp/omarchy/fastifypp-theme"
   fi
 }

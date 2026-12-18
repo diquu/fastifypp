@@ -1,4 +1,4 @@
-//! Spotifast's internals, exposed so diagnostics and tests can reach them.
+//! fastify++'s internals, exposed so diagnostics and tests can reach them.
 
 pub mod account_cache;
 pub mod api;
@@ -36,7 +36,6 @@ pub mod mac_notch;
 #[cfg(target_os = "macos")]
 pub mod mac_touchbar_crash_guard;
 pub mod made_for_you;
-pub mod milkdrop;
 pub mod model;
 pub mod motion;
 pub mod new_releases;

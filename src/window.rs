@@ -15,7 +15,7 @@ pub fn on_top_unavailable(locale: crate::i18n::Locale) -> std::borrow::Cow<'stat
 
 /// The download guide, which documents the OpenGL 2.0 requirement and is
 /// the help page the no-window dialog offers.
-pub const DOWNLOAD_PAGE: &str = "https://spotifast.rocks/download/";
+pub const DOWNLOAD_PAGE: &str = "https://github.com/diquu/fastifypp";
 
 /// The dialog fastframe-graphics shows when no window could open, in the
 /// interface language: Windows on ARM is pointed at Microsoft's
@@ -28,7 +28,7 @@ pub fn no_window_dialog(
     use crate::i18n::gettext;
     let english = fastframe_graphics::Dialog::english(trouble);
     fastframe_graphics::Dialog {
-        title: gettext(locale, "Spotifast cannot open its window").into_owned(),
+        title: gettext(locale, "fastify++ cannot open its window").into_owned(),
         body: no_window_body(locale, trouble.cause, trouble.help_url)
             .unwrap_or_else(|| english.body.clone()),
         open_label: gettext(locale, "Open page").into_owned(),
@@ -48,14 +48,14 @@ fn no_window_body(
     Some(match cause {
         fastframe_graphics::Cause::WindowsOnArm => gettext(
             locale,
-            "On Windows on ARM, the OpenGL that Spotifast draws with comes from Microsoft's OpenCL, OpenGL & Vulkan Compatibility Pack. Open its Microsoft Store page to install or repair it?",
+            "On Windows on ARM, the OpenGL that fastify++ draws with comes from Microsoft's OpenCL, OpenGL & Vulkan Compatibility Pack. Open its Microsoft Store page to install or repair it?",
         )
         .into_owned(),
         fastframe_graphics::Cause::NoGraphicsDriver => gettext(
             locale,
             // Translators: Keep {url} exactly as written. It becomes the address
-            // of the Spotifast download page.
-            "Spotifast needs a graphics driver with OpenGL 2.0 or newer, and this PC or virtual machine does not provide one. Install the graphics driver, or turn on GPU acceleration for the virtual machine. Open {url} to read more?",
+            // of the fastify++ download page.
+            "fastify++ needs a graphics driver with OpenGL 2.0 or newer, and this PC or virtual machine does not provide one. Install the graphics driver, or turn on GPU acceleration for the virtual machine. Open {url} to read more?",
         )
         .replace("{url}", help_url.unwrap_or(DOWNLOAD_PAGE)),
         _ => return None,
@@ -233,7 +233,7 @@ mod tests {
         let arm = no_window_dialog(
             english,
             &Trouble::new(
-                "Spotifast",
+                "fastify++",
                 Cause::WindowsOnArm,
                 details,
                 Some(DOWNLOAD_PAGE),
@@ -249,13 +249,13 @@ mod tests {
         let x64 = no_window_dialog(
             english,
             &Trouble::new(
-                "Spotifast",
+                "fastify++",
                 Cause::NoGraphicsDriver,
                 details,
                 Some(DOWNLOAD_PAGE),
             ),
         );
-        assert_eq!(x64.title, "Spotifast cannot open its window");
+        assert_eq!(x64.title, "fastify++ cannot open its window");
         assert_eq!(x64.link.as_deref(), Some(DOWNLOAD_PAGE));
         assert!(x64.body.contains("OpenGL 2.0"));
         assert!(x64.body.contains("virtual machine"));

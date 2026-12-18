@@ -136,8 +136,38 @@ const RELEASE_NOTES_URL: &str = concat!(
 );
 
 /// fastframe's site, opened by About's fastframe button. fastframe is the
-/// shared desktop layer Spotifast is built on, so it is named there by name.
+/// shared desktop layer fastify++ is built on, so it is named there by name.
 const FASTFRAME_URL: &str = "https://fastframe.dev";
+
+/// Projects fastify++ draws on, listed with links in the About section.
+struct Credit {
+    name: &'static str,
+    detail: &'static str,
+    url: &'static str,
+}
+
+const CREDITS: &[Credit] = &[
+    Credit {
+        name: "Spotifast",
+        detail: "Upstream app and core, by Carmine Paolino. MIT licensed.",
+        url: "https://github.com/crmne/spotifast",
+    },
+    Credit {
+        name: "Hazy",
+        detail: "Visual direction for translucent surfaces and violet accents.",
+        url: "https://github.com/Astromations/Hazy",
+    },
+    Credit {
+        name: "Liquid Lyrics",
+        detail: "Inspiration for lyric highlighting, progress, and the full-screen flow.",
+        url: "https://github.com/NMWplays/Liquid-Lyrics",
+    },
+    Credit {
+        name: "EeveeSpotifyReincarnated",
+        detail: "Visual and UX reference only; no code copied (GPL-3.0).",
+        url: "https://github.com/SideloadLabs/EeveeSpotifyReincarnated",
+    },
+];
 
 fn section_matches(needle: &str, title: &str, rows: &[RowText<'_>]) -> bool {
     let needle = needle.trim().to_lowercase();
@@ -269,12 +299,26 @@ fn frame_rate_dial(
 ) -> Option<u32> {
     // The dial stops at the rates worth having and passes
     // through nothing in between, the way a gear lever does.
-    let stops = crate::milkdrop::fps_stops(screen_hz, fps);
+    let screen_known = (10..=360).contains(&screen_hz);
+    let mut stops = vec![30, 60, 0];
+    if screen_known && !stops.contains(&screen_hz) {
+        stops.push(screen_hz);
+    }
+    if (10..=360).contains(&fps) && !stops.contains(&fps) {
+        stops.push(fps);
+    }
+    stops.sort_unstable();
+    stops.retain(|rate| *rate != 0);
+    stops.push(0);
     let last = stops.len().saturating_sub(1);
     let mut at = stops.iter().position(|rate| *rate == fps).unwrap_or(1);
     let labels: Vec<String> = stops
         .iter()
-        .map(|rate| crate::milkdrop::fps_label(locale, *rate, screen_hz))
+        .map(|rate| match rate {
+            0 => gettext(locale, "Uncapped").into_owned(),
+            rate if screen_known && *rate == screen_hz => format!("{rate} fps, your screen"),
+            rate => format!("{rate} fps"),
+        })
         .collect();
     let shown = labels.clone();
     let typed = stops.clone();
@@ -301,14 +345,9 @@ fn frame_rate_dial(
                     if text.starts_with("un") {
                         return Some(typed.len().saturating_sub(1) as f64);
                     }
-                    let wanted: u32 = text
-                        .trim_end_matches("fps")
-                        .trim()
-                        .split(',')
-                        .next()?
-                        .trim()
-                        .parse()
-                        .ok()?;
+                    let first = text.split(',').next()?.trim();
+                    let first = first.trim_end_matches("fps").trim_end_matches("hz").trim();
+                    let wanted: u32 = first.parse().ok()?;
                     typed
                         .iter()
                         .enumerate()
@@ -542,17 +581,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             if app.shared_grant && !in_use {
                 gettext(
                     locale,
-                    "You're still on the shared sign-in Spotifast used before, which Spotify can stop accepting at any time. Register Spotifast to keep listening.",
+                    "You're still on the shared sign-in fastify++ used before, which Spotify can stop accepting at any time. Register fastify++ to keep listening.",
                 )
             } else {
                 gettext(
                     locale,
-                    "Spotifast connects with the Client ID you registered with Spotify.",
+                    "fastify++ connects with the Client ID you registered with Spotify.",
                 )
             },
         ),
         RowText::new(
-            gettext(locale, "Register Spotifast"),
+            gettext(locale, "Register fastify++"),
             gettext(
                 locale,
                 "It takes about two minutes in Spotify's developer dashboard.",
@@ -560,7 +599,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         )
         .when(!in_use),
         RowText::new(
-            gettext(locale, "Spotifast registered"),
+            gettext(locale, "fastify++ registered"),
             if app.shared_grant {
                 gettext(
                     locale,
@@ -569,7 +608,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 gettext(
                     locale,
-                    "Spotifast uses your Client ID for Spotify's Web API.",
+                    "fastify++ uses your Client ID for Spotify's Web API.",
                 )
             },
         )
@@ -803,12 +842,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             super::keys::platform_shortcut(
                 &gettext(
                     locale,
-                    "Spotifast hides to the system tray. Quit from the tray menu or with Ctrl+Q.",
+                    "fastify++ hides to the system tray. Quit from the tray menu or with Ctrl+Q.",
                 ),
                 // macOS has a menu bar where the others have a tray (#1006).
                 &gettext(
                     locale,
-                    "Spotifast hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q.",
+                    "fastify++ hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q.",
                 ),
             )
             .to_owned(),
@@ -840,7 +879,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             show_in_dock.clone(),
             gettext(
                 locale,
-                "When off, Spotifast lives in the menu bar and leaves Cmd+Tab. Open it from its menu-bar icon.",
+                "When off, fastify++ lives in the menu bar and leaves Cmd+Tab. Open it from its menu-bar icon.",
             ),
         )
         .when(cfg!(target_os = "macos")),
@@ -1208,8 +1247,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let middle_click = gettext(locale, "Middle-click autoscroll");
     let custom_titlebar = gettext(locale, "Custom title bar");
     let show_custom_titlebar = cfg!(target_os = "linux") || app.windows_controls_visible();
-    let player_bar_vis = gettext(locale, "Player bar visualizer");
-    let player_bar_vis_click = gettext(locale, "Click player bar to change visualizer");
     // Follow system's own light and dark palettes. Omarchy's palette already
     // follows the desktop, so they are offered only without it.
     let show_pair = app.settings.custom_theme.is_none()
@@ -1301,34 +1338,21 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             custom_titlebar.clone(),
             gettext(
                 locale,
-                "Draw Spotifast's own title bar and window buttons instead of the desktop's.",
+                "Draw fastify++'s own title bar and window buttons instead of the desktop's.",
             ),
         )
         .when(show_custom_titlebar),
         RowText::new(
-            player_bar_vis.clone(),
-            gettext(
-                locale,
-                "Show the song moving behind the player bar's controls while it plays here.",
-            ),
-        ),
-        RowText::new(
-            player_bar_vis_click.clone(),
-            gettext(locale, "Allow clicks on empty player bar space to cycle the visualizer."),
-        ),
-        RowText::new(
             gettext(locale, "Frame rate"),
             gettext(
                 locale,
-                "How often the player bar and mini player visualizers draw. Lower rates use fewer resources. MilkDrop has its own.",
+                "How often the mini player visualizer draws. Lower rates use fewer resources.",
             ),
         ),
         pair_row(fastframe_theme::Base::Light),
         pair_row(fastframe_theme::Base::Dark),
     ];
-    for index in [8, 9, 10] {
-        appearance_rows[index].available &= visualizers;
-    }
+    appearance_rows[8].available &= visualizers;
     if section_matches(&needle, &appearance, &appearance_rows) {
         any_visible = true;
         section(ui, &palette, &appearance, |ui| {
@@ -1431,8 +1455,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 },
             );
             for (row, base) in [
-                (&appearance_rows[11], fastframe_theme::Base::Light),
-                (&appearance_rows[12], fastframe_theme::Base::Dark),
+                (&appearance_rows[9], fastframe_theme::Base::Light),
+                (&appearance_rows[10], fastframe_theme::Base::Dark),
             ] {
                 filtered_row(ui, &palette, &needle, &appearance, row, |ui| {
                     pair_picker(app, ui, base, &row.title);
@@ -1465,86 +1489,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 },
             );
-            {
-                use crate::settings::PlayerBarVis;
-                let choices = [
-                    (PlayerBarVis::Off, gettext(locale, "Off")),
-                    (PlayerBarVis::Spectrum, gettext(locale, "Spectrum")),
-                    (PlayerBarVis::Waveform, gettext(locale, "Waveform")),
-                ];
-                let choice_gap = 6.0;
-                let choices_width = choices
-                    .iter()
-                    .map(|(_, label)| theme::soft_button_width(ui, label))
-                    .sum::<f32>()
-                    + choice_gap * (choices.len() - 1) as f32;
-                filtered_row_sized(
-                    ui,
-                    &palette,
-                    &needle,
-                    &appearance,
-                    &appearance_rows[8],
-                    choices_width,
-                    |ui| {
-                        let mut choose = |ui: &mut egui::Ui, mode: PlayerBarVis, label: &str| {
-                            if theme::soft_button(
-                                ui,
-                                &palette,
-                                None,
-                                label,
-                                app.settings.player_bar_vis == mode,
-                            )
-                            .clicked()
-                                && app.settings.player_bar_vis != mode
-                            {
-                                app.settings.player_bar_vis = mode;
-                                changed = true;
-                            }
-                        };
-                        if ui.available_width() >= choices_width {
-                            // Laid right to left, so the last choice goes first.
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = choice_gap;
-                                for (mode, label) in choices.iter().rev() {
-                                    choose(ui, *mode, label);
-                                }
-                            });
-                        } else {
-                            ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                                ui.spacing_mut().item_spacing.y = choice_gap;
-                                for (mode, label) in &choices {
-                                    choose(ui, *mode, label);
-                                }
-                            });
-                        }
-                    },
-                );
-            }
             filtered_row(
                 ui,
                 &palette,
                 &needle,
                 &appearance,
-                &appearance_rows[9],
-                |ui| {
-                    if widgets::switch(
-                        ui,
-                        &palette,
-                        &player_bar_vis_click,
-                        &mut app.settings.player_bar_vis_click,
-                    )
-                    .changed()
-                    {
-                        changed = true;
-                    }
-                },
-            );
-            filtered_row(
-                ui,
-                &palette,
-                &needle,
-                &appearance,
-                &appearance_rows[10],
+                &appearance_rows[8],
                 |ui| {
                     if let Some(rate) = frame_rate_dial(
                         ui,
@@ -1907,7 +1857,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .collect();
                     let mut cards = vec![Card {
                         key: BUILT_IN,
-                        label: "Spotifast",
+                        label: "fastify++",
                     }];
                     cards.extend(kept.iter().map(|index| Card {
                         key: &choices[*index].name,
@@ -2047,197 +1997,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 });
             }
-        });
-    }
-
-    let presets_folder = app.dirs.milkdrop_dir();
-    app.winamp
-        .presets
-        .refresh(&presets_folder, Some(ui.ctx().clone()));
-    let count = app.winamp.presets.count();
-    let screen_hz = app.settings.milkdrop_screen_hz;
-    let milkdrop_window = gettext(locale, "MilkDrop window");
-    let folder = presets_folder.display().to_string();
-    let milkdrop_rows = [
-        RowText::new(
-            milkdrop_window.clone(),
-            super::keys::platform_shortcut(
-                &gettext(
-                    locale,
-                    "A projectM visualiser for local playback. Open it here, from the top bar, with Ctrl+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
-                ),
-                &gettext(
-                    locale,
-                    "A projectM visualiser for local playback. Open it here, from the top bar, with Cmd+Shift+K, or from the mini player's V menu. Press ? or F1 for its shortcuts.",
-                ),
-            )
-            .to_owned(),
-        ),
-        RowText::new(
-            gettext(locale, "Presets"),
-            match count {
-                0 => gettext(
-                    locale,
-                    // Translators: {folder} is the path of the MilkDrop presets folder.
-                    "None yet in {folder}. Add .milk files here. Spotifast downloads presets when MilkDrop first opens with an empty folder.",
-                )
-                .replace("{folder}", &folder),
-                1 => gettext(
-                    locale,
-                    // Translators: {folder} is the path of the MilkDrop presets folder.
-                    "One preset in {folder}. Add .milk files here. Spotifast downloads presets when MilkDrop first opens with an empty folder.",
-                )
-                .replace("{folder}", &folder),
-                n => ngettext(
-                    locale,
-                    // Translators: {count} is the number of presets, {folder} the path of the MilkDrop presets folder.
-                    "{count} preset in {folder}. Add .milk files here. Spotifast downloads presets when MilkDrop first opens with an empty folder.",
-                    "{count} presets in {folder}. Add .milk files here. Spotifast downloads presets when MilkDrop first opens with an empty folder.",
-                    u32::try_from(n).unwrap_or(u32::MAX),
-                )
-                .replace("{count}", &n.to_string())
-                .replace("{folder}", &folder),
-            },
-        ),
-        RowText::new(
-            gettext(locale, "Time per preset"),
-            gettext(
-                locale,
-                "How long each preset plays before the next fades in.",
-            ),
-        ),
-        RowText::new(
-            gettext(locale, "Frame rate"),
-            match screen_hz {
-                hz if !crate::milkdrop::is_screen_rate(hz) => gettext(
-                    locale,
-                    "Lower rates use fewer resources. Uncapped draws as fast as possible.",
-                ),
-                hz => gettext(
-                    locale,
-                    // Translators: {hz} is the screen's refresh rate in hertz.
-                    "Your screen refreshes at {hz} Hz. Higher rates do not add visible frames. Uncapped draws as fast as possible.",
-                )
-                .replace("{hz}", &hz.to_string())
-                .into(),
-            },
-        ),
-        RowText::new(
-            gettext(locale, "Resolution"),
-            gettext(
-                locale,
-                "Half and Quarter use fewer resources and scale the image back up.",
-            ),
-        ),
-        RowText::new(
-            format!(
-                "{} {}",
-                // Translators: search keywords for the MilkDrop preset download buttons.
-                gettext(locale, "Get presets"),
-                open_folder
-            ),
-            crate::milkdrop::PACKS
-                .iter()
-                .map(|pack| pack.name)
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-    ];
-    if visualizers && section_matches(&needle, "MilkDrop", &milkdrop_rows) {
-        any_visible = true;
-        section(ui, &palette, "MilkDrop", |ui| {
-            filtered_row(ui, &palette, &needle, "MilkDrop", &milkdrop_rows[0], |ui| {
-                let mut open = app.settings.milkdrop_open;
-                if widgets::switch(ui, &palette, &milkdrop_window, &mut open).changed() {
-                    app.actions.push(Action::ToggleWinampMilkdrop);
-                }
-            });
-            let downloading = app.winamp.presets.downloading();
-            filtered_row(
-                ui,
-                &palette,
-                &needle,
-                "MilkDrop",
-                &milkdrop_rows[1],
-                |_ui| {},
-            );
-            // Three buttons are wider than a row's control slot; they get a
-            // line of their own under the words.
-            if milkdrop_rows[1].matches(&needle, "MilkDrop")
-                || milkdrop_rows[5].matches(&needle, "MilkDrop")
-            {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    for (index, pack) in crate::milkdrop::PACKS.iter().enumerate() {
-                        let label = match downloading {
-                            Some(name) if name == pack.name => {
-                                gettext(locale, "Fetching...").into_owned()
-                            }
-                            // Translators: {pack} is the name of a MilkDrop preset pack.
-                            _ => gettext(locale, "Get {pack}").replace("{pack}", pack.name),
-                        };
-                        if theme::soft_button(ui, &palette, Some(Icon::Globe), &label, false)
-                            .on_hover_text(pack.note)
-                            .clicked()
-                            && downloading.is_none()
-                        {
-                            app.actions.push(Action::DownloadMilkdropPack(index));
-                        }
-                    }
-                    if theme::soft_button(
-                        ui,
-                        &palette,
-                        Some(Icon::ExternalLink),
-                        &open_folder,
-                        false,
-                    )
-                    .clicked()
-                    {
-                        app.actions.push(Action::OpenMilkdropFolder);
-                    }
-                });
-                ui.add_space(10.0);
-            }
-            filtered_row(ui, &palette, &needle, "MilkDrop", &milkdrop_rows[2], |ui| {
-                let mut seconds = app.settings.milkdrop_seconds.clamp(2, 300);
-                let changed = setting_slider(
-                    ui,
-                    &palette,
-                    &mut seconds,
-                    2..=300,
-                    |slider| slider.logarithmic(true),
-                    |value| value.suffix(" s"),
-                )
-                .changed();
-                if changed {
-                    app.actions.push(Action::SetMilkdropSeconds(seconds));
-                }
-            });
-            filtered_row(ui, &palette, &needle, "MilkDrop", &milkdrop_rows[3], |ui| {
-                if let Some(rate) =
-                    frame_rate_dial(ui, &palette, locale, screen_hz, app.settings.milkdrop_fps)
-                {
-                    app.actions.push(Action::SetMilkdropFps(rate));
-                }
-            });
-            filtered_row(ui, &palette, &needle, "MilkDrop", &milkdrop_rows[4], |ui| {
-                let current = app.settings.milkdrop_scale.max(1);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    for (scale, label) in [
-                        (1u32, pgettext(locale, "resolution", "Full")),
-                        (2, pgettext(locale, "resolution", "Half")),
-                        (4, pgettext(locale, "resolution", "Quarter")),
-                    ] {
-                        if theme::soft_button(ui, &palette, None, &label, scale == current)
-                            .clicked()
-                            && scale != current
-                        {
-                            app.actions.push(Action::SetMilkdropScale(scale));
-                        }
-                    }
-                });
-            });
         });
     }
 
@@ -2463,7 +2222,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             update_automatically_label.clone(),
             gettext(
                 locale,
-                "Downloads new releases in the background and installs them the next time Spotifast starts.",
+                "Downloads new releases in the background and installs them the next time fastify++ starts.",
             ),
         ),
     ];
@@ -2509,12 +2268,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let source_code = gettext(locale, "Source code");
     let about_rows = [
         RowText::new(
-            format!("Spotifast {}", env!("CARGO_PKG_VERSION")),
+            format!("fastify++ {}", env!("CARGO_PKG_VERSION")),
             built_with.clone(),
         ),
         RowText::new(
             format!("{check_for_updates} {checking} {release_notes}"),
             format!("{keyboard_shortcuts} {source_code} fastframe"),
+        ),
+        RowText::new(
+            "Credits & inspiration",
+            CREDITS
+                .iter()
+                .map(|credit| format!("{} {}", credit.name, credit.detail))
+                .collect::<Vec<_>>()
+                .join(" "),
         ),
     ];
     if section_matches(&needle, &about, &about_rows) {
@@ -2526,7 +2293,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.vertical(|ui| {
                     theme::text(
                         ui,
-                        format!("Spotifast {}", env!("CARGO_PKG_VERSION")),
+                        format!("fastify++ {}", env!("CARGO_PKG_VERSION")),
                         theme::semibold(15.0),
                         palette.text,
                     );
@@ -2587,6 +2354,32 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.actions
                     .push(Action::OpenUrl(widgets::AUTHOR_URL.to_owned()));
             }
+            ui.add_space(14.0);
+            theme::text(
+                ui,
+                "Credits & inspiration",
+                theme::semibold(13.0),
+                palette.text,
+            );
+            ui.add_space(6.0);
+            for credit in CREDITS {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if theme::link(ui, credit.name, theme::medium(13.0), palette.accent)
+                        .on_hover_text(credit.url)
+                        .clicked()
+                    {
+                        app.actions.push(Action::OpenUrl(credit.url.to_owned()));
+                    }
+                    theme::text(
+                        ui,
+                        format!("\u{00b7} {}", credit.detail),
+                        theme::regular(13.0),
+                        palette.secondary,
+                    );
+                });
+                ui.add_space(4.0);
+            }
         });
     }
 
@@ -2633,7 +2426,7 @@ fn start_with_computer_choices(
 
 /// What the row says under its title: how to finish a registration the
 /// system holds for approval, why a start in the tray opens the window
-/// while nothing keeps Spotifast there, or what the choices do.
+/// while nothing keeps fastify++ there, or what the choices do.
 fn start_with_computer_detail(
     locale: crate::i18n::Locale,
     state: Option<fastframe_autostart::State>,
@@ -2644,7 +2437,7 @@ fn start_with_computer_detail(
     if matches!(state, Some(State::NeedsApproval(_))) && choice.is_some() {
         gettext(
             locale,
-            "Allow Spotifast in System Settings, General, Login Items.",
+            "Allow fastify++ in System Settings, General, Login Items.",
         )
     } else if choice == Some(Start::Hidden) && !keeps_running {
         if cfg!(target_os = "macos") {
@@ -2661,12 +2454,12 @@ fn start_with_computer_detail(
     } else if cfg!(target_os = "macos") {
         gettext(
             locale,
-            "Open Spotifast when you log in, with its window or in the menu bar.",
+            "Open fastify++ when you log in, with its window or in the menu bar.",
         )
     } else {
         gettext(
             locale,
-            "Open Spotifast when you log in, with its window or in the tray.",
+            "Open fastify++ when you log in, with its window or in the tray.",
         )
     }
 }
@@ -2718,7 +2511,7 @@ fn start_with_computer_row(
 /// A band's frequency the short way: 60, 170, 1K, 16K.
 /// The interface language: System first, then each language by its own name,
 /// so a reader can find theirs whatever language the app is showing.
-/// Follow system's palette for light or dark mode: Spotifast's own, or a
+/// Follow system's palette for light or dark mode: fastify++'s own, or a
 /// palette file of that base.
 fn pair_picker(app: &mut App, ui: &mut egui::Ui, base: fastframe_theme::Base, name: &str) {
     let locale = app.locale;
@@ -3155,7 +2948,7 @@ mod tests {
         assert_eq!(
             RELEASE_NOTES_URL,
             format!(
-                "https://github.com/crmne/spotifast/releases/tag/v{}",
+                "https://github.com/diquu/fastifypp/releases/tag/v{}",
                 env!("CARGO_PKG_VERSION")
             )
         );

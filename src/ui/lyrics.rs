@@ -81,6 +81,30 @@ fn blend(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
     egui::Color32::from(egui::Rgba::from(from) * (1.0 - t) + egui::Rgba::from(to) * t)
 }
 
+/// How far the line at `index` has been sung, from 0 at its start to 1 at
+/// the next line's start, or at the end of the track for the last line.
+/// `None` when the lyrics carry no timing.
+fn line_progress(
+    lyrics: &crate::lyrics::Lyrics,
+    index: usize,
+    position_ms: u32,
+    duration_ms: u32,
+) -> Option<f32> {
+    if !lyrics.synced {
+        return None;
+    }
+    let start = lyrics.lines.get(index)?.at_ms?;
+    let end = lyrics
+        .lines
+        .get(index + 1)
+        .and_then(|line| line.at_ms)
+        .filter(|end| *end > start)
+        .or_else(|| (duration_ms > start).then_some(duration_ms))
+        .unwrap_or_else(|| start.saturating_add(4_000));
+    let elapsed = position_ms.saturating_sub(start);
+    Some((elapsed as f32 / (end - start) as f32).clamp(0.0, 1.0))
+}
+
 /// What a line `grown` times its quiet size is drawn from: the size its
 /// letters are laid out at, as a multiple of the quiet size, and how far
 /// that picture is then scaled. Letters are only ever drawn at the quiet
@@ -157,6 +181,19 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 theme::bold(18.0),
                 palette.text,
             );
+            ui.add_space(6.0);
+            egui::Frame::new()
+                .fill(palette.accent.gamma_multiply(0.18))
+                .stroke(egui::Stroke::new(1.0, palette.accent.gamma_multiply(0.35)))
+                .corner_radius(egui::CornerRadius::same(255))
+                .inner_margin(egui::Margin::symmetric(8, 3))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("Liquid")
+                            .font(theme::semibold(10.5))
+                            .color(palette.accent),
+                    );
+                });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::icon_button(
                     ui,
@@ -232,7 +269,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     &gettext(app.locale, "You're offline"),
                     &gettext(
                         app.locale,
-                        "Spotifast will reconnect automatically when your connection returns.",
+                        "fastify++ will reconnect automatically when your connection returns.",
                     ),
                 );
             } else {
@@ -249,7 +286,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     &gettext(app.locale, "You're offline"),
                     &gettext(
                         app.locale,
-                        "Spotifast will reconnect automatically when your connection returns.",
+                        "fastify++ will reconnect automatically when your connection returns.",
                     ),
                 );
                 return;
@@ -298,6 +335,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     // line is quiet, regular text, the same before and after it has been
     // sung. A line takes 220 ms to light up or fade, as in omarchy-lyrics.
     let quiet = palette.text.gamma_multiply(0.45);
+    let progress =
+        active.and_then(|index| line_progress(&lyrics, index, now.position_ms, now.duration_ms));
     let scroll = crate::autoscroll::show(
         ui,
         "lyrics-scroll",
@@ -343,26 +382,61 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     Sense::hover()
                 };
-                let response = if crate::bidi::is_rtl(text) {
-                    let galley = crate::bidi::layout(
-                        ui.painter(),
-                        text,
-                        font,
-                        color,
-                        ui.available_width(),
-                        usize::MAX,
-                        None,
-                    );
-                    ui.add(egui::Label::new(galley).sense(sense))
-                } else {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(text).font(font).color(color))
-                            .sense(sense),
-                    )
-                };
+                // The sung line sits in a soft violet glass pill, and a
+                // thin sweep under its words fills up to the next line, like
+                // a karaoke underline. Quiet lines keep the same margins so
+                // nothing shifts as the highlight moves.
+                let row = egui::Frame::new()
+                    .fill(palette.accent.gamma_multiply(0.11 * lit))
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        palette.accent.gamma_multiply(0.28 * lit),
+                    ))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .show(ui, |ui| {
+                        if crate::bidi::is_rtl(text) {
+                            let galley = crate::bidi::layout(
+                                ui.painter(),
+                                text,
+                                font,
+                                color,
+                                ui.available_width(),
+                                usize::MAX,
+                                None,
+                            );
+                            ui.add(egui::Label::new(galley).sense(sense))
+                        } else {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(text).font(font).color(color))
+                                    .sense(sense),
+                            )
+                        }
+                    });
+                let response = row.inner;
                 crate::autoscroll::row(ui, &response);
-                let rect = response.rect;
+                let rect = row.response.rect;
                 if is_active {
+                    if let Some(progress) = progress {
+                        let bar = Rect::from_min_size(
+                            pos2(rect.left() + 10.0, rect.bottom() - 4.0),
+                            vec2((rect.width() - 20.0).max(1.0), 2.0),
+                        );
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            bar,
+                            egui::CornerRadius::same(1),
+                            palette.accent.gamma_multiply(0.16 * lit),
+                        );
+                        painter.rect_filled(
+                            Rect::from_min_size(
+                                bar.min,
+                                vec2(bar.width() * progress, bar.height()),
+                            ),
+                            egui::CornerRadius::same(1),
+                            palette.accent.gamma_multiply(0.9 * lit),
+                        );
+                    }
                     sung_center = Some(rect.center().y);
                     sung_height = rect.height();
                 }
@@ -412,6 +486,10 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     {
         app.lyrics_following = false;
     }
+    if now.playing && progress.is_some() {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+    }
     app.lyrics_line_shown = Some(active);
 }
 
@@ -421,16 +499,6 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let rect = ui.max_rect();
             background(app, ui, rect);
-            // The empty space is the backdrop's switch, as the player bar's
-            // is its visualizer's. Everything drawn after this takes its own
-            // clicks, and a drag is no click.
-            #[cfg(feature = "milkdrop")]
-            if ui
-                .interact(rect, ui.scope_id().with("lyrics-backdrop"), Sense::click())
-                .clicked()
-            {
-                app.actions.push(Action::ToggleLyricsMilkdrop);
-            }
             let top = theme::titlebar_inset(ui.ctx()) + 24.0;
             if app.now_playing().is_some() && rect.width() >= COVER_BESIDE_MIN_WIDTH {
                 with_cover(app, ui, rect, top);
@@ -636,8 +704,6 @@ fn big_cover(app: &mut App, ui: &mut egui::Ui, column: Rect, align: Align) {
         cover,
         radius,
     );
-    let art = now.art_url.is_some() || now.art_small.is_some();
-    cover_opens_immersive(app, ui, cover, art);
     let words = Rect::from_min_max(pos2(column.left(), cover.bottom() + 18.0), column.max);
     let mut text = ui.new_child(
         UiBuilder::new()
@@ -672,122 +738,8 @@ fn preferred_backdrop_art(small: Option<String>, large: Option<String>) -> Optio
     small.or(large)
 }
 
-/// How bright the brightest of the picture may stay behind the words, so a
-/// white preset reads like the dimmed art does.
-const BACKDROP_GLOW: f32 = 0.2;
-/// The dimming's limits: even a dark preset's sparks stay this far under the
-/// white of the words, and a bright one is never lost altogether.
-const BACKDROP_DIM: std::ops::RangeInclusive<f32> = 0.2..=0.32;
-
-/// How much of the picture's brightness to keep, for one this bright.
-fn backdrop_dim(glow: f32) -> f32 {
-    (BACKDROP_GLOW / glow.max(0.01)).clamp(*BACKDROP_DIM.start(), *BACKDROP_DIM.end())
-}
-
-/// MilkDrop filling `rect`, dimmed so the words stay clear whatever it draws.
-/// `false` leaves the art: there is no picture yet, or none to be had.
-#[cfg(feature = "milkdrop")]
-fn milkdrop_backdrop(app: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
-    use crate::milkdrop::pane::{Picture, UV};
-    if !app.milkdrop_behind_lyrics() {
-        return false;
-    }
-    let ctx = ui.ctx().clone();
-    let pixels = rect.size() * ctx.pixels_per_point();
-    let picture = app.milkdrop_picture(&ctx, [pixels.x, pixels.y]);
-    let Picture::Frame(texture) = picture else {
-        if picture == Picture::Waiting {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        } else {
-            // No MilkDrop to be had: as if the art was never clicked.
-            app.actions.push(Action::LeaveImmersive);
-        }
-        return false;
-    };
-    app.immersive_arrived();
-    let dim = ctx.animate_value_with_time(
-        egui::Id::unique("lyrics-backdrop-dim"),
-        backdrop_dim(app.milkdrop_glow()),
-        crate::motion::seconds(&ctx, 0.5),
-    );
-    let tint = Color32::from_gray((dim * 255.0).round() as u8);
-    ui.painter()
-        .with_clip_rect(rect)
-        .image(texture, rect, UV, tint);
-    if app.now_playing().is_some_and(|now| now.playing) {
-        theme::visualiser_frame(&ctx, Some(app.milkdrop_pane_fps()));
-    }
-    true
-}
-
-/// MilkDrop alone, edge to edge and at full brightness, under the root of the
-/// window so that the player bar comes and goes over it without resizing it.
-/// Returns whether the controls show.
-#[cfg(feature = "milkdrop")]
-pub fn immersive(app: &mut App, ui: &mut egui::Ui) -> bool {
-    use crate::milkdrop::pane::{Picture, UV};
-    let ctx = ui.ctx().clone();
-    let rect = ctx.viewport_rect();
-    ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
-    let pixels = rect.size() * ctx.pixels_per_point();
-    match app.milkdrop_picture(&ctx, [pixels.x, pixels.y]) {
-        Picture::Frame(texture) => {
-            ui.painter().image(texture, rect, UV, Color32::WHITE);
-        }
-        Picture::Waiting => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
-        Picture::None => app.actions.push(Action::LeaveImmersive),
-    }
-    if app.now_playing().is_some_and(|now| now.playing) {
-        theme::visualiser_frame(&ctx, Some(app.milkdrop_pane_fps()));
-    }
-    let moved = ctx.input(|input| input.pointer.delta() != egui::Vec2::ZERO);
-    let now = ctx.input(|input| input.time);
-    let left = app.immersive_controls(moved, now);
-    match left {
-        Some(left) => ctx.request_repaint_after(std::time::Duration::from_secs_f64(left)),
-        None => ctx.set_cursor_icon(egui::CursorIcon::None),
-    }
-    left.is_some()
-}
-
-/// Everything in immersive mode that is not a control: any click there brings
-/// the view back.
-#[cfg(feature = "milkdrop")]
-pub fn immersive_click(app: &mut App, ui: &mut egui::Ui) {
-    egui::CentralPanel::default()
-        .frame(Frame::new())
-        .show(ui, |ui| {
-            let rect = ui.max_rect();
-            if ui
-                .interact(rect, ui.scope_id().with("immersive"), Sense::click())
-                .clicked()
-            {
-                app.actions.push(Action::LeaveImmersive);
-            }
-        });
-}
-
-/// The cover is the way into immersive mode, if there is MilkDrop to go to.
-fn cover_opens_immersive(app: &mut App, ui: &egui::Ui, cover: Rect, art: bool) {
-    #[cfg(feature = "milkdrop")]
-    if art
-        && ui
-            .interact(cover, ui.scope_id().with("lyrics-cover"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-    {
-        app.actions.push(Action::EnterImmersive);
-    }
-    #[cfg(not(feature = "milkdrop"))]
-    let _ = (app, ui, cover, art);
-}
-
 fn background(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
     theme::apply_local(ui, &theme::Palette::dark());
-    #[cfg(feature = "milkdrop")]
-    if milkdrop_backdrop(app, ui, rect) {
-        return;
-    }
     let art = app
         .now_playing()
         .and_then(|now| preferred_backdrop_art(now.art_small, now.art_url));
@@ -924,8 +876,6 @@ fn track_heading(app: &mut App, ui: &mut egui::Ui) {
                 rect,
                 4.0,
             );
-            let art = now.art_url.is_some() || now.art_small.is_some();
-            cover_opens_immersive(app, ui, rect, art);
             ui.vertical(|ui| {
                 ui.add(
                     egui::Label::new(
@@ -1029,13 +979,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     // for its full size all along, so growing can't rewrap its words.
     // A line takes 300 ms to light up or fade.
     // A moving picture asks more of the quiet lines than a still one.
-    let quiet = palette
-        .text
-        .gamma_multiply(if app.milkdrop_behind_lyrics() {
-            0.62
-        } else {
-            0.42
-        });
+    let quiet = palette.text.gamma_multiply(0.42);
     ui.spacing_mut().scroll.fade.strength = 0.0;
     egui::ScrollArea::vertical()
         .id_salt(("fullscreen-lyrics-scroll", &now.uri))
@@ -1101,10 +1045,55 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 let edge = ((center - viewport.top()).min(viewport.bottom() - center)
                     / (size * 2.0))
                     .clamp(0.0, 1.0);
+                let progress = is_active
+                    .then(|| line_progress(&lyrics, index, now.position_ms, now.duration_ms))
+                    .flatten();
                 let response = ui
                     .scope(|ui| {
                         ui.multiply_opacity(edge * edge * (3.0 - 2.0 * edge));
-                        ui.add(egui::Label::new(galley).sense(sense))
+                        if lyrics.synced && lit > 0.0 {
+                            // A soft violet bloom sits behind the line being
+                            // sung, two rounded layers standing in for a blur.
+                            let row = Rect::from_min_size(ui.cursor().min, galley.size());
+                            let painter = ui.painter();
+                            painter.rect_filled(
+                                row.expand2(vec2(16.0, 7.0)),
+                                egui::CornerRadius::same(14),
+                                app.palette.accent.gamma_multiply(0.055 * lit),
+                            );
+                            painter.rect_filled(
+                                row.expand2(vec2(8.0, 3.0)),
+                                egui::CornerRadius::same(10),
+                                app.palette.accent.gamma_multiply(0.075 * lit),
+                            );
+                        }
+                        let response = ui.add(egui::Label::new(galley).sense(sense));
+                        if let Some(progress) = progress
+                            && lyrics.synced
+                            && lit > 0.0
+                        {
+                            // The karaoke sweep under the words fills up as
+                            // the line is sung.
+                            let track = Rect::from_min_size(
+                                pos2(response.rect.left(), response.rect.bottom() + 6.0),
+                                vec2(response.rect.width().max(56.0), 3.0),
+                            );
+                            let painter = ui.painter();
+                            painter.rect_filled(
+                                track,
+                                egui::CornerRadius::same(2),
+                                app.palette.accent.gamma_multiply(0.16 * lit),
+                            );
+                            painter.rect_filled(
+                                Rect::from_min_size(
+                                    track.min,
+                                    vec2(track.width() * progress, track.height()),
+                                ),
+                                egui::CornerRadius::same(2),
+                                app.palette.accent.gamma_multiply(0.92 * lit),
+                            );
+                        }
+                        response
                     })
                     .inner;
                 let rect = response.rect;
@@ -1155,6 +1144,10 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     if manual_scroll && app.lyrics_following {
         app.actions.push(Action::PauseLyricsFollow);
     }
+    if now.playing && lyrics.synced && active.is_some() {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+    }
     if now.playing
         && lyrics.synced
         && let Some(next) = lyrics
@@ -1172,7 +1165,43 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fullscreen_content_width, preferred_backdrop_art};
+    use super::{fullscreen_content_width, line_progress, preferred_backdrop_art};
+    use crate::lyrics::{Line, Lyrics};
+
+    fn lyric(at_ms: Option<u32>, text: &str) -> Line {
+        Line {
+            at_ms,
+            text: text.to_owned(),
+        }
+    }
+
+    /// The underline under the sung line fills from its start to the next
+    /// line, and the last line runs to the end of the track.
+    #[test]
+    fn the_sung_line_fills_towards_the_next_one() {
+        let lyrics = Lyrics {
+            synced: true,
+            instrumental: false,
+            lines: vec![
+                lyric(Some(1_000), "a"),
+                lyric(Some(3_000), "b"),
+                lyric(Some(10_000), "c"),
+            ],
+        };
+        assert_eq!(line_progress(&lyrics, 0, 1_000, 20_000), Some(0.0));
+        assert_eq!(line_progress(&lyrics, 0, 2_000, 20_000), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 1, 6_500, 20_000), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 2, 15_000, 20_000), Some(0.5));
+        // Without a track length the last line gets a short, finite fallback.
+        assert_eq!(line_progress(&lyrics, 2, 12_000, 0), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 9, 12_000, 20_000), None);
+        let plain = Lyrics {
+            synced: false,
+            instrumental: false,
+            lines: vec![lyric(None, "a")],
+        };
+        assert_eq!(line_progress(&plain, 0, 1_000, 20_000), None);
+    }
 
     /// The room past the last line is only what the centre of the line being
     /// sung still needs to reach its place: none when the lines below already
@@ -1384,21 +1413,5 @@ mod tests {
         }
         assert_eq!(fullscreen_content_width(47.0), 0.0);
         assert_eq!(fullscreen_content_width(2_000.0), 960.0);
-    }
-
-    /// A white picture ends up as dark as the dimmed art, and full white
-    /// words on it above WCAG's 7:1.
-    #[test]
-    fn white_is_dimmed_until_the_words_read_on_it() {
-        let dim = super::backdrop_dim(1.0);
-        let linear = |value: f32| ((value + 0.055) / 1.055).powf(2.4);
-        let contrast = 1.05 / (linear(dim) + 0.05);
-        assert!(contrast >= 7.0, "{contrast}");
-    }
-
-    #[test]
-    fn a_dark_picture_is_dimmed_less_but_never_left_alone() {
-        assert!(super::backdrop_dim(0.1) > super::backdrop_dim(1.0));
-        assert!(super::backdrop_dim(0.0) <= 0.32);
     }
 }

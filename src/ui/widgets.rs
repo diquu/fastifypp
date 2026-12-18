@@ -3454,7 +3454,7 @@ pub fn chip_row(
 /// A text input with the native clipboard actions and a selection-aware menu.
 pub fn text_edit(ui: &mut Ui, locale: Locale, edit: egui::TextEdit<'_>) -> egui::Response {
     // Since 0.37 egui makes a text field at least a widget (`interact_size`)
-    // tall. Spotifast's fields take their height from their text and the
+    // tall. fastify++'s fields take their height from their text and the
     // frame drawn around them, as before.
     let interact_height = ui.spacing().interact_size.y;
     ui.spacing_mut().interact_size.y = 0.0;
@@ -3702,7 +3702,7 @@ pub fn setting_note(ui: &mut Ui, _palette: &Palette, label: &str, description: &
 /// its own line below the text.
 ///
 /// The control reserves its column, `control_width` and a margin but at
-/// least `SETTING_CONTROL_WIDTH`, as Spotifast's rows always kept, so
+/// least `SETTING_CONTROL_WIDTH`, as fastify++'s rows always kept, so
 /// every row's text wraps at the same column whatever its control.
 pub fn setting_row_sized(
     ui: &mut Ui,

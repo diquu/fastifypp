@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     };
     let palette = app.palette;
     let locale = app.locale;
-    let title = gettext(locale, "Update Spotifast");
+    let title = gettext(locale, "Update fastify++");
     let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
     let frame = Frame::new()
         .fill(palette.overlay)
@@ -115,7 +115,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         egui::Label::new(
                             RichText::new(gettext(
                                 locale,
-                                "Music playing on this computer will stop when Spotifast restarts.",
+                                "Music playing on this computer will stop when fastify++ restarts.",
                             ))
                             .font(theme::regular(14.0))
                             .color(palette.secondary),
@@ -128,7 +128,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                             egui::Label::new(
                                 RichText::new(gettext(
                                     locale,
-                                    "If you don't restart now, it installs the next time Spotifast starts.",
+                                    "If you don't restart now, it installs the next time fastify++ starts.",
                                 ))
                                 .font(theme::regular(14.0))
                                 .color(palette.secondary),
@@ -288,14 +288,14 @@ fn how(route: &Route, locale: Locale) -> Option<Cow<'static, str>> {
         Route::Repository { from: Origin::Copr } => gettext(
             locale,
             // Translators: COPR is Fedora's community package service. A command to copy follows.
-            "Installed from the Fedora COPR, which no longer gets new versions. Move to Spotifast's package repository with this command:",
+            "Installed from the Fedora COPR, which no longer gets new versions. Move to fastify++'s package repository with this command:",
         ),
         Route::Repository {
             from: Origin::Download,
         } => gettext(
             locale,
             // Translators: a command to copy follows.
-            "Installed from a downloaded package. Add Spotifast's package repository, which updates it with the rest of your system, with this command:",
+            "Installed from a downloaded package. Add fastify++'s package repository, which updates it with the rest of your system, with this command:",
         ),
         Route::FlatpakBundle { .. } => gettext(
             locale,

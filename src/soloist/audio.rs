@@ -371,7 +371,7 @@ impl Bridge {
     }
 }
 
-/// What the PipeWire Spotifast reaches does with audio.
+/// What the PipeWire fastify++ reaches does with audio.
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Server {
@@ -761,7 +761,7 @@ mod pipewire {
 
     /// Whether a registry object shows PipeWire playing audio: a sink, or a
     /// sound card it manages, though its sinks may not be up yet. Soloist's
-    /// private inputs, ours or another Spotifast's, are not outputs.
+    /// private inputs, ours or another fastify++'s, are not outputs.
     fn plays_audio(kind: &pw::types::ObjectType, class: &str, name: &str) -> bool {
         match kind {
             pw::types::ObjectType::Node => {
@@ -773,7 +773,7 @@ mod pipewire {
         }
     }
 
-    /// Asks the PipeWire Spotifast reaches whether it is the audio server.
+    /// Asks the PipeWire fastify++ reaches whether it is the audio server.
     /// It can run beside PulseAudio for screen sharing and cameras alone,
     /// with no sink at all, where a route through it is heard nowhere (#1217).
     pub(super) fn probe() -> Server {
@@ -1808,7 +1808,7 @@ mod pipewire {
                 "media.type" => "Audio", "media.category" => "Capture", "media.role" => "Music",
                 // Soloist only selects sink devices, not capture streams.
                 "media.class" => "Audio/Sink", "node.name" => name,
-                "node.description" => "Spotifast Soloist processing", "node.virtual" => "true",
+                "node.description" => "fastify++ Soloist processing", "node.virtual" => "true",
                 "priority.session" => "0", "node.link-group" => name, "node.group" => name,
                 // Exclude this sink from automatic/default device selection.
                 // Its unique target is our output stream, not a speaker or
@@ -3293,7 +3293,7 @@ mod pipewire {
             // audio, as Soloist's mixer does, and the loop hands PipeWire what
             // it has: half a cycle, when the mixer was starved of CPU.
             let work = Duration::from_micros(number("SOLOIST_STAND_IN_WORK_US", 0));
-            // `audio` takes Soloist's thread names, which Spotifast raises;
+            // `audio` takes Soloist's thread names, which fastify++ raises;
             // `nice` raises other names to nice -11 itself, as before; any
             // other value leaves them at normal priority.
             let names = std::env::var("SOLOIST_STAND_IN_NAMES").unwrap_or_default();

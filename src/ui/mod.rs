@@ -69,17 +69,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         fastframe_titlebar::resize(ui);
         return;
     }
-    #[cfg(feature = "milkdrop")]
-    if app.immersive() {
-        if lyrics::immersive(app, ui) {
-            player_bar::show(app, ui);
-        }
-        lyrics::immersive_click(app, ui);
-        devices::popup(app, ctx);
-        dialogs::show(app, ctx);
-        toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
-        return;
-    }
     if titlebar_spans_window(cfg!(target_os = "macos"), fastframe_titlebar::enabled()) {
         fastframe_titlebar::drag(
             ui,
@@ -431,12 +420,12 @@ fn slow_banner(app: &mut App, ui: &mut egui::Ui) {
         &gettext(locale, "Spotify is being slow on the shared sign-in."),
         &gettext(
             locale,
-            "Spotifast no longer offers the shared sign-in, and Spotify can stop accepting it at any time. Register Spotifast and you won't have to wait.",
+            "fastify++ no longer offers the shared sign-in, and Spotify can stop accepting it at any time. Register fastify++ and you won't have to wait.",
         ),
         false,
         vec![
             (
-                gettext(locale, "Register Spotifast"),
+                gettext(locale, "Register fastify++"),
                 Action::OpenPersonalAppSetup,
             ),
             (
@@ -465,7 +454,7 @@ fn audio_key_banner(app: &mut App, ui: &mut egui::Ui) {
         ),
         &gettext(
             locale,
-            "Spotify refused the key that unlocks the audio. Spotifast can't fix that, but it sometimes clears up on its own. You can still play on your phone or another Spotify device.",
+            "Spotify refused the key that unlocks the audio. fastify++ can't fix that, but it sometimes clears up on its own. You can still play on your phone or another Spotify device.",
         ),
         false,
         vec![
@@ -848,7 +837,14 @@ mod tests {
     #[test]
     fn the_header_fades_from_the_art_or_the_palettes_wash() {
         let mut palette = theme::Palette::dark();
+        assert_eq!(
+            header_wash(&palette, false, None),
+            Some((palette.tint, Color32::TRANSPARENT)),
+            "the default palette carries its own wash"
+        );
+        palette.tint = Color32::TRANSPARENT;
         assert_eq!(header_wash(&palette, false, None), None);
+        palette.tint = theme::Palette::dark().tint;
 
         let art = Color32::from_rgb(0x50, 0x38, 0xc8);
         let (page, _) = header_wash(&palette, false, Some(art)).unwrap();

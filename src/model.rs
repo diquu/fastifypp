@@ -1313,7 +1313,7 @@ pub enum Action {
     RefreshDevices,
     /// List this computer's audio outputs for the device picker.
     ListOutputDevices,
-    /// Start Spotifast when the person logs in, this way, or not at all.
+    /// Start fastify++ when the person logs in, this way, or not at all.
     SetStartWithComputer(Option<fastframe_autostart::Start>),
     /// Play through this output, by name; `None` is the system default.
     SetAudioDevice(Option<String>),
@@ -1410,7 +1410,7 @@ pub enum Action {
     SetLanguage(crate::settings::LanguageChoice),
     OpenThemesFolder,
     SetCustomTheme(String),
-    /// Follow system shows this palette file (or Spotifast's own with
+    /// Follow system shows this palette file (or fastify++'s own with
     /// `None`) while the system is in this appearance.
     SetPairTheme(fastframe_theme::Base, Option<String>),
     ReloadThemes,
@@ -1461,7 +1461,7 @@ pub enum Action {
     SetSkinScale(u8),
     ToggleWinampOnTop,
     SetWinampTaskbar(bool),
-    /// Windows: draw Spotifast's own title bar instead of the standard one.
+    /// Windows: draw fastify++'s own title bar instead of the standard one.
     SetCustomTitlebar(bool),
     OpenSkinsFolder,
     /// Pick the folder a playlist's local files play from.
@@ -1474,7 +1474,6 @@ pub enum Action {
     /// Cycle bars, scope, and off.
     CycleVisualiser,
     /// A click on the player bar's empty space: spectrum, waveform, off.
-    CyclePlayerBarVis,
     /// Set the visualizer mode directly.
     SetVisualiser(crate::settings::VisMode),
     /// Open or close the playlist window under the mini player.
@@ -1508,29 +1507,6 @@ pub enum Action {
     CloseWindow,
     /// Roll the main window up to its title bar, or down again.
     ToggleWinampShade,
-    /// Open or close the MilkDrop window.
-    ToggleWinampMilkdrop,
-    /// Move the MilkDrop picture in the skinned window on or back a preset.
-    MilkdropEffect(i32),
-    /// Take the skinned MilkDrop window to full screen, in the plain window.
-    MilkdropFullscreen,
-    /// MilkDrop alone in the window, from full screen lyrics.
-    EnterImmersive,
-    /// Full screen lyrics back as they were.
-    LeaveImmersive,
-    /// Puts MilkDrop behind full screen lyrics, or the cover's art back.
-    ToggleLyricsMilkdrop,
-    /// The size of the picture in the skinned MilkDrop window, in points.
-    SetMilkdropPanel(u32),
-    /// How long each MilkDrop preset plays, in seconds.
-    SetMilkdropSeconds(u32),
-    SetMilkdropScale(u32),
-    /// How many frames a second the MilkDrop window draws; 0 is uncapped.
-    SetMilkdropFps(u32),
-    OpenMilkdropFolder,
-    /// Fetch one of projectM's preset packs into the folder, by its place
-    /// in the list.
-    DownloadMilkdropPack(usize),
     Quit,
 }
 
