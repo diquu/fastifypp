@@ -1,7 +1,7 @@
 ﻿; fastify++ Windows installer for NSIS 3.11
 ;
 ; Build from the repository root after `cargo build --release`:
-;   makensis /DVERSION=0.1 packaging\windows\fastifypp.nsi
+;   makensis /DVERSION=0.1.1 packaging\windows\fastifypp.nsi
 ;
 ; Produces dist\fastifypp-v<version>-x86_64-pc-windows-msvc-setup.exe.
 ; The install is per-user (no UAC): %LOCALAPPDATA%\Programs\fastify++\
@@ -12,9 +12,11 @@ ManifestDPIAware true
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "StrFunc.nsh"
+${Using:StrFunc} StrStr
 
 !ifndef VERSION
-  !define VERSION "0.1"
+  !define VERSION "0.1.1"
 !endif
 
 !define APP_NAME "fastify++"
@@ -34,10 +36,10 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "${APP_NAME} ${VERSION}"
 
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.0"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey /LANG=1033 "CompanyName" "${APP_NAME} contributors"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
@@ -79,7 +81,23 @@ LicenseLangString MUILicense ${LANG_SPANISH} "..\..\LICENSE"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
 Function .onInit
+  ; fastframe-update starts a setup program with Inno Setup's silent flags
+  ; (/VERYSILENT /DIR=...). Accept them so an update installs in place with
+  ; no page or question, into the folder the running copy uses.
+  ${GetParameters} $R0
+  ${StrStr} $R1 $R0 "/VERYSILENT"
+  StrCmp $R1 "" 0 silent_update
+  ${StrStr} $R1 $R0 "/S"
+  StrCmp $R1 "" 0 silent_update
   !insertmacro MUI_LANGDLL_DISPLAY
+  goto parse_directory
+silent_update:
+  SetSilent silent
+parse_directory:
+  ${GetOptions} "$R0" "/DIR=" $R1
+  StrCmp $R1 "" init_done
+  StrCpy $INSTDIR $R1
+init_done:
 FunctionEnd
 
 Function CloseRunningApp
@@ -87,6 +105,7 @@ Function CloseRunningApp
   Pop $0
   Pop $1
   StrCmp $0 "0" 0 close_running_done
+  IfSilent close_running_close
   MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(CLOSE_RUNNING)" /SD IDOK IDOK close_running_close IDCANCEL close_running_cancel
 close_running_cancel:
   Abort
@@ -110,6 +129,9 @@ Section "fastify++" SecMain
   File /oname=${APP_ICON} "spotifast.ico"
   File /oname=LICENSE "..\..\LICENSE"
   File /oname=README.md "..\..\README.md"
+  FileOpen $0 "$INSTDIR\fastifypp-installer.txt" w
+  FileWrite $0 "fastifypp-installer-v1"
+  FileClose $0
   WriteUninstaller "$INSTDIR\unins000.exe"
 
   CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_ICON}" 0 SW_SHOWNORMAL "" "${APP_NAME} - native Spotify client with liquid glass and karaoke lyrics"
@@ -166,6 +188,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${APP_ICON}"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\fastifypp-installer.txt"
   Delete "$INSTDIR\unins000.exe"
   RMDir "$INSTDIR"
 

@@ -70,11 +70,13 @@
 
 | Feature | What you can do |
 |---|---|
-| **Library and search** | Browse playlists, Liked Songs, albums, artists, and podcasts. Discover upcoming albums on artist pages and open their countdown to pre-save. Search the catalogue and edit playlists you own. Copy a song's link, title, or artists from its menu. |
+| **Library and search** | Browse playlists, Liked Songs, albums, artists, and podcasts. Discover upcoming albums on artist pages and open their countdown to pre-save. Search the catalogue and edit playlists you own: sort by title, artist, album, or duration, remove duplicates, duplicate or merge playlists, and add songs to several playlists at once. Copy a song's link, title, or artists from its menu. |
 | **Local files** | Play the local files your playlists list from a folder you choose in Settings, at any sample rate. Names show spaces and accents correctly, including in cached playlists. |
-| **Lyrics** | Lyrics from Spotify when the playback session is signed in, with LRCLIB as fallback. Timed lyrics follow the song with word-by-word liquid karaoke fill, glow, and click-to-seek, and open into a full-screen view over blurred art. Temporary LRCLIB overloads retry and search; older cached lyrics remain available during outages. |
+| **Lyrics** | Lyrics from Spotify when the playback session is signed in, with LRCLIB as fallback. Timed lyrics follow the song with word-by-word liquid karaoke fill, glow, and click-to-seek, and open into a full-screen view over blurred art. Shift lyric timing, change text size and line spacing, or hide instrumental gaps in Settings, and share the current line as a lyric card image. Temporary LRCLIB overloads retry and search; older cached lyrics remain available during outages. |
 | **Spotify Connect** | Play on this computer or control playback on your other devices, including Google Cast speakers and groups. Cast devices appear as they are discovered; frequently and recently chosen outputs rise to the top. Remote volume keeps your chosen level while Spotify updates. |
 | **Queue** | Add songs to the queue, or choose **Play next** to put a song or selection first when playing on this computer. |
+| **Sleep timer** | Set a 15, 30, 45, or 60 minute timer from the player bar. Volume fades out during the last few seconds and playback pauses when the timer ends. |
+| **Listening statistics** | A Statistics page summarises the plays recorded on this computer: listening time, plays per day over the last week, and top artists, albums, and songs for the last 7 days, 30 days, 12 months, or all time. |
 | **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. |
 | **Desktop controls** | Use keyboard shortcuts and media keys. Keep music playing from the tray when supported by your desktop and settings, and start fastify++ with your computer, with its window or in the tray. |
 | **Settings and credits** | Adjust playback, appearance, storage, proxy, and update preferences. About shows version information, links, and full project credits. |
@@ -98,11 +100,14 @@ cargo install --git https://github.com/diquu/fastifypp --locked
 ```
 
 Windows users can instead run the NSIS installer attached to the
-[v0.1 release](https://github.com/diquu/fastifypp/releases/tag/v0.1). It installs for the
+[v0.1.1 release](https://github.com/diquu/fastifypp/releases/tag/v0.1.1). It installs for the
 current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, closes a
 running fastify++ copy if needed, adds Start Menu and Desktop shortcuts with the new icon,
 refreshes the Windows icon cache, and registers an uninstaller in Windows Settings.
 The installer is built from `packaging/windows/fastifypp.nsi` with NSIS 3.11.
+Releases from v0.1.1 publish a signed `checksums.txt`, so the built-in updater can verify and
+install later releases automatically, including silently on Windows. Copies installed from the
+v0.1 release need the new installer once, then update themselves.
 
 To try the interface with demo data and no Spotify account:
 

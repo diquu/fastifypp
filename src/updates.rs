@@ -45,7 +45,8 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
         legacy_bundle_names: &[],
     },
     // Releases publish an Ed25519 signature for checksums.txt. Require it
-    // before downloading an update, using the release workflow's public key.
+    // before downloading an update, using the public key in
+    // assets/update-public-key.hex (signed by packaging/sign-release.py).
     publisher_key: Some(include_str!("../assets/update-public-key.hex")),
     // Releases build their AppImages before publishing, so the signed
     // checksums.txt lists them (#737): an AppImage replaces itself with the
