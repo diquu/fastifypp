@@ -454,7 +454,7 @@ pub(crate) fn run() -> eframe::Result<()> {
         // A repeated warning once grew the log to 155 GB (#1233). 10 MiB
         // holds days of ordinary use and a verbose run's detail, and still
         // attaches to a GitHub issue (25 MB per file). Past it the file
-        // becomes spotifast.1.log and a new one starts.
+        // becomes fastify++.1.log and a new one starts.
         .max_file_size(10 * 1024 * 1024)
         .panic_log(dirs.panic_log())
         .panic_message(fastframe_log::PanicMessage::Redacted(

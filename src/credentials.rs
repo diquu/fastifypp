@@ -729,6 +729,19 @@ pub fn keep_profile(state: &Path) -> std::io::Result<()> {
     fastframe_file::write(&state.join(PROFILE_FILE), profile_of(state))
 }
 
+/// Makes `to` use `from`'s credential profile, so grants saved under the
+/// old path stay reachable after the state folder moves to a new path (as
+/// the `fastify++` folder rename does). A profile `to` already records is
+/// kept.
+pub fn preserve_profile(to: &Path, from: &Path) -> std::io::Result<()> {
+    if recorded_profile(to, PROFILE_FILE).is_some() {
+        return Ok(());
+    }
+    let profile = recorded_profile(from, PROFILE_FILE).unwrap_or_else(|| profile_of(from));
+    std::fs::create_dir_all(to)?;
+    fastframe_file::write(&to.join(PROFILE_FILE), profile)
+}
+
 /// Gives `copy`, a portable folder's state copied from `source`, a profile
 /// of its own, and records `source`'s, whose grants the store saves under
 /// the new profile when it first opens. The copy then starts signed in, and
@@ -1566,6 +1579,43 @@ mod tests {
         );
         let store = Store::with_backend(moved, Box::new(Backend(fixture.fake.clone())));
         assert!(store.lease(Slot::Shared).load().await.unwrap().grant == Some(grant));
+    }
+
+    /// The `fastify++` folder rename moves state into a new path without
+    /// moving grants: recording the old folder's profile keeps the saved
+    /// sign-in reachable under the new path.
+    #[tokio::test]
+    async fn a_profile_moved_to_the_fastify_plus_plus_folder_keeps_its_grants() {
+        let fixture = Fixture::new();
+        let grant = web(SHARED_CLIENT);
+        fixture
+            .store
+            .lease(Slot::Shared)
+            .save(grant.clone())
+            .await
+            .unwrap();
+        let old = fixture.dirs.state.clone();
+        let old_profile = fixture.store.inner.profile.clone();
+        let root = old.parent().unwrap();
+        let current = AppDirs {
+            config: root.join("fastify++-config"),
+            state: root.join("fastify++-data"),
+            cache: root.join("fastify++-cache"),
+        };
+        preserve_profile(&current.state, &old).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(current.state.join(PROFILE_FILE)).unwrap(),
+            old_profile
+        );
+        let store = Store::with_backend(current.clone(), Box::new(Backend(fixture.fake.clone())));
+        assert_eq!(store.inner.profile, old_profile);
+        assert!(store.lease(Slot::Shared).load().await.unwrap().grant == Some(grant));
+        // Preserving again, or from a folder that already records one, keeps it.
+        preserve_profile(&current.state, root).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(current.state.join(PROFILE_FILE)).unwrap(),
+            old_profile
+        );
     }
 
     #[tokio::test]

@@ -43,7 +43,7 @@
 - **Less clutter.** MilkDrop was removed completely (dependencies, modules, UI, tests, and
   build pieces), and the background visualizer behind the player bar is gone. The Winamp mini
   player keeps its own spectrum and oscilloscope displays.
-- **Rebranded for the fork.** Binary and command are `fastifypp`, data folders use `fastifypp`,
+- **Rebranded for the fork.** Binary and command are `fastifypp`, data folders use `fastify++`,
   and desktop integration IDs use the fork's name. Existing Spotifast installs are separate
   applications and are not modified.
 - **Fuller sound.** Soloist defaults to its highest audio quality setting (up to Lossless where
@@ -101,7 +101,9 @@ cargo run --features demo -- --demo
 
 Upstream's prebuilt packages and the `spotifast.rocks` installer belong to Spotifast, not to
 this fork. If you previously used Spotifast, you can keep it installed alongside fastify++;
-fastify++ stores its own settings and caches in `fastifypp` folders.
+fastify++ stores its own settings and caches in `fastify++` folders. On first launch it moves
+the settings, sign-in, history, and Skins from the earlier `paolino\fastifypp` folders into
+`fastify++`, so existing Skins and sign-in keep working without any `paolino` path.
 
 If the built-in player stays on **Loading…** and the app reports that Spotify refused the
 audio key, Spotify is blocking librespot playback for the account. Use **Set up Soloist**

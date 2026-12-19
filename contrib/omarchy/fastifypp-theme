@@ -4,7 +4,7 @@ set -euo pipefail
 
 # These overrides also let the hook be tested without changing the desktop.
 theme_dir=${FASTIFYPP_OMARCHY_THEME_DIR:-$HOME/.local/state/omarchy/current/theme}
-themes_dir=${FASTIFYPP_THEMES_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/fastifypp/themes}
+themes_dir=${FASTIFYPP_THEMES_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/fastify++/themes}
 source_file=$theme_dir/fastifypp.json
 
 # A theme without a generated palette leaves the last accepted colors alone.

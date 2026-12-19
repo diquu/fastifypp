@@ -299,44 +299,44 @@ and caches remain under the app's `config/` and `cache/` directories. State
 already lost on quitting an older release cannot be recovered.
 
 On macOS, settings, state, and the logs are in
-`~/Library/Application Support/me.paolino.spotifast` and the caches in
-`~/Library/Caches/me.paolino.spotifast`. On Windows, settings are in
-`%APPDATA%\paolino\spotifast\config`, state and the logs in
-`%LOCALAPPDATA%\paolino\spotifast\data`, and the caches in
-`%LOCALAPPDATA%\paolino\spotifast\cache`. The main window's size and
-interface memory are in `app.ron`, in `%APPDATA%\spotifast\data` on Windows.
+`~/Library/Application Support/fastify++` and the caches in
+`~/Library/Caches/fastify++`. On Windows, settings are in
+`%APPDATA%\fastify++\config`, state and the logs in
+`%LOCALAPPDATA%\fastify++\data`, and the caches in
+`%LOCALAPPDATA%\fastify++\cache`. The main window's size and
+interface memory are in `app.ron`, in `%APPDATA%\fastify++\data` on Windows.
 
 ### Portable copies
 
-Since 0.13.4, Spotifast started from the Windows ZIP keeps its files in a
-`spotifast-data` folder next to `spotifast.exe`, instead of the folders
-above. It knows it is the ZIP copy by the `spotifast-portable.txt` file beside
+fastify++ started from the Windows ZIP keeps its files in a
+`fastify++-data` folder next to `fastifypp.exe`, instead of the folders
+above. It knows it is the ZIP copy by the `fastify++-portable.txt` file beside
 it.
 
 | What | Where |
 | --- | --- |
-| Settings, skins, themes | `spotifast-data\config\` |
-| State, history, logs, `app.ron`, credential markers and the encrypted grant copies | `spotifast-data\state\` |
-| Caches | `spotifast-data\cache\` |
+| Settings, skins, themes | `fastify++-data\config\` |
+| State, history, logs, `app.ron`, credential markers and the encrypted grant copies | `fastify++-data\state\` |
+| Caches | `fastify++-data\cache\` |
 
 The first time it starts without that folder, it copies (never moves) your
 settings and state from the folders above, so a ZIP copy you ran before keeps
-your preferences and sign-in. Caches are not copied; Spotifast fills them
-again. The installed Spotifast keeps its own files, and from then on the two
+your preferences and sign-in. Caches are not copied; fastify++ fills them
+again. The installed fastify++ keeps its own files, and from then on the two
 never share settings, history or caches. The copy is made in
-`spotifast-data.partial` and renamed when complete, so a copy interrupted by
+`fastify++-data.partial` and renamed when complete, so a copy interrupted by
 a crash or power cut is made again at the next start.
 
 `app.ron` is in that folder too. A portable copy that has none
-yet starts from a copy of `%APPDATA%\spotifast\data\app.ron`, so the window
+yet starts from a copy of `%APPDATA%\fastify++\data\app.ron`, so the window
 opens as you left it. That file stays where it is, because the installed
-Spotifast uses it; without an installed copy you can delete it.
+fastify++ uses it; without an installed copy you can delete it.
 
-If Spotifast cannot write next to its executable, for example in
+If fastify++ cannot write next to its executable, for example in
 `Program Files` or on read-only media, it uses the folders above and says why
-in the log. Updates replace only `spotifast.exe`, so `spotifast-data` stays as
+in the log. Updates replace only `fastifypp.exe`, so `fastify++-data` stays as
 it is through updates and their rollback. To start a portable copy afresh,
-quit it and delete `spotifast-data`; the next start copies from the folders
+quit it and delete `fastify++-data`; the next start copies from the folders
 above again.
 
 Spotify sign-ins themselves are saved in Windows Credential Manager, which
@@ -459,12 +459,13 @@ A link goes to the running Spotifast when there is one, which then opens
 the page and brings its window forward; otherwise the app starts on it. The
 desktop's handler for `spotify:` links runs exactly this.
 
-Attach `spotifast.log` from the state directory to bug reports. It contains
-the last run's output, including extra lines from `spotifast -v`. It is kept
-under 10 MiB: past that, it becomes `spotifast.1.log` and a new one starts,
-so attach `spotifast.1.log` too when there is one from the same run. A log
-over 100 MiB that an older version left is deleted when Spotifast starts.
-After a crash, attach `panic.log` too.
+Attach `fastify++.log` from the state directory to bug reports. It contains
+the last run's output, including extra lines from `fastifypp -v`. It is kept
+under 10 MiB: past that, it becomes `fastify++.1.log` and a new one starts;
+and a new run keeps the earlier run's log as `fastify++.previous.log` (then
+`fastify++.previous.2.log` and so on if a running copy still writes it). Attach
+the files from the same run. A log over 100 MiB that an older version left is
+deleted when fastify++ starts. After a crash, attach `panic.log` too.
 
 ## Demo mode
 

@@ -1,10 +1,15 @@
 //! Where fastify++ keeps its files.
 //!
 //! Configuration, durable non-secret state, and disposable caches live in the
-//! platform's conventional directories, or, for a copy started from the
-//! portable Windows zip, in `fastifypp-data` next to the executable (#703).
-//! Spotify grants use the platform store; the token paths below are retained
-//! only for migration and sign-out cleanup.
+//! platform's conventional directories under `fastify++`, or, for a copy
+//! started from the portable Windows zip, in `fastify++-data` next to the
+//! executable (#703). Spotify grants use the platform store; the token paths
+//! below are retained only for migration and sign-out cleanup.
+//!
+//! Earlier builds kept their files under a `paolino/fastifypp` path (or the
+//! bundled `me.paolino.fastifypp` on macOS). The first launch moves that
+//! profile's files into the `fastify++` folders, keeping the credential
+//! profile so the existing sign-in keeps working.
 
 use std::path::{Path, PathBuf};
 
@@ -13,9 +18,20 @@ use std::path::{Path, PathBuf};
 /// the single-instance files a running installed copy holds locked and the
 /// logs of its runs.
 const FOLDERS: fastframe_dirs::App = fastframe_dirs::App {
-    not_copied: &["instance", "fastifypp.log", "fastifypp.1.log", "panic.log"],
-    ..fastframe_dirs::App::new("fastifypp", "me", "paolino", "fastifypp")
+    not_copied: &[
+        "instance",
+        "fastify++.log",
+        "fastify++.previous.log",
+        "fastify++.1.log",
+        "panic.log",
+    ],
+    ..fastframe_dirs::App::new("fastify++", "", "", "fastify++")
 };
+
+/// The folders earlier builds used, read once to move an existing profile
+/// into [`FOLDERS`].
+const LEGACY_FOLDERS: fastframe_dirs::App =
+    fastframe_dirs::App::new("fastifypp", "me", "paolino", "fastifypp");
 
 #[derive(Clone, Debug)]
 pub struct AppDirs {
@@ -75,13 +91,16 @@ impl AppDirs {
     /// time from the per-user ones, or the per-user ones. Call it once this
     /// process is the running copy, before the window opens.
     pub fn discover() -> Found {
+        let mut migrated = Vec::new();
+        migrate_installed(&mut migrated);
         let found = FOLDERS.discover(|copy, from| {
             // The copy starts with the sign-in it was made from, under
             // credential entries of its own.
             crate::credentials::adopt_profile(&copy.state, &from.state)
         });
         let dirs = found.dirs.map_or_else(Self::fallback, Self::from);
-        let mut lines: Vec<_> = describe(&dirs, &found.mode).into_iter().collect();
+        let mut lines = migrated;
+        lines.extend(describe(&dirs, &found.mode));
         let portable = matches!(found.mode, fastframe_dirs::Mode::Portable { .. });
         if portable {
             // The per-user file may be an installed copy's, so it stays.
@@ -125,9 +144,9 @@ impl AppDirs {
     fn fallback() -> Self {
         let fallback = std::env::current_dir().unwrap_or_default();
         Self {
-            config: fallback.join("fastifypp-config"),
-            state: fallback.join("fastifypp-state"),
-            cache: fallback.join("fastifypp-cache"),
+            config: fallback.join("fastify++-config"),
+            state: fallback.join("fastify++-state"),
+            cache: fallback.join("fastify++-cache"),
         }
     }
 
@@ -169,7 +188,7 @@ impl AppDirs {
 
     /// The log of the current run, replaced at every start.
     pub fn log_file(&self) -> PathBuf {
-        self.state.join("fastifypp.log")
+        self.state.join("fastify++.log")
     }
 
     /// Where a panic is recorded before the process dies of it.
@@ -293,9 +312,218 @@ fn account_file_name(account_id: &str) -> String {
 }
 
 /// What eframe remembers about the main window, in the folder it picks
-/// itself, which on Windows is `%APPDATA%\fastifypp\data`.
+/// itself, which on Windows is `%APPDATA%\fastify++\data`.
 pub fn installed_window_file() -> Option<PathBuf> {
+    eframe::storage_dir("fastify++").map(|dir| dir.join("app.ron"))
+}
+
+/// What earlier builds' eframe window state was saved in.
+fn legacy_window_file() -> Option<PathBuf> {
     eframe::storage_dir("fastifypp").map(|dir| dir.join("app.ron"))
+}
+
+/// Moves an earlier build's per-user profile into `fastify++` once, before
+/// the window or credentials open. Existing files in the new folders win,
+/// and files a running old copy holds locked are left for the next start.
+/// The state folder records the old credential profile so grants saved under
+/// it stay reachable.
+fn migrate_installed(lines: &mut Vec<(log::Level, String)>) {
+    let (Some(legacy), Some(current)) = (LEGACY_FOLDERS.installed(), FOLDERS.installed()) else {
+        return;
+    };
+    let mut report = migrate_folders(&legacy, &current);
+    if let (Some(from), Some(to)) = (legacy_window_file(), installed_window_file()) {
+        report.merge(migrate_file(&from, &to));
+    }
+    lines.extend(report.lines);
+}
+
+/// Files moved from one profile folder set to another, and anything that
+/// could not be moved yet.
+#[derive(Default)]
+struct Migration {
+    moved: usize,
+    lines: Vec<(log::Level, String)>,
+}
+
+impl Migration {
+    fn merge(&mut self, other: Self) {
+        self.moved += other.moved;
+        self.lines.extend(other.lines);
+    }
+
+    fn moved_from(&mut self, from: &Path, to: &Path) {
+        self.moved += 1;
+        self.lines.push((
+            log::Level::Info,
+            format!("moved {} into {}", from.display(), to.display()),
+        ));
+    }
+
+    fn failed(&mut self, from: &Path, to: &Path, error: &std::io::Error) {
+        self.lines.push((
+            log::Level::Warn,
+            format!(
+                "unable to move legacy file {} to {}: {error}",
+                from.display(),
+                to.display()
+            ),
+        ));
+    }
+}
+
+/// Moves the contents of `legacy` into `current`, folder by folder. Earlier
+/// builds' logs and the single-instance slot are left behind: the new
+/// profile has its own. The old credential profile is recorded in the new
+/// state so grants stay reachable.
+fn migrate_folders(legacy: &fastframe_dirs::Dirs, current: &fastframe_dirs::Dirs) -> Migration {
+    let mut report = Migration::default();
+    if !legacy.state.is_dir() && !legacy.config.is_dir() && !legacy.cache.is_dir() {
+        return report;
+    }
+    if legacy.state.is_dir() {
+        if let Err(error) = std::fs::create_dir_all(&current.state) {
+            report.failed(&legacy.state, &current.state, &error);
+        } else if let Err(error) =
+            crate::credentials::preserve_profile(&current.state, &legacy.state)
+        {
+            report.lines.push((
+                log::Level::Warn,
+                format!("unable to keep the legacy credential profile: {error}"),
+            ));
+        }
+    }
+    // Config first, then state, then cache: settings and sign-in matter most.
+    for (from, to, skip_logs) in [
+        (&legacy.config, &current.config, false),
+        (&legacy.state, &current.state, true),
+        (&legacy.cache, &current.cache, false),
+    ] {
+        migrate_children(from, to, skip_logs, &mut report);
+    }
+    report
+}
+
+fn migrate_children(from: &Path, to: &Path, skip_logs: bool, report: &mut Migration) {
+    let entries = match std::fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            report.failed(from, to, &error);
+            return;
+        }
+    };
+    if let Err(error) = std::fs::create_dir_all(to) {
+        report.failed(from, to, &error);
+        return;
+    }
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                report.failed(from, to, &error);
+                continue;
+            }
+        };
+        let name = entry.file_name();
+        let text = name.to_string_lossy();
+        if skip_logs && (text == "instance" || text.ends_with(".log")) {
+            continue;
+        }
+        let source = entry.path();
+        let target = to.join(&name);
+        if target.exists() {
+            continue;
+        }
+        match move_path(&source, &target) {
+            Ok(()) => report.moved_from(&source, &target),
+            Err(error) => report.failed(&source, &target, &error),
+        }
+    }
+}
+
+/// Moves one file into place, without replacing one that appeared meanwhile.
+fn migrate_file(from: &Path, to: &Path) -> Migration {
+    let mut report = Migration::default();
+    if !from.is_file() || to.exists() {
+        return report;
+    }
+    if let Some(parent) = to.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        report.failed(from, to, &error);
+        return report;
+    }
+    match move_path(from, to) {
+        Ok(()) => report.moved_from(from, to),
+        Err(error) => report.failed(from, to, &error),
+    }
+    report
+}
+
+/// Renames `from` to `to`; across volumes it copies first and removes the
+/// original only once the copy is complete. A failed copy leaves no partial
+/// target behind.
+fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(rename_error) => {
+            if to.exists() {
+                return Err(rename_error);
+            }
+            let copied = if from.is_dir() {
+                copy_dir(from, to)
+            } else {
+                std::fs::copy(from, to).and_then(|_| copy_permissions(from, to))
+            };
+            match copied {
+                Ok(()) => {
+                    if from.is_dir() {
+                        std::fs::remove_dir_all(from)
+                    } else {
+                        std::fs::remove_file(from)
+                    }
+                }
+                Err(error) => {
+                    if from.is_dir() {
+                        let _ = std::fs::remove_dir_all(to);
+                    } else {
+                        let _ = std::fs::remove_file(to);
+                    }
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            let source = entry.path();
+            std::fs::copy(&source, &target).and_then(|_| copy_permissions(&source, &target))?;
+        }
+    }
+    copy_permissions(from, to)
+}
+
+/// Copies the source's permission bits on Unix, so sealed credential files
+/// stay owner-only when they cross volumes.
+#[cfg(unix)]
+fn copy_permissions(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(from)?.permissions().mode();
+    std::fs::set_permissions(to, std::fs::Permissions::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn copy_permissions(_from: &Path, _to: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// Gives a portable copy that has no window file yet a copy of `from`, so
@@ -385,7 +613,7 @@ mod tests {
     #[test]
     fn a_portable_copy_keeps_its_window_file_in_its_folder() {
         let dirs = AppDirs::from(fastframe_dirs::Dirs::inside(Path::new(
-            "/usb/spotifast-data",
+            "/usb/fastify++-data",
         )));
         let portable = Found {
             dirs: dirs.clone(),
@@ -394,7 +622,7 @@ mod tests {
         };
         assert_eq!(
             portable.window_file(),
-            Some(PathBuf::from("/usb/spotifast-data/state/app.ron"))
+            Some(PathBuf::from("/usb/fastify++-data/state/app.ron"))
         );
         assert_eq!(Found::given(dirs).window_file(), installed_window_file());
     }
@@ -427,7 +655,7 @@ mod tests {
     fn the_log_says_which_folders_a_portable_copy_uses_and_why() {
         let installed = AppDirs::from(fastframe_dirs::Dirs::inside(Path::new("/user")));
         assert!(describe(&installed, &fastframe_dirs::Mode::Installed).is_none());
-        let folder = PathBuf::from("/usb/fastify++/fastifypp-data");
+        let folder = PathBuf::from("/usb/fastify++/fastify++-data");
         let portable = AppDirs::from(fastframe_dirs::Dirs::inside(&folder));
         let (level, line) = describe(
             &portable,
@@ -439,7 +667,7 @@ mod tests {
         .unwrap();
         assert_eq!(level, log::Level::Info);
         assert!(
-            line.contains("fastifypp-data") && line.contains("/user"),
+            line.contains("fastify++-data") && line.contains("/user"),
             "{line}"
         );
         let (level, line) = describe(
@@ -458,10 +686,11 @@ mod tests {
     }
 
     /// Installed copies, and every copy on Linux and macOS, use the
-    /// fork's own folders.
+    /// fork's own `fastify++` folders, with no `paolino` or `fastifypp`
+    /// component left in the paths.
     #[test]
     fn the_per_user_folders_are_the_ones_fastify_uses() {
-        let Some(project) = directories::ProjectDirs::from("me", "paolino", "fastifypp") else {
+        let Some(project) = directories::ProjectDirs::from("", "", "fastify++") else {
             return;
         };
         let dirs = AppDirs::installed();
@@ -471,5 +700,160 @@ mod tests {
             project.state_dir().unwrap_or(project.data_local_dir())
         );
         assert_eq!(dirs.cache, project.cache_dir());
+        for path in [&dirs.config, &dirs.state, &dirs.cache] {
+            let text = path.to_string_lossy().to_ascii_lowercase();
+            assert!(!text.contains("paolino"), "{path:?}");
+            assert!(text.contains("fastify++"), "{path:?}");
+            assert!(!text.contains("fastifypp"), "{path:?}");
+        }
+        assert_eq!(
+            dirs.log_file().file_name().and_then(|name| name.to_str()),
+            Some("fastify++.log")
+        );
+    }
+
+    #[test]
+    fn the_first_launch_moves_the_legacy_profile_into_fastify_plus_plus() {
+        let root = folder("legacy-migration");
+        let legacy = fastframe_dirs::Dirs {
+            config: root.join("paolino").join("fastifypp").join("config"),
+            state: root.join("paolino").join("fastifypp").join("data"),
+            cache: root.join("paolino").join("fastifypp").join("cache"),
+        };
+        let current = fastframe_dirs::Dirs {
+            config: root.join("fastify++").join("config"),
+            state: root.join("fastify++").join("data"),
+            cache: root.join("fastify++").join("cache"),
+        };
+        for dir in [&legacy.config, &legacy.state, &legacy.cache] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::create_dir_all(legacy.config.join("themes")).unwrap();
+        std::fs::create_dir_all(legacy.config.join("skins")).unwrap();
+        std::fs::write(legacy.config.join("settings.json"), "old settings").unwrap();
+        std::fs::write(legacy.config.join("themes").join("custom.json"), "{}").unwrap();
+        std::fs::write(legacy.config.join("skins").join("one.wsz"), "skin").unwrap();
+        std::fs::create_dir_all(legacy.state.join("credential-storage")).unwrap();
+        std::fs::create_dir_all(legacy.state.join("soloist").join("accounts").join("a")).unwrap();
+        std::fs::write(legacy.state.join("history.json"), "[]").unwrap();
+        std::fs::write(legacy.state.join("session.json"), "{}").unwrap();
+        std::fs::write(
+            legacy.state.join("credential-storage").join("grant"),
+            "sealed",
+        )
+        .unwrap();
+        std::fs::write(
+            legacy
+                .state
+                .join("soloist")
+                .join("accounts")
+                .join("a")
+                .join(".device_id"),
+            "id",
+        )
+        .unwrap();
+        std::fs::write(legacy.state.join("instance"), "lock").unwrap();
+        std::fs::write(legacy.state.join("fastifypp.log"), "old log").unwrap();
+        std::fs::write(legacy.state.join("fastifypp.previous.log"), "older log").unwrap();
+        std::fs::write(legacy.state.join("panic.log"), "panic").unwrap();
+        let profile = "0123456789abcdef".repeat(4);
+        std::fs::write(legacy.state.join("credential-profile"), &profile).unwrap();
+        std::fs::create_dir_all(legacy.cache.join("art")).unwrap();
+        std::fs::write(legacy.cache.join("art").join("cover.jpg"), "art").unwrap();
+
+        // New content already present wins, and the legacy copy is left alone.
+        std::fs::create_dir_all(&current.config).unwrap();
+        std::fs::write(current.config.join("settings.json"), "new settings").unwrap();
+
+        let report = migrate_folders(&legacy, &current);
+        assert!(
+            report.moved > 0,
+            "{:?}",
+            report.lines.iter().map(|l| &l.1).collect::<Vec<_>>()
+        );
+
+        assert_eq!(
+            std::fs::read_to_string(current.config.join("settings.json")).unwrap(),
+            "new settings"
+        );
+        assert_eq!(
+            std::fs::read_to_string(legacy.config.join("settings.json")).unwrap(),
+            "old settings"
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.config.join("themes").join("custom.json")).unwrap(),
+            "{}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.config.join("skins").join("one.wsz")).unwrap(),
+            "skin"
+        );
+        assert!(!legacy.config.join("themes").exists());
+        assert!(!legacy.config.join("skins").exists());
+
+        assert_eq!(
+            std::fs::read_to_string(current.state.join("history.json")).unwrap(),
+            "[]"
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.state.join("session.json")).unwrap(),
+            "{}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.state.join("credential-storage").join("grant"))
+                .unwrap(),
+            "sealed"
+        );
+        assert_eq!(
+            std::fs::read_to_string(
+                current
+                    .state
+                    .join("soloist")
+                    .join("accounts")
+                    .join("a")
+                    .join(".device_id")
+            )
+            .unwrap(),
+            "id"
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.state.join("credential-profile")).unwrap(),
+            profile
+        );
+        assert_eq!(
+            std::fs::read_to_string(current.cache.join("art").join("cover.jpg")).unwrap(),
+            "art"
+        );
+        assert!(!legacy.cache.join("art").exists());
+
+        // Live single-instance slot and logs stay behind.
+        assert!(legacy.state.join("instance").exists());
+        assert!(legacy.state.join("fastifypp.log").exists());
+        assert!(legacy.state.join("fastifypp.previous.log").exists());
+        assert!(!current.state.join("instance").exists());
+        assert!(!current.state.join("fastifypp.log").exists());
+        assert!(!current.state.join("panic.log").exists());
+
+        // A second pass moves nothing and is quiet.
+        let again = migrate_folders(&legacy, &current);
+        assert_eq!(again.moved, 0);
+        assert!(again.lines.is_empty(), "{:?}", again.lines);
+
+        // The window file moves only when the new profile has none.
+        let old_window = root.join("roaming-old").join("app.ron");
+        let new_window = root.join("roaming-new").join("data").join("app.ron");
+        std::fs::create_dir_all(old_window.parent().unwrap()).unwrap();
+        std::fs::write(&old_window, "window").unwrap();
+        let moved = migrate_file(&old_window, &new_window);
+        assert_eq!(moved.moved, 1);
+        assert_eq!(std::fs::read_to_string(&new_window).unwrap(), "window");
+        assert!(!old_window.exists());
+        std::fs::write(&old_window, "stale").unwrap();
+        std::fs::create_dir_all(new_window.parent().unwrap()).unwrap();
+        let kept = migrate_file(&old_window, &new_window);
+        assert_eq!(kept.moved, 0);
+        assert_eq!(std::fs::read_to_string(&new_window).unwrap(), "window");
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

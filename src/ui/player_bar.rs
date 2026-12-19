@@ -10,7 +10,9 @@ use crate::player::RepeatMode;
 use crate::theme::{self, Icon};
 use crate::util;
 
-use super::widgets::{PlaylistChecks, SliderEvent, thin_slider, thin_slider_at};
+use super::widgets::{
+    PlaylistChecks, SliderEvent, WAVY_SLIDER_HEIGHT, thin_slider, wavy_slider_at,
+};
 
 /// How much of the playing art's tint the bar's fill carries.
 const TINT_STRENGTH: f32 = 0.12;
@@ -618,8 +620,10 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
         theme::regular(11.5),
         time_color,
     );
-    let slider_rect =
-        Rect::from_center_size(pos2(region.center().x, row_cy), vec2(slider_width, 16.0));
+    let slider_rect = Rect::from_center_size(
+        pos2(region.center().x, row_cy),
+        vec2(slider_width, WAVY_SLIDER_HEIGHT),
+    );
     // The slider fills its rectangle, as it did in a child Ui of its own;
     // the id that child took stays taken, so the bar's later ids keep.
     ui.skip_ahead_auto_ids(1);
@@ -628,7 +632,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     } else {
         0.0
     };
-    match thin_slider_at(
+    match wavy_slider_at(
         ui,
         &palette,
         egui::Id::unique("seek-slider"),

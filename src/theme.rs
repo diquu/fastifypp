@@ -813,9 +813,9 @@ pub fn play_glyph_offset(icon: Icon, icon_size: f32) -> Vec2 {
     }
 }
 
-/// The app's mark, the same picture as the app icon: the polished violet
-/// disc with the play triangle, rasterised once per size by
-/// `util::app_icon_rgba` and drawn wherever the app shows its logo.
+/// The app's mark, the same picture as the app icon: the black disc with
+/// three white wave arcs, rasterised once per size by `util::app_icon_rgba`
+/// and drawn wherever the app shows its logo.
 pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     let ppp = ui.ctx().pixels_per_point();
     // The raster keeps two pixels of margin on each side of the disc.
@@ -1146,13 +1146,99 @@ fn next_beat(due: f64, now: f64, interval: f64) -> f64 {
     }
 }
 
-/// An animated busy indicator: the look's spinner, which steps ten times a
-/// second (`motion::STEPPED_FPS`, fastframe-ui's default for every
-/// indicator without a value). It holds still in a background window and
-/// under reduced motion, and asks for no frames there. It is `size` points
-/// square, as callers lay out its room (fastframe-ui's own sides come in
-/// only four sizes, 12, 14, 16 and 24 points), in the control size nearest
-/// below it.
+/// How long one turn of the spinner's lit point takes, in seconds.
+const SPINNER_TURN_SECONDS: f64 = 0.8;
+/// How faint a spoke away from the spinner's lit point is.
+const SPINNER_TRAIL_OPACITY: f32 = 0.25;
+
+/// A continuously turning version of fastframe-ui's eight-spoke loader,
+/// drawn at 60 frames a second instead of stepping ten times a second. The
+/// lit point travels round smoothly, so the spokes ease between poses every
+/// frame rather than jumping a spoke at a time.
+struct SmoothSpinner;
+
+static SMOOTH_SPINNER: SmoothSpinner = SmoothSpinner;
+
+impl fastframe_ui::ProgressStyle for SmoothSpinner {
+    fn paint(&self, ui: &egui::Ui, progress: &fastframe_ui::ProgressConfiguration<'_>) {
+        let color = progress.color_or(ui.visuals().text_color());
+        paint_smooth_spinner(
+            progress.painter(),
+            progress.rect,
+            color,
+            progress.phase(SPINNER_TURN_SECONDS),
+            progress.still,
+        );
+    }
+
+    fn frame_rate(&self) -> f64 {
+        60.0
+    }
+}
+
+/// Draws the eight spokes of Lucide's `loader`, with brightness falling off
+/// smoothly around the circle from the point at `phase` (0..1 of a turn).
+fn paint_smooth_spinner(
+    painter: &egui::Painter,
+    rect: Rect,
+    color: Color32,
+    phase: f32,
+    still: bool,
+) {
+    const TAU: f32 = std::f32::consts::TAU;
+    let scale = rect.width().min(rect.height()) / 24.0;
+    let half_width = scale;
+    let center = rect.center();
+    let lit = phase * 8.0;
+    for spoke in 0..8 {
+        let behind = if still {
+            0.0
+        } else {
+            (lit - spoke as f32).rem_euclid(8.0)
+        };
+        let highlight = if still {
+            1.0
+        } else {
+            (0.5 + 0.5 * (behind * TAU / 8.0).cos()).powi(2)
+        };
+        let opacity = SPINNER_TRAIL_OPACITY + (1.0 - SPINNER_TRAIL_OPACITY) * highlight;
+        let direction = Vec2::angled(spoke as f32 * TAU / 8.0 - TAU / 4.0);
+        let inner = center + direction * 6.0 * scale;
+        let outer = center + direction * 10.0 * scale;
+        painter.add(egui::Shape::convex_polygon(
+            spinner_capsule(inner, outer, half_width),
+            Color32::from_rgba_unmultiplied(
+                color.r(),
+                color.g(),
+                color.b(),
+                (f32::from(color.a()) * opacity).round() as u8,
+            ),
+            Stroke::NONE,
+        ));
+    }
+}
+
+/// The outline of a line from `a` to `b` with round ends of `radius`.
+fn spinner_capsule(a: egui::Pos2, b: egui::Pos2, radius: f32) -> Vec<egui::Pos2> {
+    const STEPS: usize = 6;
+    const TAU: f32 = std::f32::consts::TAU;
+    let along = (b - a).normalized();
+    let start = along.angle() + TAU / 4.0;
+    let mut points = Vec::with_capacity(2 * (STEPS + 1));
+    for (end, from) in [(b, start - TAU / 2.0), (a, start)] {
+        for step in 0..=STEPS {
+            let angle = from + step as f32 / STEPS as f32 * TAU / 2.0;
+            points.push(end + Vec2::angled(angle) * radius);
+        }
+    }
+    points
+}
+
+/// An animated busy indicator: the look's spinner, rendered continuously at
+/// 60 frames a second. It holds still in a background window and under
+/// reduced motion, and asks for no frames there. It is `size` points square,
+/// as callers lay out its room (fastframe-ui's own sides come in only four
+/// sizes, 12, 14, 16 and 24 points), in the control size nearest below it.
 pub fn spinner(ui: &mut egui::Ui, size: f32, color: Color32) -> Response {
     let step = if size < 13.0 {
         fastframe_ui::Size::XSmall
@@ -1167,7 +1253,8 @@ pub fn spinner(ui: &mut egui::Ui, size: f32, color: Color32) -> Response {
         fastframe_ui::Progress::new()
             .color(color)
             .size(step)
-            .width(size),
+            .width(size)
+            .style(&SMOOTH_SPINNER),
     )
 }
 
@@ -1295,12 +1382,25 @@ pub(crate) mod tests {
             })
             .expect("the logo's texture");
         let icon = crate::util::app_icon_rgba(84);
-        for (x, y) in [(42, 10), (47, 42), (42, 4)] {
-            let expected = &icon[(y * 84 + x) * 4..(y * 84 + x) * 4 + 4];
-            let got = uploaded.pixels()[y * 84 + x].to_srgba_unmultiplied();
-            assert_eq!(&got[..], expected, "pixel {x},{y}");
-        }
+        // Uploading premultiplies and reading back unpremultiplies, which can
+        // round a low alpha channel by one step.
+        let samples: Vec<_> = [(42, 10), (47, 42), (42, 4)]
+            .into_iter()
+            .map(|(x, y)| {
+                let expected = icon[(y * 84 + x) * 4..(y * 84 + x) * 4 + 4].to_vec();
+                let got = uploaded.pixels()[y * 84 + x].to_srgba_unmultiplied();
+                (x, y, got, expected)
+            })
+            .collect();
         output.textures_delta.clear();
+        for (x, y, got, expected) in samples {
+            for channel in 0..4 {
+                assert!(
+                    got[channel].abs_diff(expected[channel]) <= 1,
+                    "pixel {x},{y}: {got:?} vs {expected:?}"
+                );
+            }
+        }
     }
 
     /// A button placed in its cell (`icon_button_in_cell`,
@@ -1466,9 +1566,14 @@ pub(crate) mod tests {
     #[test]
     fn the_shipped_omarchy_files_are_the_shared_ones() {
         let lines = |text: &str| text.replace("\r\n", "\n");
+        // The hook writes into the app's `fastify++` config folder; the
+        // shared script names its themes directory after the package slug.
         assert_eq!(
             lines(include_str!("../contrib/omarchy/fastifypp-theme")),
-            lines(&fastframe_theme::omarchy::hook_script("fastifypp"))
+            lines(
+                &fastframe_theme::omarchy::hook_script("fastifypp")
+                    .replace("}/fastifypp/themes", "}/fastify++/themes")
+            )
         );
         // The first template was the shared one, so an unchanged copy of it
         // is recognised and upgraded.
@@ -1730,13 +1835,11 @@ pub(crate) mod tests {
         frames
     }
 
-    /// Both spinners, the bare one and the one in a circle, step ten times
-    /// a second, fastframe-ui's default for an indicator without a value
-    /// now that fastify++ keeps no spinner style of its own, and draw no
-    /// more frames than that; in a background window they hold still and
-    /// ask for none once drawn.
+    /// Both spinners, the bare one and the one in a circle, draw smoothly at
+    /// 60 frames a second instead of stepping ten times a second; in a
+    /// background window they hold still and ask for none once drawn.
     #[test]
-    fn the_spinners_step_at_ten_frames_a_second() {
+    fn the_spinners_run_at_sixty_frames_a_second() {
         let spinners: [fn(&mut egui::Ui); 2] = [
             |ui| {
                 spinner(ui, 16.0, Color32::WHITE);
@@ -1747,12 +1850,12 @@ pub(crate) mod tests {
         ];
         for add in spinners {
             let frames = frames_in_two_seconds(true, add);
-            assert!((19..=23).contains(&frames), "{frames} frames in 2 s");
+            assert!((114..=126).contains(&frames), "{frames} frames in 2 s");
             let frames = frames_in_two_seconds(false, add);
             assert!(frames <= 3, "{frames} frames in 2 s in the background");
 
             // Once settled, the indicator is what asks for the next frame,
-            // a tenth of a second on from the last step.
+            // 60 times a second.
             let ctx = egui::Context::default();
             crate::look::apply(&ctx, &Palette::dark());
             let mut frame = fastframe_ui::motion::RequestedFrame::default();
@@ -1768,12 +1871,36 @@ pub(crate) mod tests {
             }
             let next = frame.indicator.expect("the spinner asked for a frame");
             assert!(
-                next.abs_diff(std::time::Duration::from_millis(40))
-                    < std::time::Duration::from_millis(1),
+                next >= std::time::Duration::from_millis(6)
+                    && next <= std::time::Duration::from_millis(7),
                 "{next:?}"
             );
             assert_eq!(frame.delay, frame.indicator);
         }
+    }
+
+    /// The spinner's drawing changes between frames a 60th of a second
+    /// apart, so it turns smoothly instead of holding each tenth-of-a-second
+    /// pose.
+    #[test]
+    fn the_spinners_drawing_catches_sixty_frames_a_second() {
+        let ctx = egui::Context::default();
+        crate::look::apply(&ctx, &Palette::dark());
+        let mut shapes = Vec::new();
+        for time in [1.0, 1.0 + 1.0 / 60.0, 1.0 + 2.0 / 60.0] {
+            let input = egui::RawInput {
+                time: Some(time),
+                focused: true,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                spinner(ui, 16.0, Color32::WHITE);
+            });
+            output.textures_delta.clear();
+            shapes.push(format!("{:?}", output.shapes));
+        }
+        assert_ne!(shapes[0], shapes[1]);
+        assert_ne!(shapes[1], shapes[2]);
     }
 
     /// A visualiser nobody can see asks for no frames at all.

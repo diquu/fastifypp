@@ -1,12 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <defs>
-    <linearGradient id="rim" x1="0" y1="2" x2="0" y2="126" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7f63db"/><stop offset="1" stop-color="#4c38a5"/></linearGradient>
-    <linearGradient id="face" x1="0" y1="8" x2="0" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d6c8ff"/><stop offset="0.55" stop-color="#a78bfa"/><stop offset="1" stop-color="#8266e8"/></linearGradient>
-    <linearGradient id="edge" x1="0" y1="8" x2="0" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#f5f0ff"/><stop offset="0.5" stop-color="#cbb8ff" stop-opacity="0.35"/><stop offset="1" stop-color="#342684" stop-opacity="0.9"/></linearGradient>
-    <filter id="lift" color-interpolation-filters="sRGB" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.6"/><feOffset dy="1.6"/><feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <circle cx="64" cy="64" r="62" fill="url(#rim)"/>
-  <circle cx="64" cy="64" r="54.4" fill="url(#face)"/>
-  <circle cx="64" cy="64" r="55" fill="none" stroke="url(#edge)" stroke-width="1.2"/>
-  <path d="M44.2 43.5 A5 5 0 0 1 51.63 39.13 L88.53 59.63 A5 5 0 0 1 88.53 68.37 L51.63 88.87 A5 5 0 0 1 44.2 84.5 Z" fill="#100d1c" filter="url(#lift)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="128" height="128">
+  <circle cx="512" cy="512" r="384" fill="#000000"/>
+  <path d="M 283 387.9 L 302.6 382.4 L 322.2 377.7 L 341.8 373.7 L 361.3 370.5 L 380.9 367.9 L 400.5 365.9 L 420.1 364.6 L 439.7 363.9 L 459.2 363.8 L 478.8 364.2 L 498.4 365.1 L 518 366.7 L 537.6 368.8 L 557.2 371.5 L 576.8 374.7 L 596.3 378.6 L 615.9 383.1 L 635.5 388.2 L 655.1 394.1 L 674.7 400.6 L 694.2 408 L 713.8 416.2 L 733.4 425.3 L 753 435.3" fill="none" stroke="#ffffff" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 301.5 515.5 L 318.4 510.4 L 335.2 506 L 352.1 502.4 L 369 499.4 L 385.9 497 L 402.8 495.2 L 419.6 494 L 436.5 493.3 L 453.4 493.2 L 470.2 493.6 L 487.1 494.5 L 504 496 L 520.9 497.9 L 537.8 500.4 L 554.6 503.5 L 571.5 507 L 588.4 511.2 L 605.2 515.9 L 622.1 521.2 L 639 527.1 L 655.9 533.7 L 672.8 541 L 689.6 549 L 706.5 557.8" fill="none" stroke="#ffffff" stroke-width="61" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 315.5 632.6 L 330 628.4 L 344.5 624.7 L 359 621.6 L 373.5 619 L 388 616.9 L 402.5 615.3 L 417 614.2 L 431.5 613.5 L 446 613.2 L 460.5 613.5 L 475 614.1 L 489.5 615.2 L 504 616.8 L 518.5 618.8 L 533 621.3 L 547.5 624.3 L 562 627.8 L 576.5 631.9 L 591 636.5 L 605.5 641.7 L 620 647.5 L 634.5 654 L 649 661.1 L 663.5 669" fill="none" stroke="#ffffff" stroke-width="51" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

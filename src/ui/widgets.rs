@@ -3255,6 +3255,301 @@ pub fn thin_slider_at(
     rect: Rect,
     wheel_step: Option<f32>,
 ) -> SliderEvent {
+    slider_at(
+        ui,
+        palette,
+        id,
+        label,
+        value,
+        rect,
+        wheel_step,
+        |painter, palette, shown, active| {
+            let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
+            let track_color = if palette.dark {
+                Color32::from_white_alpha(50)
+            } else {
+                Color32::from_black_alpha(40)
+            };
+            painter.rect_filled(bar, 2.0, track_color);
+            let filled = Rect::from_min_max(
+                bar.min,
+                pos2(bar.left() + bar.width() * shown.clamp(0.0, 1.0), bar.max.y),
+            );
+            let fill = if active { palette.accent } else { palette.text };
+            painter.rect_filled(filled, 2.0, fill);
+            if active {
+                painter.circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
+            }
+        },
+    )
+}
+
+/// The seek bar's band, in points: the full height the wave, its soft edges
+/// and the handle occupy together at the tallest active swell.
+pub const WAVY_SLIDER_HEIGHT: f32 = 26.0;
+
+/// The seek bar's wave: one smooth swell, `WAVE_LENGTH` points from crest
+/// to crest, with a small second harmonic that makes it lean like water
+/// rather than a ruler-drawn sine. Every peak reaches the amplitude exactly,
+/// at rest and while hovered, focused or dragged.
+const WAVE_LENGTH: f32 = 46.0;
+const WAVE_HARMONIC: f64 = 0.14;
+/// The largest value `sin(p) + WAVE_HARMONIC * sin(2p)` reaches, so the
+/// amplitude constants are true crest heights.
+const WAVE_PEAK: f64 = 1.036;
+/// The wave's height at rest and while active, in points.
+const WAVE_REST_AMPLITUDE: f32 = 6.0;
+const WAVE_ACTIVE_AMPLITUDE: f32 = 7.0;
+/// How fast the swell travels, in radians a second.
+const WAVE_SPEED: f64 = 4.8;
+/// The solid width of the ribbon, in points.
+const WAVE_THICKNESS: f32 = 4.6;
+/// How many physical pixels each edge takes to fade out, with the coverage
+/// at each stop across that fade. Five smoothstepped stops keep the edge
+/// continuous at any pixel density instead of the stair-steps a single
+/// pixel of feathering leaves on curved flanks.
+const WAVE_FEATHER_PIXELS: f32 = 2.2;
+const WAVE_FEATHER_STOPS: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+const WAVE_FEATHER_COVERAGE: [u8; 5] = [255, 215, 128, 40, 0];
+/// The radius of the handle that rides the wave while hovered, focused or
+/// dragged.
+const WAVE_HANDLE_RADIUS: f32 = 6.0;
+/// Sampling step along the wave, in physical pixels: at least one sample
+/// per pixel keeps every flank a true curve.
+const WAVE_SAMPLE_PIXELS: f32 = 1.0;
+/// Vertices across a ribbon: the feathered top edge, the solid core and
+/// the feathered bottom edge.
+const WAVE_SECTION_VERTICES: usize = WAVE_FEATHER_STOPS.len() * 2;
+/// Segments around each round end cap.
+const WAVE_CAP_SEGMENTS: usize = 16;
+
+fn wave_phase(offset: f32, time: f64) -> f64 {
+    f64::from(offset) * std::f64::consts::TAU / f64::from(WAVE_LENGTH) - time * WAVE_SPEED
+}
+
+/// Where the wave is at `offset` points from the slider's left end, relative
+/// to its midline. The unplayed ribbon, the played ribbon, their boundary
+/// and the handle all use this, so every part of the bar follows one wave.
+fn wave_offset(offset: f32, amplitude: f32, time: f64) -> f32 {
+    let phase = wave_phase(offset, time);
+    let swell = phase.sin() + WAVE_HARMONIC * (2.0 * phase).sin();
+    (f64::from(amplitude) * swell / WAVE_PEAK) as f32
+}
+
+/// The slope (rise over run, in points per point) of [`wave_offset`], used
+/// to keep the ribbon's thickness perpendicular to the wave instead of
+/// pinching it on steep flanks.
+fn wave_slope(offset: f32, amplitude: f32, time: f64) -> f32 {
+    let phase = wave_phase(offset, time);
+    let rise = phase.cos() + 2.0 * WAVE_HARMONIC * (2.0 * phase).cos();
+    (f64::from(amplitude) / WAVE_PEAK * rise * (std::f64::consts::TAU / f64::from(WAVE_LENGTH)))
+        as f32
+}
+
+/// Adds the round half-disc that closes one end of a wave ribbon, with the
+/// same smooth alpha fade as the ribbon's edges. `tangent` points out of the
+/// ribbon along its end. The cap spans only the half past the end, so it
+/// never overlaps the strip (which would double the semi-transparent track).
+fn add_wave_cap(
+    mesh: &mut egui::Mesh,
+    center: egui::Pos2,
+    tangent: Vec2,
+    normal: Vec2,
+    half: f32,
+    feather: f32,
+    color: Color32,
+) {
+    let base = mesh.vertices.len() as u32;
+    mesh.colored_vertex(center, color);
+    let ring_vertices = WAVE_CAP_SEGMENTS + 1;
+    for (stop, coverage) in WAVE_FEATHER_STOPS.iter().zip(WAVE_FEATHER_COVERAGE) {
+        let radius = half + stop * feather;
+        let tint = color.gamma_multiply_u8(coverage);
+        for segment in 0..=WAVE_CAP_SEGMENTS {
+            let angle = -std::f32::consts::FRAC_PI_2
+                + std::f32::consts::PI * segment as f32 / WAVE_CAP_SEGMENTS as f32;
+            let (sin, cos) = angle.sin_cos();
+            let point = center + normal * (radius * sin) + tangent * (radius * cos);
+            mesh.colored_vertex(point, tint);
+        }
+    }
+    let ring0 = base + 1;
+    for segment in 0..WAVE_CAP_SEGMENTS as u32 {
+        mesh.add_triangle(base, ring0 + segment, ring0 + segment + 1);
+    }
+    for ring in 0..WAVE_FEATHER_STOPS.len() as u32 - 1 {
+        let inner = ring0 + ring * ring_vertices as u32;
+        let outer = inner + ring_vertices as u32;
+        for segment in 0..WAVE_CAP_SEGMENTS as u32 {
+            let a = inner + segment;
+            let b = a + 1;
+            let c = outer + segment;
+            let d = c + 1;
+            mesh.add_triangle(a, c, d);
+            mesh.add_triangle(a, d, b);
+        }
+    }
+}
+
+/// Adds the ribbon of the wave between `from` and `to` (x positions in the
+/// slider's points) to `mesh`: a triangle strip sampled at least once per
+/// physical pixel, solid across `WAVE_THICKNESS` and fading out smoothly
+/// over `WAVE_FEATHER_PIXELS` on each edge, with round caps. Drawing the
+/// wave as this mesh keeps every curve anti-aliased at any scale, and lets
+/// the played and unplayed ribbons share the same curve exactly.
+fn add_wave_ribbon(
+    mesh: &mut egui::Mesh,
+    rect: Rect,
+    from: f32,
+    to: f32,
+    amplitude: f32,
+    time: f64,
+    pixels_per_point: f32,
+    color: Color32,
+) {
+    let span = to - from;
+    if span <= 0.0 {
+        return;
+    }
+    let ppp = pixels_per_point.max(0.5);
+    let half = WAVE_THICKNESS / 2.0;
+    let feather = WAVE_FEATHER_PIXELS / ppp;
+    let sample_step = WAVE_SAMPLE_PIXELS / ppp;
+    let steps = ((span / sample_step).ceil() as usize).max(1);
+    let center_y = rect.center().y;
+    let base = mesh.vertices.len() as u32;
+    for step in 0..=steps {
+        let x = from + span * step as f32 / steps as f32;
+        let offset = x - rect.left();
+        let center = pos2(x, center_y + wave_offset(offset, amplitude, time));
+        let slope = wave_slope(offset, amplitude, time);
+        let normal = Vec2::new(-slope, 1.0).normalized();
+        for index in (0..WAVE_FEATHER_STOPS.len()).rev() {
+            let radius = half + WAVE_FEATHER_STOPS[index] * feather;
+            let tint = color.gamma_multiply_u8(WAVE_FEATHER_COVERAGE[index]);
+            mesh.colored_vertex(center - normal * radius, tint);
+        }
+        for (stop, coverage) in WAVE_FEATHER_STOPS.iter().zip(WAVE_FEATHER_COVERAGE) {
+            let radius = half + stop * feather;
+            let tint = color.gamma_multiply_u8(coverage);
+            mesh.colored_vertex(center + normal * radius, tint);
+        }
+    }
+    let section = WAVE_SECTION_VERTICES as u32;
+    for step in 0..steps {
+        let a = base + step as u32 * section;
+        let b = a + section;
+        for row in 0..section - 1 {
+            mesh.add_triangle(a + row, b + row, b + row + 1);
+            mesh.add_triangle(a + row, b + row + 1, a + row + 1);
+        }
+    }
+    for (x, forward) in [(from, -1.0_f32), (to, 1.0_f32)] {
+        let offset = x - rect.left();
+        let center = pos2(x, center_y + wave_offset(offset, amplitude, time));
+        let slope = wave_slope(offset, amplitude, time);
+        let tangent = Vec2::new(forward, forward * slope).normalized();
+        let normal = Vec2::new(-slope, 1.0).normalized();
+        add_wave_cap(mesh, center, tangent, normal, half, feather, color);
+    }
+}
+
+/// A seek bar whose track is a travelling wave across `rect`, as tall as
+/// [`WAVY_SLIDER_HEIGHT`]: its unplayed and played ribbons share the wave,
+/// drawn as finely sampled meshes with soft multi-step anti-aliased edges,
+/// and the handle rides its crest at the shown value. Pointer positions,
+/// wheel steps, arrow keys and assistive technology map to fractions along
+/// the bar exactly as the flat slider does, and the fill, preview and handle
+/// follow the wave. The wave keeps moving at 60 frames a second while the
+/// window is active and visible, and holds still in the background or under
+/// reduced motion.
+pub fn wavy_slider_at(
+    ui: &Ui,
+    palette: &Palette,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    rect: Rect,
+    wheel_step: Option<f32>,
+) -> SliderEvent {
+    slider_at(
+        ui,
+        palette,
+        id,
+        label,
+        value,
+        rect,
+        wheel_step,
+        |painter, palette, shown, active| {
+            // The shared indicator clock paces 60 fps, holds the wave still
+            // while the window is in the background and waits for reduced
+            // motion, so the wave never spins frames where nobody sees it.
+            let time = fastframe_ui::motion::indicator_time(ui, 60.0).unwrap_or(0.0);
+            let ppp = ui.ctx().pixels_per_point();
+            let amplitude = if active {
+                WAVE_ACTIVE_AMPLITUDE
+            } else {
+                WAVE_REST_AMPLITUDE
+            };
+            let track_color = if palette.dark {
+                Color32::from_white_alpha(50)
+            } else {
+                Color32::from_black_alpha(40)
+            };
+            let left = rect.left();
+            let right = rect.right();
+            let fill_right = left + rect.width() * shown.clamp(0.0, 1.0);
+            let mut track = egui::Mesh::default();
+            add_wave_ribbon(
+                &mut track,
+                rect,
+                left,
+                right,
+                amplitude,
+                time,
+                ppp,
+                track_color,
+            );
+            painter.add(egui::Shape::mesh(track));
+            if fill_right > left + 0.1 {
+                let mut played = egui::Mesh::default();
+                add_wave_ribbon(
+                    &mut played,
+                    rect,
+                    left,
+                    fill_right,
+                    amplitude,
+                    time,
+                    ppp,
+                    if active { palette.accent } else { palette.text },
+                );
+                painter.add(egui::Shape::mesh(played));
+            }
+            if active {
+                let handle = pos2(
+                    fill_right,
+                    rect.center().y + wave_offset(fill_right - left, amplitude, time),
+                );
+                painter.circle_filled(handle, WAVE_HANDLE_RADIUS, palette.text);
+            }
+        },
+    )
+}
+
+/// The shared interaction of both thin sliders: press preview, drag,
+/// release, click, wheel, arrow keys and accessibility all map to a fraction
+/// of `rect`'s width, then `paint` draws the shown value. `active` is true
+/// while hovered, focused or dragged.
+fn slider_at(
+    ui: &Ui,
+    palette: &Palette,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    rect: Rect,
+    wheel_step: Option<f32>,
+    paint: impl FnOnce(&egui::Painter, &Palette, f32, bool),
+) -> SliderEvent {
     let response = ui.interact(rect, id, Sense::click_and_drag());
     let dragging_value = ui.data(|data| data.get_temp::<f32>(id));
     let pointer_value = response
@@ -3346,23 +3641,7 @@ pub fn thin_slider_at(
             || response.has_focus()
             || response.dragged()
             || dragging_value.is_some();
-        let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
-        let track_color = if palette.dark {
-            Color32::from_white_alpha(50)
-        } else {
-            Color32::from_black_alpha(40)
-        };
-        ui.painter().rect_filled(bar, 2.0, track_color);
-        let filled = Rect::from_min_max(
-            bar.min,
-            pos2(bar.left() + bar.width() * shown.clamp(0.0, 1.0), bar.max.y),
-        );
-        let fill = if active { palette.accent } else { palette.text };
-        ui.painter().rect_filled(filled, 2.0, fill);
-        if active {
-            ui.painter()
-                .circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
-        }
+        paint(ui.painter(), palette, shown, active);
     }
     event
 }
@@ -4413,6 +4692,439 @@ mod tests {
             }
         }
     }
+    /// The wavy seek bar keeps the flat slider's pointer contract: pressing
+    /// previews the position under the pointer and releasing commits it,
+    /// even though every mark of the bar rides the wave.
+    #[test]
+    fn wavy_slider_responds_on_press_and_commits_without_movement() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("wavy-seek");
+        let rect = Rect::from_min_size(pos2(40.0, 40.0), vec2(300.0, WAVY_SLIDER_HEIGHT));
+        let size = vec2(400.0, 100.0);
+        let frame = |events| {
+            let mut event = SliderEvent::None;
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    events,
+                    time: Some(1.0),
+                    focused: true,
+                    ..Default::default()
+                },
+                |ui| {
+                    event = wavy_slider_at(
+                        ui,
+                        &Palette::dark(),
+                        id,
+                        "Playback position (%)",
+                        0.2,
+                        rect,
+                        None,
+                    );
+                },
+            );
+            frame.textures_delta.clear();
+            event
+        };
+        frame(Vec::new());
+        let pos = pos2(rect.left() + rect.width() * 0.75, rect.center().y);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let pressed = frame(vec![egui::Event::PointerMoved(pos), button(true)]);
+        assert!(
+            matches!(pressed, SliderEvent::Dragging(v) if (v - 0.75).abs() < 0.001),
+            "the press must preview the seek position"
+        );
+        let released = frame(vec![button(false)]);
+        assert!(
+            matches!(released, SliderEvent::Committed(v) if (v - 0.75).abs() < 0.001),
+            "releasing must commit the seek position"
+        );
+        assert!(ctx.data(|data| data.get_temp::<f32>(id)).is_none());
+    }
+
+    /// The wavy seek bar draws its played and unplayed ribbons as smooth,
+    /// finely sampled meshes with soft feathered edges inside one shared
+    /// travelling wave band, rides the handle on the crest at the shown
+    /// value, moves every 60th of a second whenever the window is active
+    /// (playing or paused), and holds still in the background or under
+    /// reduced motion.
+    #[test]
+    fn the_wavy_seek_bar_rides_its_wave_and_holds_still_when_reduced() {
+        let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(360.0, WAVY_SLIDER_HEIGHT));
+        let draw = |ctx: &egui::Context,
+                    time: f64,
+                    focused: bool,
+                    active: bool,
+                    value: f32|
+         -> (egui::FullOutput, SliderEvent) {
+            let mut event = SliderEvent::None;
+            let mut events = Vec::new();
+            if active {
+                events.push(egui::Event::PointerMoved(pos2(
+                    rect.left() + rect.width() * value,
+                    rect.center().y,
+                )));
+            }
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 100.0))),
+                    events,
+                    time: Some(time),
+                    focused,
+                    ..Default::default()
+                },
+                |ui| {
+                    event = wavy_slider_at(
+                        ui,
+                        &Palette::dark(),
+                        egui::Id::unique("wavy-seek-shapes"),
+                        "Playback position (%)",
+                        value,
+                        rect,
+                        None,
+                    );
+                },
+            );
+            output.textures_delta.clear();
+            (output, event)
+        };
+        let ribbon_meshes = |output: &egui::FullOutput| -> Vec<egui::Mesh> {
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::epaint::Shape::Mesh(mesh) => Some((**mesh).clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let delay = |output: &egui::FullOutput| {
+            output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+        };
+        // The 60 Hz indicator clock `time` is read on.
+        let wave_time = |time: f64| -> f64 { ((time * 60.0 + 0.001).floor() + 0.5) / 60.0 };
+        // Checks every sampled cross-section of one ribbon mesh: ten
+        // vertices across, from the fully transparent outer feather through
+        // the solid core to the opposite outer feather. Their coverage,
+        // spacing, thickness and centreline follow the shared wave, the
+        // mesh samples at least once per physical pixel, all of it stays
+        // inside the seek band, and both ends carry round caps.
+        let samples = |mesh: &egui::Mesh,
+                       from: f32,
+                       to: f32,
+                       amplitude: f32,
+                       time: f64,
+                       color: Color32,
+                       ppp: f32|
+         -> Vec<egui::Pos2> {
+            let span = to - from;
+            let ppp = ppp.max(0.5);
+            let steps = ((span / (WAVE_SAMPLE_PIXELS / ppp)).ceil() as usize).max(1);
+            let half = WAVE_THICKNESS / 2.0;
+            let feather = WAVE_FEATHER_PIXELS / ppp;
+            let section = WAVE_SECTION_VERTICES;
+            let mut centers = Vec::with_capacity(steps + 1);
+            for step in 0..=steps {
+                let x = from + span * step as f32 / steps as f32;
+                let offset = x - rect.left();
+                let expected = pos2(x, rect.center().y + wave_offset(offset, amplitude, time));
+                let slope = wave_slope(offset, amplitude, time);
+                let normal = Vec2::new(-slope, 1.0).normalized();
+                let base = step * section;
+                let mut rows = Vec::with_capacity(section);
+                for index in (0..WAVE_FEATHER_STOPS.len()).rev() {
+                    rows.push((
+                        -(half + WAVE_FEATHER_STOPS[index] * feather),
+                        WAVE_FEATHER_COVERAGE[index],
+                    ));
+                }
+                for (stop, coverage) in WAVE_FEATHER_STOPS.iter().zip(WAVE_FEATHER_COVERAGE) {
+                    rows.push((half + stop * feather, coverage));
+                }
+                assert_eq!(rows.len(), section);
+                for (row, (distance, coverage)) in rows.into_iter().enumerate() {
+                    let vertex = &mesh.vertices[base + row];
+                    assert_eq!(
+                        vertex.color,
+                        color.gamma_multiply_u8(coverage),
+                        "sample {step} row {row} coverage"
+                    );
+                    let expected_pos = expected + normal * distance;
+                    assert!(
+                        (vertex.pos - expected_pos).length() < 0.002,
+                        "sample {step} row {row} left the ribbon: {:?} vs {expected_pos:?}",
+                        vertex.pos
+                    );
+                }
+                assert_eq!(
+                    mesh.vertices[base].color,
+                    Color32::TRANSPARENT,
+                    "the outer feather is fully transparent"
+                );
+                let inner_top = mesh.vertices[base + 4].pos;
+                let inner_bottom = mesh.vertices[base + 5].pos;
+                assert_eq!(mesh.vertices[base + 4].color, color);
+                assert_eq!(mesh.vertices[base + 5].color, color);
+                let mid = pos2(
+                    (inner_top.x + inner_bottom.x) / 2.0,
+                    (inner_top.y + inner_bottom.y) / 2.0,
+                );
+                assert!(
+                    (mid - expected).length() < 0.002,
+                    "sample {step} left the wave: {mid:?} vs {expected:?}"
+                );
+                let width = (inner_bottom - inner_top).length();
+                assert!(
+                    (width - WAVE_THICKNESS).abs() < 0.002,
+                    "ribbon thickness at {step} is {width}"
+                );
+                centers.push(expected);
+            }
+            for pair in centers.windows(2) {
+                assert!(
+                    pair[1].x - pair[0].x <= WAVE_SAMPLE_PIXELS / ppp + 0.001,
+                    "the wave is sampled at least once per physical pixel"
+                );
+            }
+            assert!(mesh.is_valid(), "mesh indices must be valid");
+            let strip_vertices = (steps + 1) * section;
+            let cap_vertices = 1 + WAVE_FEATHER_STOPS.len() * (WAVE_CAP_SEGMENTS + 1);
+            assert_eq!(
+                mesh.vertices.len(),
+                strip_vertices + 2 * cap_vertices,
+                "the ribbon ends in a round cap on each side"
+            );
+            for vertex in &mesh.vertices {
+                assert!(
+                    rect.y_range().contains(vertex.pos.y),
+                    "wave vertex {:?} left its {WAVY_SLIDER_HEIGHT}pt band {:?}",
+                    vertex.pos,
+                    rect.y_range()
+                );
+            }
+            centers
+        };
+        let crests_and_troughs = |centers: &[egui::Pos2]| {
+            centers
+                .windows(3)
+                .filter(|w| (w[1].y - w[0].y) * (w[2].y - w[1].y) < -1e-9)
+                .count()
+        };
+        let height_span = |centers: &[egui::Pos2]| {
+            let low = centers.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+            let high = centers
+                .iter()
+                .map(|p| p.y)
+                .fold(f32::NEG_INFINITY, f32::max);
+            high - low
+        };
+        let palette = Palette::dark();
+        let ppp = 1.0;
+        let rest_track_color = Color32::from_white_alpha(50);
+        // The tallest active wave, feathers and handle fill the band.
+        assert!(
+            WAVE_ACTIVE_AMPLITUDE + WAVE_THICKNESS / 2.0 + WAVE_FEATHER_PIXELS
+                <= WAVY_SLIDER_HEIGHT / 2.0
+        );
+        assert!(WAVE_ACTIVE_AMPLITUDE + WAVE_HANDLE_RADIUS <= WAVY_SLIDER_HEIGHT / 2.0);
+        assert!(WAVE_REST_AMPLITUDE < WAVE_ACTIVE_AMPLITUDE);
+
+        let ctx = egui::Context::default();
+        // Warm the context so only the widget's own pacing is measured.
+        draw(&ctx, 0.8, true, false, 0.5);
+        draw(&ctx, 0.9, true, false, 0.5);
+        let (output, _) = draw(&ctx, 1.0, true, false, 0.5);
+        assert!(
+            delay(&output) >= std::time::Duration::from_millis(15)
+                && delay(&output) <= std::time::Duration::from_millis(17),
+            "the wavy bar asks for 60 fps: {:?}",
+            delay(&output)
+        );
+        let time = wave_time(1.0);
+        let meshes = ribbon_meshes(&output);
+        assert_eq!(meshes.len(), 2, "the unplayed and played ribbons");
+        let track = samples(
+            &meshes[0],
+            rect.left(),
+            rect.right(),
+            WAVE_REST_AMPLITUDE,
+            time,
+            rest_track_color,
+            ppp,
+        );
+        let played_end = rect.left() + rect.width() * 0.5;
+        let played = samples(
+            &meshes[1],
+            rect.left(),
+            played_end,
+            WAVE_REST_AMPLITUDE,
+            time,
+            palette.text,
+            ppp,
+        );
+        assert!((played.last().unwrap().x - played_end).abs() < 0.01);
+        let rest_span = height_span(&track);
+        assert!(
+            rest_span > 2.0 * WAVE_REST_AMPLITUDE * 0.96,
+            "the wave reaches its full height: {rest_span}"
+        );
+        let full_band = rest_span + WAVE_THICKNESS + 2.0 * WAVE_FEATHER_PIXELS / ppp;
+        assert!(
+            full_band >= WAVY_SLIDER_HEIGHT * 0.78,
+            "the wave fills its band instead of sitting in a thin line: {full_band} of {WAVY_SLIDER_HEIGHT}"
+        );
+        assert!(
+            crests_and_troughs(&track) >= 14,
+            "the bar carries real repeating crests and troughs: {}",
+            crests_and_troughs(&track)
+        );
+        for triple in track.windows(3) {
+            let bend = ((triple[2].y - triple[1].y) - (triple[1].y - triple[0].y)).abs();
+            assert!(
+                bend < 0.5,
+                "the centerline bends smoothly: a curve, not pixel steps ({bend})"
+            );
+        }
+
+        // Animation moves the wave every 60th of a second whether or not a
+        // song is playing; a frame between ticks holds the same pose so the
+        // 60 fps grid does not jitter.
+        let (later, _) = draw(&ctx, 1.0 + 1.0 / 60.0, true, false, 0.5);
+        assert_ne!(
+            ribbon_meshes(&output),
+            ribbon_meshes(&later),
+            "the wave moves between 60 fps frames even while paused"
+        );
+        let (between, _) = draw(&ctx, 1.0 + 0.005, true, false, 0.5);
+        assert_eq!(
+            ribbon_meshes(&output),
+            ribbon_meshes(&between),
+            "a frame between ticks keeps the same pose"
+        );
+
+        // Hovered, the swell grows, the played ribbon takes the accent and
+        // the handle rides the crest at the shown value.
+        draw(&ctx, 2.0, true, true, 0.25);
+        let (hovered, event) = draw(&ctx, 2.0, true, true, 0.25);
+        assert!(matches!(event, SliderEvent::None));
+        let time = wave_time(2.0);
+        let meshes = ribbon_meshes(&hovered);
+        assert_eq!(meshes.len(), 2);
+        let hovered_track = samples(
+            &meshes[0],
+            rect.left(),
+            rect.right(),
+            WAVE_ACTIVE_AMPLITUDE,
+            time,
+            rest_track_color,
+            ppp,
+        );
+        let active_span = height_span(&hovered_track);
+        assert!(
+            active_span > rest_span,
+            "hovering grows the swell: {active_span} vs {rest_span}"
+        );
+        let active_band = active_span + WAVE_THICKNESS + 2.0 * WAVE_FEATHER_PIXELS / ppp;
+        assert!(
+            active_band >= WAVY_SLIDER_HEIGHT * 0.84,
+            "the active wave fills almost the whole band: {active_band} of {WAVY_SLIDER_HEIGHT}"
+        );
+        let handle_x = rect.left() + rect.width() * 0.25;
+        samples(
+            &meshes[1],
+            rect.left(),
+            handle_x,
+            WAVE_ACTIVE_AMPLITUDE,
+            time,
+            palette.accent,
+            ppp,
+        );
+        let handle = hovered
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Circle(circle)
+                    if (circle.radius - WAVE_HANDLE_RADIUS).abs() < 0.001 =>
+                {
+                    Some(circle.center)
+                }
+                _ => None,
+            })
+            .expect("the hovered bar shows its handle");
+        assert!((handle.x - handle_x).abs() < 0.01);
+        let handle_y =
+            rect.center().y + wave_offset(handle_x - rect.left(), WAVE_ACTIVE_AMPLITUDE, time);
+        assert!(
+            (handle.y - handle_y).abs() < 0.001,
+            "the handle rides the crest at the shown value: {handle:?} vs {handle_y}"
+        );
+        assert!(
+            rect.y_range().contains(handle.y),
+            "the handle stays in the seek band: {handle:?}"
+        );
+        assert!(
+            delay(&hovered) <= std::time::Duration::from_millis(17),
+            "hovering keeps frames coming at 60 fps: {:?}",
+            delay(&hovered)
+        );
+        // Hovering still animates: the next 60 fps frame moves the active wave.
+        let (hovered_later, _) = draw(&ctx, 2.0 + 1.0 / 60.0, true, true, 0.25);
+        assert_ne!(
+            ribbon_meshes(&hovered),
+            ribbon_meshes(&hovered_later),
+            "the wave keeps moving while hovered"
+        );
+
+        // In the background the wave holds the pose it had when the window
+        // left the foreground and asks for no frames.
+        let (unfocused, _) = draw(&ctx, 3.0, false, false, 0.5);
+        let (unfocused_later, _) = draw(&ctx, 3.5, false, false, 0.5);
+        assert_eq!(
+            ribbon_meshes(&unfocused),
+            ribbon_meshes(&unfocused_later),
+            "an unfocused window holds the wave still"
+        );
+        assert!(
+            delay(&unfocused_later) >= std::time::Duration::from_millis(100),
+            "a background wave asks for no frames: {:?}",
+            delay(&unfocused_later)
+        );
+
+        // Reduced motion: the same pose at any time at phase zero, and no
+        // frame requests.
+        let still = egui::Context::default();
+        crate::motion::apply(&still, true);
+        draw(&still, 0.5, true, false, 0.5);
+        draw(&still, 0.6, true, false, 0.5);
+        let (first, _) = draw(&still, 1.0, true, false, 0.5);
+        let (second, _) = draw(&still, 9.0, true, false, 0.5);
+        assert_eq!(
+            ribbon_meshes(&first),
+            ribbon_meshes(&second),
+            "reduced motion holds still"
+        );
+        assert!(
+            delay(&first) >= std::time::Duration::from_millis(100),
+            "reduced motion asks for no frames: {:?}",
+            delay(&first)
+        );
+        let meshes = ribbon_meshes(&first);
+        samples(
+            &meshes[0],
+            rect.left(),
+            rect.right(),
+            WAVE_REST_AMPLITUDE,
+            0.0,
+            rest_track_color,
+            still.pixels_per_point(),
+        );
+    }
+
     fn run(size: Vec2, clip: Rect, events: Vec<egui::Event>, f: impl FnMut(&mut Ui)) {
         run_on(&egui::Context::default(), size, clip, events, f);
     }
