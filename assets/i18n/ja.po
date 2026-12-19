@@ -4240,3 +4240,51 @@ msgstr "アルバムアート"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} / {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "過去7日間"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "過去30日間"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "過去12か月"
+#: src/stats.rs
+msgid "All time"
+msgstr "全期間"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "統計"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "このコンピューターで記録された再生に基づく視聴履歴です。"
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "再生記録はまだありません"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "30秒以上聴いた曲がここに数えられます。"
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "この期間の再生記録はありません"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "より長い期間を選ぶと視聴記録が表示されます。"
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "視聴時間"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "日別の視聴"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "過去7日間の1日あたりの再生数。"
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "あなたのトップアルバム"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count}回再生"

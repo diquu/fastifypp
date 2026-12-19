@@ -4109,3 +4109,51 @@ msgstr "專輯封面"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} / {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "過去 7 天"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "過去 30 天"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "過去 12 個月"
+#: src/stats.rs
+msgid "All time"
+msgstr "全部時間"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "統計"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "根據本機記錄的播放產生的收聽統計。"
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "還沒有播放記錄"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "收聽滿 30 秒的歌曲會在這裡計數。"
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "此時間段內沒有播放記錄"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "選擇更長的時間段以查看收聽記錄。"
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "收聽時長"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "每日收聽"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "過去 7 天每天的播放次數。"
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "最常聽的專輯"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} 次播放"

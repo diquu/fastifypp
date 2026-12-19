@@ -4277,3 +4277,53 @@ msgstr "Обложка альбома"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} из {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Последние 7 дней"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Последние 30 дней"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Последние 12 месяцев"
+#: src/stats.rs
+msgid "All time"
+msgstr "За всё время"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "Статистика"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Твоё прослушивание по данным о воспроизведениях, записанных на этом компьютере."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Воспроизведений пока нет"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "Композиции, которые ты слушаешь 30 секунд, учитываются здесь."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "В этом периоде нет воспроизведений"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Выбери более длинный период, чтобы увидеть статистику."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Время прослушивания"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Прослушивание по дням"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Воспроизведения по дням за последние 7 дней."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "Твои топ-альбомы"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} воспроизведение"
+msgstr[1] "{count} воспроизведения"
+msgstr[2] "{count} воспроизведений"

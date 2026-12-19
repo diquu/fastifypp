@@ -4247,3 +4247,52 @@ msgstr "Albüm kapağı"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} / {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Son 7 gün"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Son 30 gün"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Son 12 ay"
+#: src/stats.rs
+msgid "All time"
+msgstr "Tüm zamanlar"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "İstatistikler"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Bu bilgisayarda kaydedilen çalmalara dayanan dinleme geçmişin."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Henüz çalma yok"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "30 saniye dinlediğin şarkılar burada sayılır."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "Bu dönemde çalma yok"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Dinleme geçmişini görmek için daha uzun bir dönem seç."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Dinleme süresi"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Güne göre dinleme"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Son 7 gündeki günlük çalmalar."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "En çok dinlediğin albümler"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} çalma"
+msgstr[1] "{count} çalma"

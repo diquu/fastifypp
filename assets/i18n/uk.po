@@ -4288,3 +4288,53 @@ msgstr "Обкладинка альбому"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} з {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Останні 7 днів"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Останні 30 днів"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Останні 12 місяців"
+#: src/stats.rs
+msgid "All time"
+msgstr "За весь час"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "Статистика"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Ваше прослуховування за записами відтворень на цьому комп'ютері."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Відтворень ще немає"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "Композиції, які ви слухаєте 30 секунд, враховуються тут."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "У цьому періоді немає відтворень"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Виберіть довший період, щоб побачити статистику."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Час прослуховування"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Прослуховування за днями"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Відтворення за днями за останні 7 днів."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "Ваші топ-альбоми"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} відтворення"
+msgstr[1] "{count} відтворення"
+msgstr[2] "{count} відтворень"

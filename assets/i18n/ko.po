@@ -4194,3 +4194,51 @@ msgstr "앨범 아트"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} / {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "지난 7일"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "지난 30일"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "지난 12개월"
+#: src/stats.rs
+msgid "All time"
+msgstr "전체 기간"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "통계"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "이 컴퓨터에 기록된 재생을 바탕으로 한 청취 기록입니다."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "아직 재생 기록이 없습니다"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "30초 이상 들은 곡이 여기에 집계됩니다."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "이 기간에는 재생 기록이 없습니다"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "더 긴 기간을 선택하면 청취 기록을 볼 수 있습니다."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "청취 시간"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "일별 청취"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "지난 7일 동안의 일별 재생 수입니다."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "내 인기 앨범"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count}회 재생"

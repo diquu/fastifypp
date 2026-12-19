@@ -3986,6 +3986,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::Stats => {}
             Page::Settings => {}
         }
     }
@@ -6734,6 +6735,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::Stats => {}
             Page::Settings => self.refresh_autostart(),
         }
     }

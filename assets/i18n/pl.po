@@ -4281,3 +4281,53 @@ msgstr "Okładka albumu"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} z {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Ostatnie 7 dni"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Ostatnie 30 dni"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Ostatnie 12 miesięcy"
+#: src/stats.rs
+msgid "All time"
+msgstr "Od początku"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "Statystyki"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Twoje słuchanie na podstawie odtworzeń zarejestrowanych na tym komputerze."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Brak odtworzeń"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "Utwory słuchane przez 30 sekund są tu liczone."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "Brak odtworzeń w tym okresie"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Wybierz dłuższy okres, aby zobaczyć swoje słuchanie."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Czas słuchania"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Słuchanie według dni"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Odtworzenia dziennie w ciągu ostatnich 7 dni."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "Twoje najczęściej słuchane albumy"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} odtworzenie"
+msgstr[1] "{count} odtworzenia"
+msgstr[2] "{count} odtworzeń"

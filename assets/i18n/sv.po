@@ -4228,3 +4228,52 @@ msgstr "Albumomslag"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} av {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Senaste 7 dagarna"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Senaste 30 dagarna"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Senaste 12 månaderna"
+#: src/stats.rs
+msgid "All time"
+msgstr "All tid"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "Statistik"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Ditt lyssnande, utifrån uppspelningarna som registrerats på den här datorn."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Inga uppspelningar än"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "Låtar som du lyssnar på i 30 sekunder räknas här."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "Inga uppspelningar under den här perioden"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Välj en längre period för att se ditt lyssnande."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Lyssnartid"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Lyssnande per dag"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Uppspelningar per dag de senaste 7 dagarna."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "Dina toppalbum"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} uppspelning"
+msgstr[1] "{count} uppspelningar"

@@ -4265,3 +4265,52 @@ msgstr "Albumhoes"
 #, rust-format
 msgid "{elapsed} of {total}"
 msgstr "{elapsed} van {total}"
+
+#: src/stats.rs
+msgid "Last 7 days"
+msgstr "Laatste 7 dagen"
+#: src/stats.rs
+msgid "Last 30 days"
+msgstr "Laatste 30 dagen"
+#: src/stats.rs
+msgid "Last 12 months"
+msgstr "Laatste 12 maanden"
+#: src/stats.rs
+msgid "All time"
+msgstr "Alle tijd"
+#: src/ui/stats.rs src/ui/sidebar.rs
+msgid "Statistics"
+msgstr "Statistieken"
+#: src/ui/stats.rs
+msgid "Your listening, from the plays recorded on this computer."
+msgstr "Je luistergedrag, op basis van de afspelingen die op deze computer zijn vastgelegd."
+#: src/ui/stats.rs
+msgid "No plays yet"
+msgstr "Nog geen afspelingen"
+#: src/ui/stats.rs
+msgid "Songs you listen to for 30 seconds are counted here."
+msgstr "Nummers die je 30 seconden beluistert, worden hier geteld."
+#: src/ui/stats.rs
+msgid "No plays in this period"
+msgstr "Geen afspelingen in deze periode"
+#: src/ui/stats.rs
+msgid "Try a longer period to see your listening."
+msgstr "Kies een langere periode om je luistergedrag te zien."
+#: src/ui/stats.rs
+msgid "Listening time"
+msgstr "Luistertijd"
+#: src/ui/stats.rs
+msgid "Listening by day"
+msgstr "Luisteren per dag"
+#: src/ui/stats.rs
+msgid "Plays per day over the last 7 days."
+msgstr "Afspelingen per dag in de afgelopen 7 dagen."
+#: src/ui/stats.rs
+msgid "Your top albums"
+msgstr "Je topalbums"
+#: src/ui/stats.rs
+#, rust-format
+msgid "{count} play"
+msgid_plural "{count} plays"
+msgstr[0] "{count} afspeling"
+msgstr[1] "{count} afspelingen"
