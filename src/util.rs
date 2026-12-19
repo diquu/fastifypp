@@ -412,22 +412,27 @@ mod tests {
                 disc[0] < 16 && disc[1] < 16 && disc[2] < 16 && disc[3] > 250,
                 "black disc at {size}: {disc:?}"
             );
-            let arc_y = (size as f32 * 0.358) as usize;
+            let arc_y = (size as f32 * 0.315) as usize;
             let arc = pixel(icon, size, size / 2, arc_y);
             assert!(
                 arc[0] > 240 && arc[1] > 240 && arc[2] > 240 && arc[3] > 250,
                 "white arc at {size}: {arc:?}"
             );
+            let rim = pixel(icon, size, size / 2, size / 16);
+            assert!(
+                rim[0] < 16 && rim[1] < 16 && rim[2] < 16 && rim[3] > 250,
+                "the disc reaches the icon rim at {size}: {rim:?}"
+            );
         }
 
         // #and the menu-bar template is the disc with the arcs cut out
         let template = tray_template_rgba(44);
-        let disc = pixel(&template, 44, 22, 11);
+        let disc = pixel(&template, 44, 22, 8);
         assert!(
             disc[0] == 0 && disc[1] == 0 && disc[2] == 0 && disc[3] > 250,
             "template disc: {disc:?}"
         );
-        assert_eq!(pixel(&template, 44, 22, 16)[3], 0);
+        assert_eq!(pixel(&template, 44, 22, 14)[3], 0);
         assert_eq!(pixel(&template, 44, 0, 0)[3], 0);
     }
 

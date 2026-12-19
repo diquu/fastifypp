@@ -818,8 +818,8 @@ pub fn play_glyph_offset(icon: Icon, icon_size: f32) -> Vec2 {
 /// and drawn wherever the app shows its logo.
 pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     let ppp = ui.ctx().pixels_per_point();
-    // The raster keeps two pixels of margin on each side of the disc.
-    let pixels = (diameter * ppp).round() as usize + 4;
+    // The artwork carries its own thin transparent rim around the disc.
+    let pixels = (diameter * ppp).round() as usize;
     let id = egui::Id::unique(("spotifast-logo", pixels));
     let texture = ui
         .ctx()
@@ -1375,20 +1375,20 @@ pub(crate) mod tests {
             .values()
             .flat_map(|deltas| deltas.iter())
             .find_map(|delta| match &delta.image {
-                egui::ImageData::Color(image) if image.resolution() == [84, 84] => {
+                egui::ImageData::Color(image) if image.resolution() == [80, 80] => {
                     Some(image.clone())
                 }
                 _ => None,
             })
             .expect("the logo's texture");
-        let icon = crate::util::app_icon_rgba(84);
+        let icon = crate::util::app_icon_rgba(80);
         // Uploading premultiplies and reading back unpremultiplies, which can
         // round a low alpha channel by one step.
-        let samples: Vec<_> = [(42, 10), (47, 42), (42, 4)]
+        let samples: Vec<_> = [(40, 20), (40, 26), (1, 1)]
             .into_iter()
             .map(|(x, y)| {
-                let expected = icon[(y * 84 + x) * 4..(y * 84 + x) * 4 + 4].to_vec();
-                let got = uploaded.pixels()[y * 84 + x].to_srgba_unmultiplied();
+                let expected = icon[(y * 80 + x) * 4..(y * 80 + x) * 4 + 4].to_vec();
+                let got = uploaded.pixels()[y * 80 + x].to_srgba_unmultiplied();
                 (x, y, got, expected)
             })
             .collect();
