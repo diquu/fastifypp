@@ -819,6 +819,43 @@ fn paint_active_card(
     super::glass::paint_card(painter, rect, super::glass::CARD_RADIUS, fill, &faded);
 }
 
+/// A share button with a menu that copies the current lyric card to the
+/// clipboard or saves it as a PNG.
+fn share_card_button(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let button = theme::icon_button(
+        ui,
+        Icon::Share,
+        18.0,
+        palette.secondary,
+        palette.text,
+        &gettext(app.locale, "Share lyric card"),
+    );
+    fastframe_ui::Menu::new()
+        .id(ui.make_persistent_id("lyric-share-menu"))
+        .min_width(190.0)
+        .max_width(250.0)
+        .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+        .show(&button, |menu| {
+            if widgets::menu_item(
+                menu,
+                &palette,
+                Some(Icon::Copy),
+                &gettext(app.locale, "Copy image"),
+            ) {
+                app.actions.push(Action::CopyLyricCard);
+            }
+            if widgets::menu_item(
+                menu,
+                &palette,
+                None,
+                &gettext(app.locale, "Save as PNG\u{2026}"),
+            ) {
+                app.actions.push(Action::SaveLyricCard);
+            }
+        });
+}
+
 pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let fit = super::yielding_panel(
@@ -905,6 +942,7 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::SetLyricsFullscreen(true));
                 }
+                share_card_button(app, ui);
                 let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
                 if loaded
                     && !app.lyrics_following
@@ -1537,6 +1575,7 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::SetLyricsFullscreen(false));
             }
+            share_card_button(app, ui);
             let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
             if loaded
                 && !app.lyrics_following
@@ -2374,5 +2413,133 @@ mod tests {
         }
         assert_eq!(fullscreen_content_width(47.0), 0.0);
         assert_eq!(fullscreen_content_width(2_000.0), 960.0);
+    }
+
+    #[test]
+    fn the_share_button_opens_a_menu_that_asks_for_a_card() {
+        use crate::app::{App, AppOptions};
+        use crate::backend::Waker;
+        use crate::model::Action;
+        use crate::paths::AppDirs;
+        use crate::settings::Settings;
+        use egui::accesskit::{Action as AccessibleAction, ActionRequest, TreeId, TreeUpdate};
+
+        let root =
+            std::env::temp_dir().join(format!("fastifypp-share-menu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = App::new(
+            &Waker::default(),
+            AppDirs {
+                config: root.join("config"),
+                state: root.join("state"),
+                cache: root.join("cache"),
+            },
+            Settings::default(),
+            AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        );
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        let draw = |app: &mut App, events: Vec<egui::Event>| -> TreeUpdate {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| super::side_panel(app, ui),
+            );
+            output.textures_delta.clear();
+            output
+                .platform_output
+                .accesskit_update
+                .expect("an accesskit tree")
+        };
+        let button_id = |tree: &TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.label().as_deref() == Some(label))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no {label:?} control; labels: {:?}",
+                        tree.nodes
+                            .iter()
+                            .filter_map(|(_, node)| node.label())
+                            .collect::<Vec<_>>()
+                    )
+                })
+                .0
+        };
+        let click = |id| {
+            vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                target_tree: TreeId::ROOT,
+                target_node: id,
+                action: AccessibleAction::Click,
+                data: None,
+            })]
+        };
+
+        draw(&mut app, Vec::new());
+        app.actions.clear();
+        let tree = draw(&mut app, Vec::new());
+        let share = button_id(&tree, "Share lyric card");
+        draw(&mut app, click(share));
+        let tree = draw(&mut app, Vec::new());
+        // Both choices are offered; the safe one is followed here.
+        button_id(&tree, "Save as PNG…");
+        let copy = button_id(&tree, "Copy image");
+        assert!(
+            app.actions.is_empty(),
+            "opening the menu chooses nothing: {:?}",
+            app.actions
+        );
+        draw(&mut app, click(copy));
+        assert!(
+            matches!(app.actions.as_slice(), [Action::CopyLyricCard]),
+            "{:?}",
+            app.actions
+        );
+
+        // The full screen header carries the same menu, with its own popup.
+        app.actions.clear();
+        let draw_header = |app: &mut App, events: Vec<egui::Event>| -> TreeUpdate {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| super::fullscreen_header(app, ui),
+            );
+            output.textures_delta.clear();
+            output
+                .platform_output
+                .accesskit_update
+                .expect("an accesskit tree")
+        };
+        let tree = draw_header(&mut app, Vec::new());
+        let share = button_id(&tree, "Share lyric card");
+        draw_header(&mut app, click(share));
+        let tree = draw_header(&mut app, Vec::new());
+        let copy = button_id(&tree, "Copy image");
+        button_id(&tree, "Save as PNG…");
+        draw_header(&mut app, click(copy));
+        assert!(
+            matches!(app.actions.as_slice(), [Action::CopyLyricCard]),
+            "{:?}",
+            app.actions
+        );
+        app.backend.shutdown();
     }
 }

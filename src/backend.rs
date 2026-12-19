@@ -793,6 +793,20 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    /// Render a lyric share card from the cover at `art_url`, off the UI
+    /// thread, and answer with [`Event::LyricCardRendered`].
+    RenderLyricCard {
+        request: u64,
+        card: crate::share_card::Card,
+        art_url: Option<String>,
+    },
+    /// Ask where to save a rendered lyric card; the dialog is constructed on
+    /// the UI thread like the cover picker.
+    SaveLyricCard {
+        png: Vec<u8>,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Find the songs in the local files folder, off the UI thread, as the
     /// player does when it starts.
     ScanLocalFiles(std::path::PathBuf),
@@ -1130,6 +1144,13 @@ pub enum Event {
         uri: String,
         result: Result<Option<crate::lyrics::Lyrics>, String>,
     },
+    /// A lyric share card finished rendering, or why it could not be made.
+    LyricCardRendered {
+        request: u64,
+        result: Result<crate::share_card::Rendered, String>,
+    },
+    /// Where the lyric card was saved; `None` when the dialog was cancelled.
+    LyricCardSaved(Result<Option<std::path::PathBuf>, String>),
     /// The account's playlist tree, folders and all, and which of its
     /// playlists take songs from this account.
     Rootlist {
@@ -1444,6 +1465,8 @@ impl Backend {
                 command,
                 Command::Accent { .. }
                     | Command::ClearAudioCache
+                    | Command::RenderLyricCard { .. }
+                    | Command::SaveLyricCard { .. }
                     | Command::Shutdown
                     | Command::CheckForUpdates { .. }
                     | Command::DownloadUpdate { .. }
@@ -1481,6 +1504,42 @@ impl Backend {
             .set_title("Choose the local files folder")
             .pick_folder();
         self.send(Command::ChooseLocalFilesFolder {
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Render a lyric share card off the UI thread. The backend fetches the
+    /// track's cover from the art cache and answers with the PNG and its
+    /// pixels.
+    pub fn render_lyric_card(
+        &self,
+        request: u64,
+        card: crate::share_card::Card,
+        art_url: Option<String>,
+    ) {
+        self.send(Command::RenderLyricCard {
+            request,
+            card,
+            art_url,
+        });
+    }
+
+    /// Ask where to save `png`, with the native dialog constructed here on
+    /// the UI thread. `title` and `filter` are already translated.
+    pub fn save_lyric_card(
+        &self,
+        png: Vec<u8>,
+        suggested_name: String,
+        title: String,
+        filter: String,
+    ) {
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .set_file_name(suggested_name)
+            .add_filter(filter, &["png"])
+            .save_file();
+        self.send(Command::SaveLyricCard {
+            png,
             selected: Box::pin(selected),
         });
     }
@@ -2495,6 +2554,51 @@ impl Worker {
                             request,
                             result,
                         });
+                        waker.wake();
+                    });
+                }
+                Command::RenderLyricCard {
+                    request,
+                    card,
+                    art_url,
+                } => {
+                    let art = self.art.clone();
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let bytes = match art_url {
+                            Some(url) => art.fetch(&url).await.ok(),
+                            None => None,
+                        };
+                        let result = tokio::task::spawn_blocking(move || {
+                            crate::share_card::render(&card, bytes.as_deref())
+                        })
+                        .await
+                        .unwrap_or_else(|_| Err("Couldn't make the lyric card.".to_string()));
+                        let _ = events.send(Event::LyricCardRendered { request, result });
+                        waker.wake();
+                    });
+                }
+                Command::SaveLyricCard { png, selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let result = match selected.await {
+                            None => Ok(None),
+                            Some(file) => {
+                                let path = crate::share_card::png_path(file.path());
+                                tokio::task::spawn_blocking(move || {
+                                    std::fs::write(&path, png)
+                                        .map(|()| Some(path.clone()))
+                                        .map_err(|error| error.to_string())
+                                })
+                                .await
+                                .unwrap_or_else(|_| {
+                                    Err("Couldn't save the lyric card.".to_string())
+                                })
+                            }
+                        };
+                        let _ = events.send(Event::LyricCardSaved(result));
                         waker.wake();
                     });
                 }

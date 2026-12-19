@@ -4351,3 +4351,33 @@ msgstr "Ocultar pausas instrumentais"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Oculta linhas sincronizadas sem palavras, como pausas instrumentais."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Partilhar cartão de letra"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Copiar imagem"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Guardar como PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Guardar cartão de letra"
+#: src/app.rs
+msgid "PNG image"
+msgstr "Imagem PNG"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Sem letra para partilhar."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Não foi possível criar o cartão de letra."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Cartão de letra copiado para a área de transferência."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Cartão de letra guardado em {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Não foi possível guardar o cartão de letra."

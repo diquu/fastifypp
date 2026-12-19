@@ -4352,3 +4352,33 @@ msgstr "Instrumentale pauzes verbergen"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Verberg getimede regels zonder woorden, zoals instrumentale pauzes."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Songtekstkaart delen"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Afbeelding kopiëren"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Opslaan als PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Songtekstkaart opslaan"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG-afbeelding"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Geen songtekst om te delen."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Kan de songtekstkaart niet maken."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Songtekstkaart gekopieerd naar het klembord."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Songtekstkaart opgeslagen in {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Kan de songtekstkaart niet opslaan."

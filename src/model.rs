@@ -1401,6 +1401,12 @@ pub enum Action {
     FollowLyrics,
     PauseLyricsFollow,
     RetryLyrics,
+    /// Render the current lyric line as a share card and copy the PNG to
+    /// the clipboard.
+    CopyLyricCard,
+    /// Render the current lyric line as a share card and ask where to save
+    /// the PNG.
+    SaveLyricCard,
     ToggleDevicesPopup,
     /// Ask GitHub for the latest release and report the result to the user.
     CheckForUpdates,

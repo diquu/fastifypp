@@ -4374,3 +4374,33 @@ msgstr "Instrumentale L?cken ausblenden"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Zeitgesteuerte Zeilen ohne W?rter ausblenden, etwa instrumentale Pausen."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Songtext-Karte teilen"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Bild kopieren"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Als PNG speichern…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Songtext-Karte speichern"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG-Bild"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Kein Songtext zum Teilen."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Die Songtext-Karte konnte nicht erstellt werden."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Songtext-Karte in die Zwischenablage kopiert."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Songtext-Karte gespeichert unter {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Die Songtext-Karte konnte nicht gespeichert werden."

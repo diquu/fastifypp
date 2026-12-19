@@ -4376,3 +4376,33 @@ msgstr "????????? ??????????????? ?????"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "???????? ?????????????? ????? ??? ????, ??-?? ??????????????? ?????."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Поділитися карткою з текстом"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Копіювати зображення"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Зберегти як PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Зберегти картку з текстом"
+#: src/app.rs
+msgid "PNG image"
+msgstr "Зображення PNG"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Немає тексту, яким можна поділитися."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Не вдалося створити картку з текстом."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Картку з текстом скопійовано до буфера обміну."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Картку з текстом збережено в {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Не вдалося зберегти картку з текстом."

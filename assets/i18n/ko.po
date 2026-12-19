@@ -4280,3 +4280,33 @@ msgstr "?? ???"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "???? ??? ?? ?? ?? ?? ????."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "가사 카드 공유"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "이미지 복사"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "PNG로 저장…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "가사 카드 저장"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG 이미지"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "공유할 가사가 없습니다."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "가사 카드를 만들지 못했습니다."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "가사 카드를 클립보드에 복사했습니다."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "가사 카드를 {path}에 저장했습니다"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "가사 카드를 저장하지 못했습니다."

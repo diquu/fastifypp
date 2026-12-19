@@ -550,6 +550,7 @@ fastframe_icons::icons! {
         Repeat1 => "repeat-1",
         Search => lucide "search",
         Settings => lucide "settings",
+        Share => "share",
         Shrink => "shrink",
         Shuffle => "shuffle",
         SkipBack => "skip-back",

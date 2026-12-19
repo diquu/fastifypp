@@ -4155,3 +4155,33 @@ msgstr ""
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr ""
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr ""
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr ""
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr ""
+#: src/app.rs
+msgid "Save lyric card"
+msgstr ""
+#: src/app.rs
+msgid "PNG image"
+msgstr ""
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr ""
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr ""
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr ""
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr ""
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr ""

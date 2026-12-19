@@ -768,6 +768,11 @@ pub struct App {
     lyrics_restore_maximized: bool,
     pub lyrics_backdrop: crate::images::LyricsBackdrop,
     pub softened_covers: crate::images::SoftenedCovers,
+    /// Lyric share cards being rendered, and what the latest one is for.
+    pub share_card: crate::share_card::Jobs,
+    /// A finished card for the clipboard, handed over on the next pass
+    /// with the context in reach.
+    pending_copy_image: Option<egui::ColorImage>,
     /// The track the lyrics below are for.
     pub lyrics_uri: Option<String>,
     /// How many of `LYRICS_RETRIES` this song has used.
@@ -1531,6 +1536,8 @@ impl App {
             lyrics_restore_maximized: false,
             lyrics_backdrop: Default::default(),
             softened_covers: Default::default(),
+            share_card: Default::default(),
+            pending_copy_image: None,
             lyrics_uri: None,
             lyrics_retries: 0,
             lyrics_retry_at: None,
@@ -3059,12 +3066,102 @@ impl App {
         self.handle_backend_events(events);
     }
 
+    /// The share card for the line being sung, when the track's lyrics have
+    /// words. The offset the listener set moves the line shown, as it does
+    /// in the lyrics panel.
+    pub fn lyric_card(&self) -> Option<crate::share_card::Card> {
+        let now = self.now_playing()?;
+        let crate::model::Loadable::Loaded(Some(lyrics)) = &self.lyrics else {
+            return None;
+        };
+        let position =
+            crate::lyrics::shifted_position(now.position_ms, self.settings.lyrics_offset_ms);
+        let line = crate::share_card::current_line(lyrics, position)?;
+        Some(crate::share_card::Card {
+            line,
+            title: now.title,
+            artist: now.subtitle,
+            album: now.album_name,
+        })
+    }
+
+    fn share_lyric_card(&mut self, destination: crate::share_card::Destination) {
+        let Some(card) = self.lyric_card() else {
+            self.toast(gettext(self.locale, "No lyrics to share."));
+            return;
+        };
+        let Some(now) = self.now_playing() else {
+            return;
+        };
+        let art_url = now.art_url.or(now.art_small);
+        let file_name = crate::share_card::suggested_file_name(&card);
+        let request = self.share_card.start(destination, file_name);
+        self.backend.render_lyric_card(request, card, art_url);
+    }
+
+    fn finish_lyric_card(
+        &mut self,
+        request: u64,
+        result: Result<crate::share_card::Rendered, String>,
+    ) {
+        let Some((destination, file_name)) = self.share_card.take(request) else {
+            return;
+        };
+        match result {
+            Err(error) => {
+                log::warn!("{error}");
+                self.toast_error(gettext(self.locale, "Couldn't make the lyric card."));
+            }
+            Ok(rendered) => match destination {
+                crate::share_card::Destination::Clipboard => {
+                    self.pending_copy_image = Some(egui::ColorImage::from_rgba_unmultiplied(
+                        [
+                            crate::share_card::SIDE as usize,
+                            crate::share_card::SIDE as usize,
+                        ],
+                        &rendered.rgba,
+                    ));
+                    self.toast(gettext(self.locale, "Lyric card copied to the clipboard."));
+                }
+                crate::share_card::Destination::File => {
+                    self.backend.save_lyric_card(
+                        rendered.png,
+                        file_name,
+                        gettext(self.locale, "Save lyric card").into_owned(),
+                        gettext(self.locale, "PNG image").into_owned(),
+                    );
+                }
+            },
+        }
+    }
+
+    fn lyric_card_saved(&mut self, result: Result<Option<std::path::PathBuf>, String>) {
+        match result {
+            Ok(Some(path)) => {
+                let message = gettext(self.locale, "Lyric card saved to {path}")
+                    .replace("{path}", &path.display().to_string());
+                self.toast(message);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                log::warn!("{error}");
+                self.toast_error(gettext(self.locale, "Couldn't save the lyric card."));
+            }
+        }
+    }
+
     fn handle_backend_events(&mut self, events: Vec<Event>) {
         for event in events {
             // Offline, as in demo mode, disk-only audio clearing, colours
             // read from cover art and local update checks still come through.
             if self.offline
-                && !matches!(&event, Event::Accent { .. } | Event::AudioCacheCleared(_))
+                && !matches!(
+                    &event,
+                    Event::Accent { .. }
+                        | Event::AudioCacheCleared(_)
+                        | Event::LyricCardRendered { .. }
+                        | Event::LyricCardSaved(_)
+                )
                 && (self.update_source.is_github()
                     || !matches!(
                         &event,
@@ -3151,6 +3248,10 @@ impl App {
                 } => {
                     self.cover_chosen(&id, request, result);
                 }
+                Event::LyricCardRendered { request, result } => {
+                    self.finish_lyric_card(request, result);
+                }
+                Event::LyricCardSaved(result) => self.lyric_card_saved(result),
                 Event::Soloist(update) => self.on_soloist(update),
                 Event::Auth(status) => self.handle_auth(status),
                 Event::Playback(status) => self.handle_playback(status),
@@ -14100,6 +14201,12 @@ impl App {
                 self.lyrics_retries = 0;
                 self.request_lyrics();
             }
+            Action::CopyLyricCard => {
+                self.share_lyric_card(crate::share_card::Destination::Clipboard);
+            }
+            Action::SaveLyricCard => {
+                self.share_lyric_card(crate::share_card::Destination::File);
+            }
             Action::ToggleDevicesPopup => {
                 self.show_devices = !self.show_devices;
                 if self.show_devices {
@@ -15055,6 +15162,9 @@ impl App {
         self.handle_control_commands();
         self.quit_when_asked(crate::terminate::requested());
         self.handle_events();
+        if let Some(image) = self.pending_copy_image.take() {
+            ctx.copy_image(image);
+        }
         self.open_pending_link();
         self.handle_media_commands();
         self.sync_power(ctx);
@@ -39016,6 +39126,171 @@ mod tests {
         assert!(app.optimistic_playing.is_some_and(|(playing, _)| !playing));
         assert_eq!(app.toasts.len(), 1);
         assert_eq!(app.toasts[0].message, "Sleep timer ended. Playback paused.");
+        app.backend.shutdown();
+    }
+
+    fn share_test_app(name: &str, position_ms: u32) -> App {
+        let mut app = test_app(name);
+        app.locale = Locale::English;
+        app.frame_now = Some(NowPlaying {
+            local: true,
+            device_name: None,
+            device_kind: None,
+            uri: "spotify:track:share-card".into(),
+            id: Some("share-card".into()),
+            title: "Midnight City".into(),
+            artists: Vec::new(),
+            subtitle: "M83".into(),
+            album_name: "Hurry Up, We're Dreaming".into(),
+            album_id: None,
+            show_id: None,
+            art_url: None,
+            art_small: None,
+            duration_ms: 240_000,
+            position_ms,
+            playing: true,
+            loading: false,
+            shuffle: false,
+            repeat: RepeatMode::Off,
+            volume_percent: 50,
+            can_control: true,
+            can_set_volume: true,
+            is_episode: false,
+            resuming: false,
+        });
+        app
+    }
+
+    fn share_test_lyrics() -> crate::lyrics::Lyrics {
+        crate::lyrics::Lyrics {
+            lines: vec![
+                crate::lyrics::Line {
+                    at_ms: Some(0),
+                    text: "Hold on".into(),
+                },
+                crate::lyrics::Line {
+                    at_ms: Some(20_000),
+                    text: "The night is cold".into(),
+                },
+            ],
+            synced: true,
+            instrumental: false,
+        }
+    }
+
+    #[test]
+    fn the_share_card_takes_the_sung_line_and_follows_the_lyrics_offset() {
+        let mut app = share_test_app("share-card-line", 30_000);
+        app.lyrics = Loadable::Loaded(Some(share_test_lyrics()));
+        let card = app.lyric_card().expect("the track has lyrics");
+        assert_eq!(card.line, "The night is cold");
+        assert_eq!(card.title, "Midnight City");
+        assert_eq!(card.artist, "M83");
+        assert_eq!(card.album, "Hurry Up, We're Dreaming");
+
+        // A positive offset shows lines later, so at 30 s the first line
+        // is still the one being sung at 5 s.
+        app.settings.lyrics_offset_ms = 25_000;
+        let card = app.lyric_card().expect("the track still has lyrics");
+        assert_eq!(card.line, "Hold on");
+
+        // A stale or blank lyric set has nothing to share.
+        app.lyrics = Loadable::Loaded(None);
+        assert!(app.lyric_card().is_none());
+        app.settings.lyrics_offset_ms = 0;
+        app.share_lyric_card(crate::share_card::Destination::Clipboard);
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("No lyrics to share.")
+        );
+        assert!(!app.share_card.is_pending());
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_finished_lyric_card_copies_to_the_clipboard_on_the_next_frame() {
+        let ctx = egui::Context::default();
+        let mut app = share_test_app("share-card-copy", 25_000);
+        app.lyrics = Loadable::Loaded(Some(share_test_lyrics()));
+        let card = app.lyric_card().expect("the track has lyrics");
+        let request = app
+            .share_card
+            .start(crate::share_card::Destination::Clipboard, "");
+        let rendered = crate::share_card::render(&card, None).expect("a rendered card");
+
+        // A late answer for a share that was replaced is ignored.
+        app.handle_backend_events(vec![Event::LyricCardRendered {
+            request: request + 7,
+            result: Ok(rendered.clone()),
+        }]);
+        assert!(app.pending_copy_image.is_none());
+        assert!(app.toasts.is_empty());
+
+        app.handle_backend_events(vec![Event::LyricCardRendered {
+            request,
+            result: Ok(rendered.clone()),
+        }]);
+        assert_eq!(
+            app.pending_copy_image
+                .as_ref()
+                .map(|image| image.resolution()),
+            Some([crate::share_card::SIDE as usize; 2])
+        );
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Lyric card copied to the clipboard.")
+        );
+        assert!(!app.share_card.is_pending());
+
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            app.background_frame(&ctx);
+        });
+        let copied = output.platform_output.commands.iter().any(|command| {
+            matches!(
+                command,
+                egui::OutputCommand::CopyImage(image)
+                    if image.resolution() == [crate::share_card::SIDE as usize; 2]
+            )
+        });
+        output.textures_delta.clear();
+        assert!(copied, "the card image reaches the clipboard command");
+        assert!(app.pending_copy_image.is_none(), "copied only once");
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_failed_or_saved_lyric_card_is_reported() {
+        let mut app = share_test_app("share-card-save", 0);
+        app.lyrics = Loadable::Loaded(Some(share_test_lyrics()));
+        let request = app
+            .share_card
+            .start(crate::share_card::Destination::File, "card.png");
+        app.handle_backend_events(vec![Event::LyricCardRendered {
+            request,
+            result: Err("renderer failed".into()),
+        }]);
+        let toast = app.toasts.last().expect("an error toast");
+        assert_eq!(toast.kind, ToastKind::Error);
+        assert_eq!(toast.message, "Couldn't make the lyric card.");
+
+        app.handle_backend_events(vec![Event::LyricCardSaved(Ok(Some(
+            std::path::PathBuf::from("C:/out/Midnight City - fastify++.png"),
+        )))]);
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Lyric card saved to C:/out/Midnight City - fastify++.png")
+        );
+
+        app.handle_backend_events(vec![Event::LyricCardSaved(Err("disk full".into()))]);
+        let toast = app.toasts.last().expect("an error toast");
+        assert_eq!(toast.kind, ToastKind::Error);
+        assert_eq!(toast.message, "Couldn't save the lyric card.");
+
+        // Cancelling the save dialog says nothing.
+        let count = app.toasts.len();
+        app.handle_backend_events(vec![Event::LyricCardSaved(Ok(None))]);
+        assert_eq!(app.toasts.len(), count);
         app.backend.shutdown();
     }
 }

@@ -4355,3 +4355,33 @@ msgstr "Nascondi pause strumentali"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Nasconde le righe sincronizzate senza parole, come le pause strumentali."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Condividi la scheda del testo"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Copia immagine"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Salva come PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Salva la scheda del testo"
+#: src/app.rs
+msgid "PNG image"
+msgstr "Immagine PNG"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Nessun testo da condividere."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Impossibile creare la scheda del testo."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Scheda del testo copiata negli appunti."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Scheda del testo salvata in {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Impossibile salvare la scheda del testo."

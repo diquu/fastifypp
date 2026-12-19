@@ -4315,3 +4315,33 @@ msgstr "D?lj instrumentala pauser"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "D?lj tidsinst?llda rader utan ord, som instrumentala pauser."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Dela låttextkort"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Kopiera bild"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Spara som PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Spara låttextkort"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG-bild"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Ingen låttext att dela."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Kunde inte skapa låttextkortet."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Låttextkortet kopierades till urklipp."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Låttextkortet sparades till {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Kunde inte spara låttextkortet."

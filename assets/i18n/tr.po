@@ -4334,3 +4334,33 @@ msgstr "Enstr?mantal aralar? gizle"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Enstr?mantal aralar gibi s?zs?z zamanl? sat?rlar? gizler."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Şarkı sözü kartını paylaş"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Görüntüyü kopyala"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "PNG olarak kaydet…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Şarkı sözü kartını kaydet"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG görüntüsü"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Paylaşılacak şarkı sözü yok."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Şarkı sözü kartı oluşturulamadı."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Şarkı sözü kartı panoya kopyalandı."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Şarkı sözü kartı {path} konumuna kaydedildi"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Şarkı sözü kartı kaydedilemedi."

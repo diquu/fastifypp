@@ -4326,3 +4326,33 @@ msgstr "??????"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "????????????????????????????"
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "歌詞カードを共有"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "画像をコピー"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "PNG として保存…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "歌詞カードを保存"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG 画像"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "共有する歌詞がありません。"
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "歌詞カードを作成できませんでした。"
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "歌詞カードをクリップボードにコピーしました。"
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "歌詞カードを {path} に保存しました"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "歌詞カードを保存できませんでした。"

@@ -1172,7 +1172,7 @@ fn blurred_image(
 }
 
 /// Decodes artwork, within the same bounds as every other decode here.
-fn decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     if bytes.len() > MAX_ART_BYTES {
         return Err("artwork is too large".to_string());
     }

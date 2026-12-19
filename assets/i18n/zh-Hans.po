@@ -4189,3 +4189,33 @@ msgstr "????"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "???????????????"
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "分享歌词卡片"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "复制图片"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "另存为 PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "保存歌词卡片"
+#: src/app.rs
+msgid "PNG image"
+msgstr "PNG 图片"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "没有可分享的歌词。"
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "无法生成歌词卡片。"
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "歌词卡片已复制到剪贴板。"
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "歌词卡片已保存至 {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "无法保存歌词卡片。"

@@ -4369,3 +4369,33 @@ msgstr "Ukryj przerwy instrumentalne"
 #: src/ui/settings.rs
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Ukrywa zsynchronizowane wiersze bez s??w, takie jak przerwy instrumentalne."
+#: src/ui/lyrics.rs
+msgid "Share lyric card"
+msgstr "Udostępnij kartę tekstu"
+#: src/ui/lyrics.rs
+msgid "Copy image"
+msgstr "Kopiuj obraz"
+#: src/ui/lyrics.rs
+msgid "Save as PNG…"
+msgstr "Zapisz jako PNG…"
+#: src/app.rs
+msgid "Save lyric card"
+msgstr "Zapisz kartę tekstu"
+#: src/app.rs
+msgid "PNG image"
+msgstr "Obraz PNG"
+#: src/app.rs
+msgid "No lyrics to share."
+msgstr "Brak tekstu do udostępnienia."
+#: src/app.rs
+msgid "Couldn't make the lyric card."
+msgstr "Nie udało się utworzyć karty tekstu."
+#: src/app.rs
+msgid "Lyric card copied to the clipboard."
+msgstr "Karta tekstu skopiowana do schowka."
+#: src/app.rs
+msgid "Lyric card saved to {path}"
+msgstr "Karta tekstu zapisana w {path}"
+#: src/app.rs
+msgid "Couldn't save the lyric card."
+msgstr "Nie udało się zapisać karty tekstu."
