@@ -324,7 +324,10 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64, locale: Locale) -> ser
         .as_deref()
         .filter(|url| url.starts_with("https://"))
     {
-        assets.insert("large_image".into(), serde_json::json!(art));
+        assets.insert(
+            "large_image".into(),
+            serde_json::json!(discord_art_url(art)),
+        );
         if !track.album.is_empty() {
             assets.insert(
                 "large_text".into(),
@@ -363,6 +366,20 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64, locale: Locale) -> ser
     }));
     activity["buttons"] = serde_json::json!(buttons);
     activity
+}
+
+/// Spotify serves the same covers from this host, on the Fastly CDN and
+/// certificate chain the small jsDelivr logo already loads through. Covers
+/// sent as `i.scdn.co` links reach Discord's media proxy as `mp:external/...`
+/// assets but can come back blank in the client.
+const SPOTIFY_ART_HOST: &str = "image-cdn-fa.spotifycdn.com";
+
+/// Spotify art for Discord's external-asset proxy. Other hosts are left alone.
+fn discord_art_url(url: &str) -> String {
+    match url.strip_prefix("https://i.scdn.co/") {
+        Some(rest) => format!("https://{SPOTIFY_ART_HOST}/{rest}"),
+        None => url.to_string(),
+    }
 }
 
 fn spotify_url(uri: &str) -> Option<String> {
@@ -432,6 +449,30 @@ mod tests {
         );
         assert_eq!(card["buttons"][1]["label"], "Get fastify++");
         assert_eq!(card["buttons"][1]["url"], GET_URL);
+    }
+
+    #[test]
+    fn spotify_art_uses_the_image_host_discord_fetches() {
+        let mut track = track();
+        track.art_url =
+            Some("https://i.scdn.co/image/ab67616d0000b273308fa2daca7957cc1651faad".into());
+        let card = activity(&track, 30_000, 1_700_000_000_000, Locale::English);
+        assert_eq!(
+            card["assets"]["large_image"],
+            "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273308fa2daca7957cc1651faad"
+        );
+        assert_eq!(
+            discord_art_url("https://i.scdn.co/image/abc?size=large"),
+            "https://image-cdn-fa.spotifycdn.com/image/abc?size=large"
+        );
+        assert_eq!(
+            discord_art_url("https://image-cdn-ak.spotifycdn.com/image/abc"),
+            "https://image-cdn-ak.spotifycdn.com/image/abc"
+        );
+        assert_eq!(
+            discord_art_url("https://i.scdn.co.evil.example/image/abc"),
+            "https://i.scdn.co.evil.example/image/abc"
+        );
     }
 
     #[test]

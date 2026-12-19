@@ -54,9 +54,13 @@
   volume** off, so tracks keep their mastered loudness instead of the quieter 160 kbps default.
 - **Discord Rich Presence.** While the Discord desktop app is running, your profile shows the
   song, artists, album art, elapsed time, and a link back to the track, with a pause badge when
-  playback is paused. It talks to Discord over its local IPC socket only. Set
-  `FASTIFYPP_DISCORD_RPC=0` to turn it off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own
-  Discord application.
+  playback is paused. It talks to Discord over its local IPC socket only. Spotify covers are
+  sent through `image-cdn-fa.spotifycdn.com` because Discord's external-asset proxy can leave
+  `i.scdn.co` covers blank. If a second "Listening to Spotify" card appears, it comes from
+  Discord's connected Spotify account rather than fastify++: turn off **Display Spotify as your
+  status** under Discord's **Settings > Connections > Spotify** (or the matching Spotify status
+  toggle in the Discord client you use). Set `FASTIFYPP_DISCORD_RPC=0` to turn fastify++'s
+  presence off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own Discord application.
 
 ## Your music, on your desktop
 
