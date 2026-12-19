@@ -9659,6 +9659,81 @@ impl App {
                     );
                 }
             },
+            ApiResponse::PlaylistSorted { id, result } => {
+                self.playlist_busy = false;
+                match result {
+                    Ok(()) => {
+                        self.toast(gettext(self.locale, "Playlist sorted"));
+                        self.reload(Page::Playlist(id));
+                    }
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't sort the playlist: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
+                }
+            }
+            ApiResponse::PlaylistDuplicatesRemoved { id, result } => {
+                self.playlist_busy = false;
+                match result {
+                    Ok(0) => {
+                        self.toast(gettext(self.locale, "No duplicate songs in this playlist"));
+                    }
+                    Ok(_) => {
+                        self.toast(gettext(self.locale, "Duplicate songs removed"));
+                        self.reload(Page::Playlist(id));
+                    }
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't remove duplicates: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
+                }
+            }
+            ApiResponse::PlaylistDuplicated { source_id, result } => {
+                self.playlist_busy = false;
+                match result {
+                    Ok(playlist) => {
+                        self.toast(gettext(self.locale, "Playlist duplicated"));
+                        self.open(Page::Playlist(playlist.id.clone()));
+                        self.load_playlists();
+                    }
+                    Err(error) => {
+                        let _ = source_id;
+                        self.toast_error(
+                            // Translators: {error} is an error message.
+                            gettext(self.locale, "Couldn't duplicate the playlist: {error}")
+                                .replace("{error}", &error.to_string()),
+                        );
+                    }
+                }
+            }
+            ApiResponse::PlaylistMerged {
+                source_id,
+                target_id,
+                target_name,
+                result,
+            } => {
+                self.playlist_busy = false;
+                let _ = source_id;
+                match result {
+                    Ok(0) => {
+                        self.toast(gettext(self.locale, "The playlist has no songs"));
+                    }
+                    Ok(_) => {
+                        self.toast(
+                            gettext(self.locale, "Songs added to {playlist}")
+                                .replace("{playlist}", &target_name),
+                        );
+                        self.reload(Page::Playlist(target_id));
+                    }
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't merge the playlists: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
+                }
+            }
             ApiResponse::SavedTracks {
                 offset,
                 generation,
@@ -13781,6 +13856,42 @@ impl App {
                 items,
             } => {
                 self.request_playlist_add(playlist_id, playlist_name, items, None);
+            }
+            Action::AddToPlaylists { playlists, items } => {
+                for (playlist_id, playlist_name) in playlists {
+                    self.request_playlist_add(playlist_id, playlist_name, items.clone(), None);
+                }
+            }
+            Action::SortPlaylist { playlist_id, sort } => {
+                self.playlist_busy = true;
+                self.backend.api(ApiRequest::SortPlaylist {
+                    id: playlist_id,
+                    sort,
+                });
+            }
+            Action::RemovePlaylistDuplicates(id) => {
+                self.playlist_busy = true;
+                self.backend
+                    .api(ApiRequest::RemovePlaylistDuplicates { id });
+            }
+            Action::DuplicatePlaylist { playlist_id, name } => {
+                self.playlist_busy = true;
+                self.backend.api(ApiRequest::DuplicatePlaylist {
+                    id: playlist_id,
+                    name,
+                });
+            }
+            Action::MergePlaylists {
+                source_id,
+                target_id,
+                target_name,
+            } => {
+                self.playlist_busy = true;
+                self.backend.api(ApiRequest::MergePlaylists {
+                    source_id,
+                    target_id,
+                    target_name,
+                });
             }
             Action::InsertInPlaylist {
                 playlist_id,
@@ -31528,6 +31639,119 @@ mod tests {
         app.receive_playlist_cache_stored("alice", "best", generation, "new", true);
         assert_eq!(app.playlist_pages["best"].cache_saved_through, Some(2));
         assert_eq!(app.library.playlists.get().unwrap()[0].track_total(), 2);
+    }
+
+    #[test]
+    fn playlist_tools_actions_reach_the_backend() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        let ctx = egui::Context::default();
+        app.apply(
+            Action::SortPlaylist {
+                playlist_id: "pl1".into(),
+                sort: crate::playlist_tools::PlaylistSort::Title,
+            },
+            &ctx,
+        );
+        app.apply(Action::RemovePlaylistDuplicates("pl1".into()), &ctx);
+        app.apply(
+            Action::DuplicatePlaylist {
+                playlist_id: "pl1".into(),
+                name: "Copy of Mix".into(),
+            },
+            &ctx,
+        );
+        app.apply(
+            Action::MergePlaylists {
+                source_id: "pl1".into(),
+                target_id: "pl2".into(),
+                target_name: "Target".into(),
+            },
+            &ctx,
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            sent.as_slice(),
+            [
+                crate::backend::ApiRequest::SortPlaylist {
+                    id,
+                    sort: crate::playlist_tools::PlaylistSort::Title,
+                },
+                crate::backend::ApiRequest::RemovePlaylistDuplicates { id: removed },
+                crate::backend::ApiRequest::DuplicatePlaylist {
+                    id: duplicated,
+                    name,
+                },
+                crate::backend::ApiRequest::MergePlaylists {
+                    source_id,
+                    target_id,
+                    target_name,
+                },
+            ] if id == "pl1"
+                && removed == "pl1"
+                && duplicated == "pl1"
+                && name == "Copy of Mix"
+                && source_id == "pl1"
+                && target_id == "pl2"
+                && target_name == "Target"
+        ));
+        assert!(app.playlist_busy);
+    }
+
+    #[test]
+    fn adding_a_selection_to_several_playlists_adds_it_to_each() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.user = Some(crate::api::models::User {
+            id: "me".into(),
+            ..Default::default()
+        });
+        let ctx = egui::Context::default();
+        for (id, name) in [("a", "Alpha"), ("b", "Beta")] {
+            app.playlist_pages.insert(
+                id.into(),
+                PlaylistPage {
+                    playlist: Loadable::Loaded(Playlist {
+                        id: id.into(),
+                        name: name.into(),
+                        owner: crate::api::models::Owner {
+                            id: Some("me".into()),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }),
+                    items: PagedList {
+                        total: Some(0),
+                        next_offset: None,
+                        loaded_once: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            );
+        }
+        let item = cached_playlist_row("spotify:track:new")
+            .playable()
+            .unwrap()
+            .clone();
+        app.apply(
+            Action::AddToPlaylists {
+                playlists: vec![("a".into(), "Alpha".into()), ("b".into(), "Beta".into())],
+                items: vec![item],
+            },
+            &ctx,
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        let targets: Vec<&str> = sent
+            .iter()
+            .filter_map(|request| match request {
+                crate::backend::ApiRequest::AddToPlaylist { playlist_id, .. } => {
+                    Some(playlist_id.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(targets, ["a", "b"]);
     }
 
     #[test]

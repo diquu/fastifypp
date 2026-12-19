@@ -4185,3 +4185,61 @@ msgstr ""
 #: src/app.rs
 msgid "Couldn't save the lyric card."
 msgstr ""
+
+#: src/ui/widgets.rs
+msgid "Playlist tools"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Sort by title"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Sort by artist"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Sort by album"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Remove duplicates"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Duplicate playlist"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Merge into another playlist"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Add to several playlists"
+msgstr ""
+#: src/ui/widgets.rs
+msgid "Copy of {name}"
+msgstr ""
+#: src/app.rs
+msgid "Playlist sorted"
+msgstr ""
+#: src/app.rs
+msgid "No duplicate songs in this playlist"
+msgstr ""
+#: src/app.rs
+msgid "Duplicate songs removed"
+msgstr ""
+#: src/app.rs
+msgid "Playlist duplicated"
+msgstr ""
+#: src/app.rs
+msgid "Couldn't sort the playlist: {error}"
+msgstr ""
+#: src/app.rs
+msgid "Couldn't remove duplicates: {error}"
+msgstr ""
+#: src/app.rs
+msgid "Couldn't duplicate the playlist: {error}"
+msgstr ""
+#: src/app.rs
+msgid "Couldn't merge the playlists: {error}"
+msgstr ""
+#: src/app.rs
+msgid "Songs added to {playlist}"
+msgstr ""
+#: src/app.rs
+msgid "The playlist has no songs"
+msgstr ""

@@ -4364,3 +4364,61 @@ msgstr "Şarkı sözü kartı {path} konumuna kaydedildi"
 #: src/app.rs
 msgid "Couldn't save the lyric card."
 msgstr "Şarkı sözü kartı kaydedilemedi."
+
+#: src/ui/widgets.rs
+msgid "Playlist tools"
+msgstr "?alma listesi ara?lar?"
+#: src/ui/widgets.rs
+msgid "Sort by title"
+msgstr "Ba?l??a g?re s?rala"
+#: src/ui/widgets.rs
+msgid "Sort by artist"
+msgstr "Sanat??ya g?re s?rala"
+#: src/ui/widgets.rs
+msgid "Sort by album"
+msgstr "Alb?me g?re s?rala"
+#: src/ui/widgets.rs
+msgid "Remove duplicates"
+msgstr "Yinelenenleri kald?r"
+#: src/ui/widgets.rs
+msgid "Duplicate playlist"
+msgstr "?alma listesini ?o?alt"
+#: src/ui/widgets.rs
+msgid "Merge into another playlist"
+msgstr "Ba?ka bir ?alma listesiyle birle?tir"
+#: src/ui/widgets.rs
+msgid "Add to several playlists"
+msgstr "Birden ?ok ?alma listesine ekle"
+#: src/ui/widgets.rs
+msgid "Copy of {name}"
+msgstr "{name} kopyas?"
+#: src/app.rs
+msgid "Playlist sorted"
+msgstr "?alma listesi s?raland?"
+#: src/app.rs
+msgid "No duplicate songs in this playlist"
+msgstr "Bu ?alma listesinde yinelenen ?ark? yok"
+#: src/app.rs
+msgid "Duplicate songs removed"
+msgstr "Yinelenen ?ark?lar kald?r?ld?"
+#: src/app.rs
+msgid "Playlist duplicated"
+msgstr "?alma listesi ?o?alt?ld?"
+#: src/app.rs
+msgid "Couldn't sort the playlist: {error}"
+msgstr "?alma listesi s?ralanamad?: {error}"
+#: src/app.rs
+msgid "Couldn't remove duplicates: {error}"
+msgstr "Yinelenenler kald?r?lamad?: {error}"
+#: src/app.rs
+msgid "Couldn't duplicate the playlist: {error}"
+msgstr "?alma listesi ?o?alt?lamad?: {error}"
+#: src/app.rs
+msgid "Couldn't merge the playlists: {error}"
+msgstr "?alma listeleri birle?tirilemedi: {error}"
+#: src/app.rs
+msgid "Songs added to {playlist}"
+msgstr "{playlist} listesine ?ark?lar eklendi"
+#: src/app.rs
+msgid "The playlist has no songs"
+msgstr "Bu ?alma listesinde ?ark? yok"

@@ -18,6 +18,7 @@ use tokio::sync::Semaphore;
 use super::ApiSource;
 use super::models::*;
 use crate::http::Http;
+use crate::playlist_tools::{self, PlaylistSort};
 
 const BASE_URL: &str = "https://api.spotify.com/v1";
 const MAX_IN_FLIGHT: usize = 6;
@@ -1106,6 +1107,104 @@ impl ApiClient {
         value
             .and_then(|value| serde_json::from_value::<SnapshotId>(value).ok())
             .and_then(|snapshot| snapshot.snapshot_id)
+    }
+
+    /// Every entry of a playlist, in server order, with an empty slot where
+    /// Spotify no longer resolves one. Positions stay valid for removal and
+    /// reordering.
+    pub async fn all_playlist_items(&self, id: &str) -> Result<Vec<Option<PlayableItem>>> {
+        let mut entries = Vec::new();
+        let mut offset = 0;
+        loop {
+            let page = self.playlist_items(id, offset, 50).await?;
+            let next = page.next_offset();
+            entries.extend(
+                page.items
+                    .into_iter()
+                    .map(|entry| entry.playable().cloned()),
+            );
+            let Some(next) = next else {
+                break;
+            };
+            offset = next;
+        }
+        Ok(entries)
+    }
+
+    /// Puts a playlist in the chosen order, one move per entry.
+    pub async fn sort_playlist(&self, id: &str, sort: PlaylistSort) -> Result<()> {
+        let items = self.all_playlist_items(id).await?;
+        for (from, insert_before) in playlist_tools::sort_moves(&items, sort) {
+            self.reorder_playlist(id, from, insert_before, None).await?;
+        }
+        Ok(())
+    }
+
+    /// Removes every copy of a song after its first. Entries go highest
+    /// position first in batches of 100, so one removal never shifts a
+    /// position still to be removed. Returns how many entries went.
+    pub async fn remove_playlist_duplicates(&self, id: &str) -> Result<u32> {
+        let items = self.all_playlist_items(id).await?;
+        let removals = playlist_tools::duplicate_removals(&items);
+        for chunk in removals.chunks(100) {
+            let mut entries: Vec<(String, Vec<u32>)> = Vec::new();
+            for (position, uri) in chunk {
+                match entries.iter_mut().find(|(existing, _)| existing == uri) {
+                    Some((_, positions)) => positions.push(*position),
+                    None => entries.push((uri.clone(), vec![*position])),
+                }
+            }
+            self.remove_playlist_items_at(id, &entries, None).await?;
+        }
+        Ok(removals.len() as u32)
+    }
+
+    /// Copies every playable entry into a new playlist of this name.
+    pub async fn duplicate_playlist(&self, id: &str, name: &str) -> Result<Playlist> {
+        let items = self.all_playlist_items(id).await?;
+        let uris = playlist_tools::playable_uris(&items);
+        let playlist = self.create_playlist(name, false, "").await?;
+        for chunk in uris.chunks(100) {
+            self.add_playlist_items(&playlist.id, chunk, None).await?;
+        }
+        Ok(playlist)
+    }
+
+    /// Appends every playable entry of `source` to `target`, returning how
+    /// many songs were added.
+    pub async fn merge_playlists(&self, source: &str, target: &str) -> Result<u32> {
+        let items = self.all_playlist_items(source).await?;
+        let uris = playlist_tools::playable_uris(&items);
+        for chunk in uris.chunks(100) {
+            self.add_playlist_items(target, chunk, None).await?;
+        }
+        Ok(uris.len() as u32)
+    }
+
+    /// Removes named copies of songs from a playlist by their positions.
+    async fn remove_playlist_items_at(
+        &self,
+        id: &str,
+        entries: &[(String, Vec<u32>)],
+        snapshot_id: Option<&str>,
+    ) -> Result<Option<String>> {
+        let items: Vec<Value> = entries
+            .iter()
+            .map(|(uri, positions)| json!({ "uri": uri, "positions": positions }))
+            .collect();
+        let mut body = json!({ "items": items });
+        if let Some(snapshot) = snapshot_id {
+            body["snapshot_id"] = json!(snapshot);
+        }
+        let value = self
+            .write(
+                Method::DELETE,
+                &format!("/playlists/{id}/items"),
+                &[],
+                Some(&body),
+            )
+            .await?;
+        Ok(Self::snapshot(value))
     }
 
     pub async fn follow_playlist(&self, id: &str) -> Result<()> {

@@ -1267,6 +1267,29 @@ pub enum Action {
         playlist_name: String,
         items: Vec<PlayableItem>,
     },
+    /// Add a selection to several playlists at once.
+    AddToPlaylists {
+        playlists: Vec<(String, String)>,
+        items: Vec<PlayableItem>,
+    },
+    /// Rewrite an owned playlist into the chosen order.
+    SortPlaylist {
+        playlist_id: String,
+        sort: crate::playlist_tools::PlaylistSort,
+    },
+    /// Remove every copy of a song after its first in an owned playlist.
+    RemovePlaylistDuplicates(String),
+    /// Copy every song into a new playlist of this name.
+    DuplicatePlaylist {
+        playlist_id: String,
+        name: String,
+    },
+    /// Append every song of `source_id` to `target_id`.
+    MergePlaylists {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+    },
     /// Copy dragged songs into an open playlist at an absolute position.
     InsertInPlaylist {
         playlist_id: String,

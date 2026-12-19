@@ -691,6 +691,7 @@ pub fn picked_menu(
         });
     }
     add_to_playlist_menu(ui, app, songs);
+    add_to_playlists_menu(ui, app, songs);
 }
 
 fn add_to_playlist_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableItem]) {
@@ -721,6 +722,65 @@ fn add_to_playlist_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableIte
     }
 }
 
+fn add_to_playlists_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableItem]) {
+    let query_id = ui.ui().make_persistent_id("add-to-playlists-query");
+    let checks_id = ui.ui().make_persistent_id("add-to-playlists-checks");
+    let palette = app.palette;
+    let opened = menu_submenu_with_field(
+        ui,
+        &palette,
+        Some(Icon::ListPlus),
+        &gettext(app.locale, "Add to several playlists"),
+        |ui| {
+            let frame = ui.ctx().cumulative_frame_nr();
+            let previous = ui
+                .data(|data| data.get_temp::<(u64, String)>(query_id))
+                .filter(|(last_frame, _)| frame.saturating_sub(*last_frame) <= 1);
+            let fresh = previous.is_none();
+            let mut query = previous.map(|(_, query)| query).unwrap_or_default();
+            let mut checks = ui
+                .data(|data| data.get_temp::<PlaylistChecks>(checks_id))
+                .unwrap_or_else(PlaylistChecks::selection);
+            let before = app.actions.len();
+            let field = playlist_picker(ui, app, items, &mut query, Some(&mut checks));
+            if fresh {
+                field.request_focus();
+            }
+            picker_separator(ui, &palette);
+            let done = ui
+                .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                })
+                .inner
+                .clicked();
+            if done {
+                if checks.liked {
+                    app.actions.push(Action::SetSavedMany {
+                        uris: items.iter().map(|item| item.uri().to_string()).collect(),
+                        saved: true,
+                    });
+                }
+                if let Some(action) = checks.changes_for(app, items) {
+                    app.actions.push(action);
+                }
+            }
+            ui.data_mut(|data| {
+                data.insert_temp(query_id, (frame, query));
+                data.insert_temp(checks_id, checks);
+            });
+            if done || app.actions.len() > before {
+                ui.close();
+            }
+        },
+    );
+    if opened.is_none() {
+        ui.ui().data_mut(|data| {
+            data.remove::<(u64, String)>(query_id);
+            data.remove::<PlaylistChecks>(checks_id);
+        });
+    }
+}
+
 /// The heart's choices while its menu is open: whether the playing song
 /// stays in Liked Songs and which playlists should hold it. Nothing changes
 /// until Done.
@@ -735,6 +795,10 @@ pub(crate) struct PlaylistChecks {
     /// out of one, and adding to one first looks for it there.
     unread: std::collections::BTreeSet<String>,
     chosen: std::collections::BTreeSet<String>,
+    /// A selection of several songs, with no membership to compare: every
+    /// playlist starts unchecked and Done adds the selection to the checked
+    /// ones.
+    multi: bool,
 }
 
 /// The mark at the end of a checklist row.
@@ -768,13 +832,26 @@ impl PlaylistChecks {
             chosen: holding.clone(),
             holding,
             unread,
+            multi: false,
+        }
+    }
+
+    /// Several songs, with every playlist unchecked until picked.
+    pub(crate) fn selection() -> Self {
+        Self {
+            uri: String::new(),
+            liked: false,
+            holding: std::collections::BTreeSet::new(),
+            unread: std::collections::BTreeSet::new(),
+            chosen: std::collections::BTreeSet::new(),
+            multi: true,
         }
     }
 
     pub(crate) fn mark(&self, id: &str) -> Mark {
         if self.chosen.contains(id) {
             Mark::Checked
-        } else if self.unread.contains(id) {
+        } else if !self.multi && self.unread.contains(id) {
             Mark::Unknown
         } else {
             Mark::Unchecked
@@ -808,6 +885,26 @@ impl PlaylistChecks {
             add,
             remove,
         })
+    }
+
+    /// What Done asks for a selection of songs: add all of them to each
+    /// checked playlist. None when no playlist is checked.
+    pub(crate) fn changes_for(&self, app: &App, items: &[PlayableItem]) -> Option<Action> {
+        if self.multi {
+            let playlists: Vec<(String, String)> = app
+                .editable_playlists()
+                .into_iter()
+                .filter(|(id, _)| self.chosen.contains(id))
+                .collect();
+            if playlists.is_empty() {
+                return None;
+            }
+            return Some(Action::AddToPlaylists {
+                playlists,
+                items: items.to_vec(),
+            });
+        }
+        self.changes(app, items.first()?)
     }
 }
 
@@ -1461,6 +1558,89 @@ pub fn context_menu_items(
                     owned: true,
                 }));
         }
+        menu_separator(ui, &palette);
+        let _ = menu_submenu(
+            ui,
+            &palette,
+            Some(Icon::Settings),
+            &gettext(locale, "Playlist tools"),
+            |ui| {
+                ui.ui().set_min_width(220.0);
+                ui.ui().set_max_width(300.0);
+                for (label, sort) in [
+                    ("Sort by title", crate::playlist_tools::PlaylistSort::Title),
+                    (
+                        "Sort by artist",
+                        crate::playlist_tools::PlaylistSort::Artist,
+                    ),
+                    ("Sort by album", crate::playlist_tools::PlaylistSort::Album),
+                    (
+                        "Sort by duration",
+                        crate::playlist_tools::PlaylistSort::Duration,
+                    ),
+                ] {
+                    if menu_item(ui, &palette, Some(Icon::ListMusic), &gettext(locale, label)) {
+                        app.actions.push(Action::SortPlaylist {
+                            playlist_id: playlist.id.clone(),
+                            sort,
+                        });
+                    }
+                }
+                menu_separator(ui, &palette);
+                if menu_item(
+                    ui,
+                    &palette,
+                    Some(Icon::Minus),
+                    &gettext(locale, "Remove duplicates"),
+                ) {
+                    app.actions
+                        .push(Action::RemovePlaylistDuplicates(playlist.id.clone()));
+                }
+                if menu_item(
+                    ui,
+                    &palette,
+                    Some(Icon::Copy),
+                    &gettext(locale, "Duplicate playlist"),
+                ) {
+                    let name = gettext(locale, "Copy of {name}").replace("{name}", &playlist.name);
+                    app.actions.push(Action::DuplicatePlaylist {
+                        playlist_id: playlist.id.clone(),
+                        name,
+                    });
+                }
+                let targets: Vec<(String, String)> = app
+                    .editable_playlists()
+                    .into_iter()
+                    .filter(|(id, _)| *id != playlist.id)
+                    .collect();
+                let _ = menu_submenu(
+                    ui,
+                    &palette,
+                    Some(Icon::ListPlus),
+                    &gettext(locale, "Merge into another playlist"),
+                    |ui| {
+                        ui.ui().set_min_width(220.0);
+                        ui.ui().set_max_width(300.0);
+                        if targets.is_empty() {
+                            theme::subtle(
+                                ui.ui(),
+                                &palette,
+                                &gettext(locale, "No editable playlists"),
+                            );
+                        }
+                        for (id, name) in targets {
+                            if menu_item(ui, &palette, Some(Icon::ListMusic), &name) {
+                                app.actions.push(Action::MergePlaylists {
+                                    source_id: playlist.id.clone(),
+                                    target_id: id,
+                                    target_name: name,
+                                });
+                            }
+                        }
+                    },
+                );
+            },
+        );
     }
     menu_separator(ui, &palette);
     let radio = match kind {

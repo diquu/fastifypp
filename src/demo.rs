@@ -5802,6 +5802,88 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A selection opens the multi-add checklist with every playlist
+    /// unchecked; Done asks to add the whole selection to the checked ones.
+    #[test]
+    fn a_selection_can_be_added_to_several_playlists_from_its_checklist() {
+        use crate::ui::widgets::{Mark, PlaylistChecks};
+        use egui::accesskit::{Action as AccessibleAction, Role};
+
+        let (ctx, mut app) = accessible_app("playlist-selection-checklist");
+        app.backend.set_offline(true);
+        let owner = app.user_id().unwrap().to_string();
+        let make = |id: &str, name: &str| Playlist {
+            id: id.into(),
+            uri: format!("spotify:playlist:{id}"),
+            name: name.into(),
+            owner: crate::api::models::Owner {
+                id: Some(owner.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        app.library.playlists =
+            Loadable::Loaded(vec![make("drive", "Night drive"), make("day", "Daylight")]);
+        let items = vec![PlayableItem::Track(track(0)), PlayableItem::Track(track(1))];
+        let mut checks = PlaylistChecks::selection();
+        assert_eq!(checks.mark("drive"), Mark::Unchecked);
+        assert_eq!(checks.mark("day"), Mark::Unchecked);
+        assert!(
+            checks.changes_for(&app, &items).is_none(),
+            "nothing picked yet"
+        );
+
+        let mut query = String::new();
+        let mut draw = |app: &mut App, checks: &mut PlaylistChecks, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(760.0, 620.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    crate::ui::widgets::playlist_picker(ui, app, &items, &mut query, Some(checks));
+                },
+            );
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let tree = draw(&mut app, &mut checks, vec![]);
+        for name in ["Night drive", "Daylight"] {
+            let row = accessible_node(&tree, name, Role::CheckBox);
+            draw(
+                &mut app,
+                &mut checks,
+                vec![accessible_action(row, AccessibleAction::Click, None)],
+            );
+        }
+        let tree = draw(&mut app, &mut checks, vec![]);
+        for name in ["Night drive", "Daylight"] {
+            let id = accessible_node(&tree, name, Role::CheckBox);
+            let node = &tree.nodes.iter().find(|(node, _)| *node == id).unwrap().1;
+            assert_eq!(
+                node.toggled(),
+                Some(egui::accesskit::Toggled::True),
+                "{name}"
+            );
+        }
+        let action = checks.changes_for(&app, &items);
+        assert!(matches!(
+            action,
+            Some(crate::model::Action::AddToPlaylists { playlists, items: chosen })
+                if playlists
+                    == [
+                        ("drive".to_string(), "Night drive".to_string()),
+                        ("day".to_string(), "Daylight".to_string()),
+                    ]
+                    && chosen == items
+        ));
+        app.backend.shutdown();
+    }
+
     /// The player bar's heart applies its checks on Done, asking about each
     /// playlist it adds to, and a click outside drops them unapplied.
     #[test]

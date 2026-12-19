@@ -265,6 +265,22 @@ pub enum ApiRequest {
         public: bool,
         description: String,
     },
+    SortPlaylist {
+        id: String,
+        sort: crate::playlist_tools::PlaylistSort,
+    },
+    RemovePlaylistDuplicates {
+        id: String,
+    },
+    DuplicatePlaylist {
+        id: String,
+        name: String,
+    },
+    MergePlaylists {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+    },
     UploadPlaylistCover {
         id: String,
         request: u64,
@@ -535,6 +551,24 @@ pub enum ApiResponse {
         result: ApiResult<Page<PlaylistItem>>,
     },
     PlaylistCreated(ApiResult<Playlist>),
+    PlaylistSorted {
+        id: String,
+        result: ApiResult<()>,
+    },
+    PlaylistDuplicatesRemoved {
+        id: String,
+        result: ApiResult<u32>,
+    },
+    PlaylistDuplicated {
+        source_id: String,
+        result: ApiResult<Playlist>,
+    },
+    PlaylistMerged {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        result: ApiResult<u32>,
+    },
     PlaylistCoverUploaded {
         id: String,
         request: u64,
@@ -1590,6 +1624,10 @@ impl Backend {
             ApiRequest::AddToPlaylist { .. }
                 | ApiRequest::CheckPlaylistDuplicates { .. }
                 | ApiRequest::UpdatePlaylist { .. }
+                | ApiRequest::SortPlaylist { .. }
+                | ApiRequest::RemovePlaylistDuplicates { .. }
+                | ApiRequest::DuplicatePlaylist { .. }
+                | ApiRequest::MergePlaylists { .. }
         ) {
             self.playlist_add_requests
                 .lock()
@@ -5425,6 +5463,16 @@ fn operation_for(api: &ApiGateway, request: &ApiRequest) -> Operation {
         }
         ApiRequest::MyPlaylists { .. } => Operation::PlaylistLibrary,
         ApiRequest::CreatePlaylist { .. } => Operation::PlaylistCreation,
+        ApiRequest::SortPlaylist { id, .. }
+        | ApiRequest::RemovePlaylistDuplicates { id }
+        | ApiRequest::DuplicatePlaylist { id, .. } => {
+            Operation::PlaylistMutation(api.playlist_access(id))
+        }
+        ApiRequest::MergePlaylists {
+            source_id: _,
+            target_id,
+            ..
+        } => Operation::PlaylistMutation(api.playlist_access(target_id)),
         ApiRequest::MadeForYou { .. } | ApiRequest::SearchPlaylists { .. } => {
             Operation::PlaylistSearch
         }
@@ -5491,6 +5539,10 @@ fn observe_playlists(api: &ApiGateway, response: &ApiResponse) {
             ..
         }
         | ApiResponse::PlaylistCreated(Ok(playlist)) => api.observe_playlist(playlist),
+        ApiResponse::PlaylistDuplicated {
+            result: Ok(playlist),
+            ..
+        } => api.observe_playlist(playlist),
         ApiResponse::Search {
             result: Ok(results),
             ..
@@ -5527,6 +5579,23 @@ fn observe_playlists(api: &ApiGateway, response: &ApiResponse) {
         }
         | ApiResponse::PlaylistDuplicatesChecked {
             playlist_id: id,
+            result: Err(error),
+            ..
+        }
+        | ApiResponse::PlaylistSorted {
+            id,
+            result: Err(error),
+        }
+        | ApiResponse::PlaylistDuplicatesRemoved {
+            id,
+            result: Err(error),
+        }
+        | ApiResponse::PlaylistDuplicated {
+            source_id: id,
+            result: Err(error),
+        }
+        | ApiResponse::PlaylistMerged {
+            target_id: id,
             result: Err(error),
             ..
         }
@@ -6038,6 +6107,28 @@ async fn handle(
             public,
             description,
         } => ApiResponse::PlaylistCreated(routed!(create_playlist(&name, public, &description))),
+        ApiRequest::SortPlaylist { id, sort } => ApiResponse::PlaylistSorted {
+            result: routed!(sort_playlist(&id, sort)),
+            id,
+        },
+        ApiRequest::RemovePlaylistDuplicates { id } => ApiResponse::PlaylistDuplicatesRemoved {
+            result: routed!(remove_playlist_duplicates(&id)),
+            id,
+        },
+        ApiRequest::DuplicatePlaylist { id, name } => ApiResponse::PlaylistDuplicated {
+            result: routed!(duplicate_playlist(&id, &name)),
+            source_id: id,
+        },
+        ApiRequest::MergePlaylists {
+            source_id,
+            target_id,
+            target_name,
+        } => ApiResponse::PlaylistMerged {
+            result: routed!(merge_playlists(&source_id, &target_id)),
+            source_id,
+            target_id,
+            target_name,
+        },
         ApiRequest::UploadPlaylistCover {
             id,
             request,

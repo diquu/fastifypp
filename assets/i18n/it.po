@@ -4385,3 +4385,61 @@ msgstr "Scheda del testo salvata in {path}"
 #: src/app.rs
 msgid "Couldn't save the lyric card."
 msgstr "Impossibile salvare la scheda del testo."
+
+#: src/ui/widgets.rs
+msgid "Playlist tools"
+msgstr "Strumenti playlist"
+#: src/ui/widgets.rs
+msgid "Sort by title"
+msgstr "Ordina per titolo"
+#: src/ui/widgets.rs
+msgid "Sort by artist"
+msgstr "Ordina per artista"
+#: src/ui/widgets.rs
+msgid "Sort by album"
+msgstr "Ordina per album"
+#: src/ui/widgets.rs
+msgid "Remove duplicates"
+msgstr "Rimuovi duplicati"
+#: src/ui/widgets.rs
+msgid "Duplicate playlist"
+msgstr "Duplica playlist"
+#: src/ui/widgets.rs
+msgid "Merge into another playlist"
+msgstr "Unisci a un'altra playlist"
+#: src/ui/widgets.rs
+msgid "Add to several playlists"
+msgstr "Aggiungi a pi? playlist"
+#: src/ui/widgets.rs
+msgid "Copy of {name}"
+msgstr "Copia di {name}"
+#: src/app.rs
+msgid "Playlist sorted"
+msgstr "Playlist ordinata"
+#: src/app.rs
+msgid "No duplicate songs in this playlist"
+msgstr "Nessuna canzone duplicata in questa playlist"
+#: src/app.rs
+msgid "Duplicate songs removed"
+msgstr "Duplicati rimossi"
+#: src/app.rs
+msgid "Playlist duplicated"
+msgstr "Playlist duplicata"
+#: src/app.rs
+msgid "Couldn't sort the playlist: {error}"
+msgstr "Impossibile ordinare la playlist: {error}"
+#: src/app.rs
+msgid "Couldn't remove duplicates: {error}"
+msgstr "Impossibile rimuovere i duplicati: {error}"
+#: src/app.rs
+msgid "Couldn't duplicate the playlist: {error}"
+msgstr "Impossibile duplicare la playlist: {error}"
+#: src/app.rs
+msgid "Couldn't merge the playlists: {error}"
+msgstr "Impossibile unire le playlist: {error}"
+#: src/app.rs
+msgid "Songs added to {playlist}"
+msgstr "Canzoni aggiunte a {playlist}"
+#: src/app.rs
+msgid "The playlist has no songs"
+msgstr "Questa playlist non contiene canzoni"
