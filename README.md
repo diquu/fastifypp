@@ -29,8 +29,11 @@
   in frosted glass frames, with matching white fritted glass in the light palette.
 - **Liquid Lyrics-inspired karaoke.** The sung line sits in a glowing glass card. In the lyrics
   panel and full screen, each word fills in the direction it reads (right to left included)
-  with a flowing white-to-violet gradient, halo and glow, a gentle lift and pop on the word
-  being sung, a sweeping shimmer, and a flowing liquid underline with a bead of light.
+  at 60 fps with a flowing white-to-violet gradient, halo and glow, a gentle lift and pop on
+  the word being sung, and a glint riding the fill frontier. Timing follows syllables and the
+  pauses between words so long words linger and gaps hold the fill; the next line warms up
+  just before its timestamp, scrolls into place ahead of time, and a flowing liquid underline
+  carries a bead of light that ends with the line's own words rather than a long pause.
 - **Full-screen lyrics.** The playing art fills the window as a vivid blurred backdrop, slowly
   breathing behind drifting colour lights. Rows wrap and grow with the sung line, fade out
   smoothly at the viewport edges, and scroll with an eased follow. The cover and its title sit
@@ -41,11 +44,11 @@
   this fork builds on. EeveeSpotifyReincarnated is used strictly as a visual and UX reference;
   no GPL code was copied.
 - **Less clutter.** MilkDrop was removed completely (dependencies, modules, UI, tests, and
-  build pieces), and the background visualizer behind the player bar is gone. The Winamp mini
-  player keeps its own spectrum and oscilloscope displays.
+  build pieces), and the background visualizer behind the player bar is gone.
 - **Rebranded for the fork.** Binary and command are `fastifypp`, data folders use `fastify++`,
   and desktop integration IDs use the fork's name. Existing Spotifast installs are separate
-  applications and are not modified.
+  applications and are not modified. The app, window, tray, shortcuts and About use the new
+  black disc with three white wave arcs.
 - **Fuller sound.** Soloist defaults to its highest audio quality setting (up to Lossless where
   the account supports it; otherwise the best available 320 kbps stream) with **Normalize
   volume** off, so tracks keep their mastered loudness instead of the quieter 160 kbps default.
@@ -66,7 +69,6 @@
 | **Queue** | Add songs to the queue, or choose **Play next** to put a song or selection first when playing on this computer. |
 | **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. |
 | **Desktop controls** | Use keyboard shortcuts and media keys. Keep music playing from the tray when supported by your desktop and settings, and start fastify++ with your computer, with its window or in the tray. |
-| **Winamp mini player** | Use classic Winamp `.wsz` and WMP `.wmz` skins with an equalizer, playlist, and animated sound displays. |
 | **Settings and credits** | Adjust playback, appearance, storage, proxy, and update preferences. About shows version information, links, and full project credits. |
 
 ## Install and build
@@ -89,8 +91,9 @@ cargo install --git https://github.com/diquu/fastifypp --locked
 
 Windows users can instead run the NSIS installer attached to the
 [v0.1 release](https://github.com/diquu/fastifypp/releases/tag/v0.1). It installs for the
-current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, adds
-Start Menu and Desktop shortcuts, and registers an uninstaller in Windows Settings.
+current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, closes a
+running fastify++ copy if needed, adds Start Menu and Desktop shortcuts with the new icon,
+refreshes the Windows icon cache, and registers an uninstaller in Windows Settings.
 The installer is built from `packaging/windows/fastifypp.nsi` with NSIS 3.11.
 
 To try the interface with demo data and no Spotify account:
@@ -134,22 +137,13 @@ both using your computer's protected storage. See
 [Getting started](https://spotifast.rocks/getting-started/) for the full walkthrough
 and [How it connects](https://spotifast.rocks/how-it-connects/) for the details.
 
-## The Winamp mini player
-
-A classic look for your music, with Winamp 2 `.wsz` and Windows Media Player `.wmz` skins,
-an equalizer, a playlist, and animated sound displays. Switch with **Ctrl+M**
-(**Cmd+Shift+M** on macOS), the shrink button, or Settings.
-The spectrum analyser and oscilloscope also work in the collapsed title bar.
-
-<p align="center">
-  <img src="docs/assets/images/winamp.png" alt="The Winamp mini player with a built-in skin, equalizer, and playlist" width="320">
-</p>
-
 ## Lyrics
 
 Open the lyrics panel beside the player, or go full screen for a focused view with the cover
-and track heading. Lines with timing follow playback, can be clicked to seek, and fade into
-view near the edges. Scrolling by hand pauses following; **Follow** picks the song back up.
+and track heading. Lines with timing follow playback at 60 fps, can be clicked to seek, and
+fade into view near the edges. The next line warms up and scrolls into place just before it
+starts, and word fill follows the words' syllables and gaps instead of crawling through long
+instrumental breaks. Scrolling by hand pauses following; **Follow** picks the song back up.
 Lyrics come from Spotify when available, then from LRCLIB.
 
 ## Guides and help
@@ -188,7 +182,7 @@ guidelines that still apply to the shared core.
   glass interface, liquid karaoke lyrics, full-screen presentation, and About panel.
 - **Spotifast** by Carmine Paolino ([crmne/spotifast](https://github.com/crmne/spotifast)):
   the upstream application, native Rust/egui core, librespot playback, Spotify Connect,
-  Winamp mini player, localization, and documentation. MIT licensed.
+  localization, and documentation. MIT licensed.
 - **Hazy** by Astromations ([Astromations/Hazy](https://github.com/Astromations/Hazy)):
   visual direction inspiration: translucent surfaces, soft bloom, and violet accents.
   fastify++ contains no Hazy code.

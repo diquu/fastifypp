@@ -19,6 +19,7 @@ ManifestDPIAware true
 
 !define APP_NAME "fastify++"
 !define APP_EXE "fastifypp.exe"
+!define APP_ICON "fastify++.ico"
 !define APP_URL "https://github.com/diquu/fastifypp"
 !define APP_RELEASES "https://github.com/diquu/fastifypp/releases"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\fastifypp"
@@ -70,6 +71,8 @@ LangString RUN_APP ${LANG_ENGLISH} "Run ${APP_NAME}"
 LangString RUN_APP ${LANG_SPANISH} "Ejecutar ${APP_NAME}"
 LangString LINK_GITHUB ${LANG_ENGLISH} "${APP_NAME} on GitHub"
 LangString LINK_GITHUB ${LANG_SPANISH} "${APP_NAME} en GitHub"
+LangString CLOSE_RUNNING ${LANG_ENGLISH} "${APP_NAME} is running. Setup will close it to finish. Continue?"
+LangString CLOSE_RUNNING ${LANG_SPANISH} "${APP_NAME} esta en ejecucion. El instalador lo cerrara para terminar. Continuar?"
 LicenseLangString MUILicense ${LANG_ENGLISH} "..\..\LICENSE"
 LicenseLangString MUILicense ${LANG_SPANISH} "..\..\LICENSE"
 
@@ -79,21 +82,38 @@ Function .onInit
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 
+Function CloseRunningApp
+  nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq fastifypp.exe" /NH | find /I "fastifypp.exe"'
+  Pop $0
+  Pop $1
+  StrCmp $0 "0" 0 close_running_done
+  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(CLOSE_RUNNING)" /SD IDOK IDOK close_running_close IDCANCEL close_running_cancel
+close_running_cancel:
+  Abort
+close_running_close:
+  nsExec::Exec 'taskkill /IM fastifypp.exe /F'
+  Pop $0
+  Sleep 600
+close_running_done:
+FunctionEnd
+
 Function .onInstSuccess
   !insertmacro MUI_LANGDLL_SAVELANGUAGE
 FunctionEnd
 
 Section "fastify++" SecMain
   SectionIn RO
+  Call CloseRunningApp
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "..\..\target\release\fastifypp.exe"
+  File /oname=${APP_ICON} "spotifast.ico"
   File /oname=LICENSE "..\..\LICENSE"
   File /oname=README.md "..\..\README.md"
   WriteUninstaller "$INSTDIR\unins000.exe"
 
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" "${APP_NAME} - native Spotify client with liquid glass and karaoke lyrics"
-  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" "${APP_NAME} - native Spotify client with liquid glass and karaoke lyrics"
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_ICON}" 0 SW_SHOWNORMAL "" "${APP_NAME} - native Spotify client with liquid glass and karaoke lyrics"
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_ICON}" 0 SW_SHOWNORMAL "" "${APP_NAME} - native Spotify client with liquid glass and karaoke lyrics"
 
   WriteRegStr HKCU "${APP_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${APP_PATHS_KEY}" "" "$INSTDIR\${APP_EXE}"
@@ -115,14 +135,35 @@ Section "fastify++" SecMain
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 
   System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, p 0, p 0)'
+  nsExec::Exec 'ie4uinit.exe -ClearIconCache'
+  Pop $0
+  nsExec::Exec 'ie4uinit.exe -show'
+  Pop $0
 SectionEnd
 
 Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
 
+Function un.CloseRunningApp
+  nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq fastifypp.exe" /NH | find /I "fastifypp.exe"'
+  Pop $0
+  Pop $1
+  StrCmp $0 "0" 0 un_close_running_done
+  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(CLOSE_RUNNING)" /SD IDOK IDOK un_close_running_close IDCANCEL un_close_running_cancel
+un_close_running_cancel:
+  Abort
+un_close_running_close:
+  nsExec::Exec 'taskkill /IM fastifypp.exe /F'
+  Pop $0
+  Sleep 600
+un_close_running_done:
+FunctionEnd
+
 Section "Uninstall"
+  Call un.CloseRunningApp
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\${APP_ICON}"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\unins000.exe"
@@ -136,4 +177,8 @@ Section "Uninstall"
   DeleteRegKey HKCU "${APP_KEY}"
 
   System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, p 0, p 0)'
+  nsExec::Exec 'ie4uinit.exe -ClearIconCache'
+  Pop $0
+  nsExec::Exec 'ie4uinit.exe -show'
+  Pop $0
 SectionEnd

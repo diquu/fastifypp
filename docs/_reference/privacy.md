@@ -69,10 +69,17 @@ Spotifast connects only to the services below.
 - **Your local network.** Spotifast looks for Spotify Connect speakers over
   mDNS and talks to the ones you choose.
 - **Discord, when it is running.** fastify++ sends the playing song's title,
-  artists, album, cover URL, length and position to the Discord desktop app on
+  artists, album, cover URL, length and position, a localized activity name
+  ("music with fastify++" or its translation), a fastify++ logo URL, a pause
+  badge when playback is paused, and buttons linking to the track on Spotify
+  and to the fastify++ releases page on GitHub to the Discord desktop app on
   this computer, over Discord's local IPC socket. Discord then decides what to
-  show on your profile and to your friends; nothing goes to a fastify++ server.
-  Set `FASTIFYPP_DISCORD_RPC=0` before starting the app to turn this off.
+  show on your profile and to your friends, and fetches the image links
+  (including the logo from jsDelivr, which serves this repository's assets);
+  nothing goes to a fastify++ server. The card updates when the interface
+  language changes. Set `FASTIFYPP_DISCORD_RPC=0` before starting the app to
+  turn this off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own Discord
+  application.
 
 Links you open from the app, such as the Winamp Skin Museum or this website,
 open in your browser.

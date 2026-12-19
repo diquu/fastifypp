@@ -73,16 +73,37 @@ fn end_room(viewport: f32, synced: bool, line_height: f32, content_below: Option
     }
 }
 
-/// How long a line takes to light up or fade.
-const LIGHT_UP_SECONDS: f32 = 0.22;
+/// How long before its timestamp a line warms up, and how long the line
+/// before it settles back once the next one starts. Both come from the song
+/// clock, so the handoff stays in step after a seek or while paused.
+const LINE_LEAD_MS: u32 = 180;
+const LINE_SETTLE_MS: u32 = 160;
+/// How early the following line is brought to the sung position, so it is
+/// already in place when its first word lights.
+const SCROLL_LEAD_MS: u32 = 420;
+/// The karaoke fill and liquid effects redraw at 60 frames a second while
+/// the song plays.
+const LYRIC_FRAME_MS: u64 = 16;
+/// How long a line's own words take to sing, per weight unit, with a little
+/// slack for held notes and a floor for very short lines. Capping the fill at
+/// this instead of the next line's timestamp keeps a line from crawling
+/// through a long instrumental gap.
+const SUNG_WEIGHT_SECONDS: f32 = 0.15;
+const SUNG_LINE_SLACK: f32 = 1.35;
+const SUNG_LINE_MIN_MS: u32 = 1_600;
+
+fn smoothstep(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 
 fn blend(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
     let t = t.clamp(0.0, 1.0);
     egui::Color32::from(egui::Rgba::from(from) * (1.0 - t) + egui::Rgba::from(to) * t)
 }
 
-/// How far the line at `index` has been sung, from 0 at its start to 1 at
-/// the next line's start, or at the end of the track for the last line.
+/// How far the line at `index` has been sung, from 0 at its start to 1 once
+/// its own words are done, or at the end of the track for the last line.
 /// `None` when the lyrics carry no timing.
 fn line_progress(
     lyrics: &crate::lyrics::Lyrics,
@@ -93,16 +114,93 @@ fn line_progress(
     if !lyrics.synced {
         return None;
     }
-    let start = lyrics.lines.get(index)?.at_ms?;
+    let line = lyrics.lines.get(index)?;
+    let start = line.at_ms?;
     let end = lyrics
         .lines
         .get(index + 1)
-        .and_then(|line| line.at_ms)
+        .and_then(|next| next.at_ms)
         .filter(|end| *end > start)
         .or_else(|| (duration_ms > start).then_some(duration_ms))
         .unwrap_or_else(|| start.saturating_add(4_000));
+    let sung_end = start.saturating_add(sung_line_ms(&line.text));
+    let end = end.min(sung_end).max(start.saturating_add(1));
     let elapsed = position_ms.saturating_sub(start);
     Some((elapsed as f32 / (end - start) as f32).clamp(0.0, 1.0))
+}
+
+/// How long the words of `text` are likely to take to sing: its syllable
+/// weight at a natural pace, with slack for held notes and a floor so a very
+/// short line does not flash past.
+fn sung_line_ms(text: &str) -> u32 {
+    let weight = if words(text).is_empty() {
+        1.0
+    } else {
+        line_weight(text)
+    };
+    ((weight * SUNG_WEIGHT_SECONDS * SUNG_LINE_SLACK * 1_000.0).round() as u32)
+        .max(SUNG_LINE_MIN_MS)
+}
+
+/// How lit the line at `index` is at `position_ms`: it warms up over the
+/// last `LINE_LEAD_MS` before its timestamp, is fully lit at the timestamp,
+/// and settles back over `LINE_SETTLE_MS` after the next line starts. With
+/// reduced motion the handoff is an instant cut at the timestamp.
+fn line_lit(lyrics: &crate::lyrics::Lyrics, index: usize, position_ms: u32, reduced: bool) -> f32 {
+    let Some(line) = lyrics.lines.get(index) else {
+        return 0.0;
+    };
+    let Some(start) = line.at_ms else {
+        return 0.0;
+    };
+    let incoming = if reduced {
+        if position_ms >= start { 1.0 } else { 0.0 }
+    } else if position_ms >= start {
+        1.0
+    } else {
+        let begin = start.saturating_sub(LINE_LEAD_MS);
+        if position_ms <= begin {
+            0.0
+        } else {
+            smoothstep((position_ms - begin) as f32 / (start - begin).max(1) as f32)
+        }
+    };
+    if incoming <= 0.0 {
+        return 0.0;
+    }
+    let settle = match lyrics.lines.get(index + 1).and_then(|next| next.at_ms) {
+        Some(next) if next > start && position_ms >= next => {
+            if reduced {
+                0.0
+            } else {
+                1.0 - smoothstep((position_ms - next) as f32 / LINE_SETTLE_MS.max(1) as f32)
+            }
+        }
+        _ => 1.0,
+    };
+    incoming * settle
+}
+
+/// Which line the view should follow: the line being sung, or the next one
+/// once it is within `SCROLL_LEAD_MS` so the scroll finishes as it starts.
+fn scroll_target(
+    lyrics: &crate::lyrics::Lyrics,
+    active: Option<usize>,
+    position_ms: u32,
+) -> Option<usize> {
+    if !lyrics.synced {
+        return active;
+    }
+    let upcoming = lyrics
+        .lines
+        .partition_point(|line| line.at_ms.is_some_and(|at| at <= position_ms));
+    if let Some(line) = lyrics.lines.get(upcoming)
+        && let Some(at) = line.at_ms
+        && at.saturating_sub(position_ms) <= SCROLL_LEAD_MS
+    {
+        return Some(upcoming);
+    }
+    active
 }
 
 /// What a line `grown` times its quiet size is drawn from: the size its
@@ -173,30 +271,135 @@ fn words(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// Whether `ch` is a letter from a script that writes its vowels, where
+/// vowel groups approximate syllables (Latin and Latin Extended).
+fn latin_like(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || ('\u{00C0}'..='\u{024F}').contains(&ch)
+}
+
+fn latin_vowel(ch: char) -> bool {
+    let lower = ch.to_lowercase().next().unwrap_or(ch);
+    matches!(
+        lower,
+        'a' | 'e'
+            | 'i'
+            | 'o'
+            | 'u'
+            | 'y'
+            | 'á'
+            | 'é'
+            | 'í'
+            | 'ó'
+            | 'ú'
+            | 'ü'
+            | 'à'
+            | 'è'
+            | 'ì'
+            | 'ò'
+            | 'ù'
+            | 'â'
+            | 'ê'
+            | 'î'
+            | 'ô'
+            | 'û'
+            | 'ä'
+            | 'ë'
+            | 'ï'
+            | 'ö'
+            | 'å'
+            | 'æ'
+            | 'ø'
+            | 'œ'
+            | 'ý'
+            | 'ÿ'
+            | 'ã'
+            | 'õ'
+    )
+}
+
+/// How long `word` takes to sing: one beat per vowel group, a small part
+/// per consonant, and one beat per letter in scripts that write syllables
+/// or leave vowels unwritten (CJK, kana, Hangul, Thai, Hebrew, Arabic), so
+/// those lines do not rush through at a consonant's weight.
+fn word_weight(word: &str) -> f32 {
+    let mut weight: f32 = 0.0;
+    let mut in_vowel = false;
+    for ch in word.chars() {
+        if latin_like(ch) {
+            if latin_vowel(ch) {
+                if !in_vowel {
+                    weight += 1.0;
+                }
+                in_vowel = true;
+            } else {
+                weight += 0.32;
+                in_vowel = false;
+            }
+        } else if ch.is_alphanumeric() {
+            weight += 0.85;
+            in_vowel = false;
+        } else if !ch.is_whitespace() {
+            weight += 0.12;
+            in_vowel = false;
+        }
+    }
+    weight.max(0.5)
+}
+
+/// The pause between words: spaces give the voice a small rest, punctuation
+/// in a gap a shorter one.
+fn gap_weight(gap: &str) -> f32 {
+    gap.chars()
+        .map(|ch| if ch.is_whitespace() { 0.35 } else { 0.12 })
+        .sum()
+}
+
+/// The total weight of `text`: its words plus the gaps between them.
+fn line_weight(text: &str) -> f32 {
+    let spans = words(text);
+    let mut total = 0.0;
+    for (index, &(start, end)) in spans.iter().enumerate() {
+        total += word_weight(&text[start..end]);
+        if let Some(&(next_start, _)) = spans.get(index + 1) {
+            total += gap_weight(&text[end..next_start]);
+        }
+    }
+    total
+}
+
 /// How far each word of `text` has been sung at `progress`, from 0 to 1
-/// across the whole line. Each word holds the fill for as long as it takes
-/// to sing, counted in its own characters, so long words fill more slowly.
+/// across the whole line. Words take time by their syllables and the gaps
+/// between them hold the fill for a beat, so short words pass quickly, long
+/// ones linger, and the next word waits for its own start.
 fn word_progress(text: &str, progress: f32) -> Vec<f32> {
     let spans = words(text);
+    if spans.is_empty() {
+        return Vec::new();
+    }
     let weights: Vec<f32> = spans
         .iter()
-        .map(|&(start, end)| text[start..end].chars().count().max(1) as f32)
+        .map(|&(start, end)| word_weight(&text[start..end]))
         .collect();
-    let total: f32 = weights.iter().sum();
+    let gaps: Vec<f32> = spans
+        .windows(2)
+        .map(|pair| gap_weight(&text[pair[0].1..pair[1].0]))
+        .collect();
+    let total: f32 = weights.iter().sum::<f32>() + gaps.iter().sum::<f32>();
     if total <= 0.0 {
-        return Vec::new();
+        return vec![0.0; spans.len()];
     }
     let cursor = progress.clamp(0.0, 1.0) * total;
     let mut before = 0.0;
-    spans
-        .iter()
-        .zip(&weights)
-        .map(|(_, &weight)| {
-            let filled = ((cursor - before) / weight).clamp(0.0, 1.0);
-            before += weight;
-            filled
-        })
-        .collect()
+    let mut out = Vec::with_capacity(spans.len());
+    for (index, &weight) in weights.iter().enumerate() {
+        let filled = ((cursor - before) / weight).clamp(0.0, 1.0);
+        out.push(filled);
+        before += weight;
+        if let Some(&gap) = gaps.get(index) {
+            before += gap;
+        }
+    }
+    out
 }
 
 /// Places each word of `text` inside `galley`, on whatever row wrapping put
@@ -287,12 +490,14 @@ struct LiquidStyle {
     bands: usize,
     pop_lift: f32,
     pop_scale: f32,
+    glint: bool,
 }
 
 impl LiquidStyle {
     /// The liquid colours of an active line in `palette`, breathing with
-    /// `time`; `fullscreen` lines are bigger and glow wider.
-    fn new(palette: &crate::theme::Palette, time: f32, fullscreen: bool) -> Self {
+    /// `time`; `fullscreen` lines are bigger and glow wider, and `reduced`
+    /// motion keeps the karaoke fill while dropping the lively lifts.
+    fn new(palette: &crate::theme::Palette, time: f32, fullscreen: bool, reduced: bool) -> Self {
         let flow = 0.5 + 0.5 * (time * 0.8).sin();
         let (top, bottom) = if palette.dark {
             (
@@ -311,15 +516,29 @@ impl LiquidStyle {
             glow: palette.accent,
             shimmer: Color32::WHITE,
             bands: if fullscreen { 8 } else { 5 },
-            pop_lift: if fullscreen { 2.5 } else { 1.0 },
-            pop_scale: if fullscreen { 0.07 } else { 0.055 },
+            pop_lift: if reduced {
+                0.0
+            } else if fullscreen {
+                2.5
+            } else {
+                1.0
+            },
+            pop_scale: if reduced {
+                0.0
+            } else if fullscreen {
+                0.07
+            } else {
+                0.055
+            },
+            glint: !reduced,
         }
     }
 }
 
 /// Paints `galley` at `at`, clipped to `clip`, with a `top`-to-`bottom`
 /// gradient taken over `band_rect`'s height. Letters are drawn in `bands`
-/// horizontal slices, which reads as one liquid gradient.
+/// horizontal slices whose colours drift in a slow vertical ripple with
+/// `time`, which reads as one flowing liquid gradient.
 #[allow(clippy::too_many_arguments)]
 fn paint_gradient(
     painter: &egui::Painter,
@@ -331,6 +550,7 @@ fn paint_gradient(
     bottom: Color32,
     bands: usize,
     intensity: f32,
+    time: f32,
 ) {
     if clip.width() <= 0.0 || clip.height() <= 0.0 || intensity <= 0.0 {
         return;
@@ -348,7 +568,9 @@ fn paint_gradient(
             continue;
         }
         let t = (band as f32 + 0.5) / bands as f32;
-        let color = with_alpha(blend(top, bottom, t), intensity);
+        let ripple = 0.5 + 0.5 * (t * std::f32::consts::TAU * 1.3 + time * 2.1).sin();
+        let mix = (t * 0.72 + ripple * 0.28).clamp(0.0, 1.0);
+        let color = with_alpha(blend(top, bottom, mix), intensity);
         painter
             .with_clip_rect(slice)
             .galley_with_override_text_color(at, galley.clone(), color);
@@ -370,7 +592,6 @@ fn paint_liquid_line(
     style: &LiquidStyle,
     intensity: f32,
     time: f32,
-    fullscreen: bool,
 ) {
     let intensity = intensity.clamp(0.0, 1.0);
     if intensity <= 0.01 || boxes.is_empty() {
@@ -431,12 +652,15 @@ fn paint_liquid_line(
             style.bottom,
             style.bands,
             intensity,
+            time,
         );
     }
 
     // The word being sung lifts and grows a little, drawn from the same
     // letters scaled; the sharp layer stays underneath so its edges never
-    // thin out as the copy moves.
+    // thin out as the copy moves. A liquid glint rides the exact karaoke
+    // frontier, so the spark leads from letter to letter in time with the
+    // fill instead of sweeping on a timer of its own.
     if let Some(index) = current
         && pop > 0.01
         && let (Some(word), Some(&fraction)) = (boxes.get(index), fractions.get(index))
@@ -471,38 +695,30 @@ fn paint_liquid_line(
             style.bottom,
             style.bands,
             intensity,
+            time,
         );
-    }
-
-    // A highlight sweeps across the sung words every few seconds.
-    let cycle = if fullscreen { 4.6 } else { 5.2 };
-    let phase = (time / cycle).rem_euclid(1.0);
-    let sweep_time = 0.42;
-    if phase < sweep_time {
-        let sweep = phase / sweep_time;
-        let bounds = galley.rect.translate(offset);
-        let width = (bounds.height() * 1.5).clamp(36.0, 90.0);
-        let x = bounds.left() - width + (bounds.width() + 2.0 * width) * sweep;
-        let band = Rect::from_min_max(
-            pos2(x - width * 0.5, bounds.top() - 1.0),
-            pos2(x + width * 0.5, bounds.bottom() + 1.0),
-        );
-        let glow = with_alpha(
-            style.shimmer,
-            0.48 * (sweep * std::f32::consts::PI).sin() * intensity,
-        );
-        for (index, word) in boxes.iter().enumerate() {
-            let fraction = fractions.get(index).copied().unwrap_or(0.0);
-            if fraction <= 0.0 {
-                continue;
-            }
-            let lit = sung_part_local(word, fraction).translate(offset);
-            let clip = lit.intersect(band);
+        if style.glint && fraction < 1.0 {
+            let frontier_x = if word.rtl { lit.left() } else { lit.right() };
+            let width = (band.height() * 0.95).clamp(10.0, 30.0);
+            let glint = Rect::from_min_max(
+                pos2(frontier_x - width * 0.5, lit.top() - 2.0),
+                pos2(frontier_x + width * 0.5, lit.bottom() + 2.0),
+            );
+            let clip = lit.intersect(glint);
             if clip.width() > 0.5 && clip.height() > 0.5 {
+                let glow = with_alpha(style.shimmer, 0.80 * pop * intensity);
                 painter
                     .with_clip_rect(clip)
-                    .galley_with_override_text_color(origin, galley.clone(), glow);
+                    .galley_with_override_text_color(at, lifted.clone(), glow);
             }
+            let head = pos2(frontier_x, (lit.top() + lit.bottom()) * 0.5);
+            super::glass::paint_bloom(
+                ctx,
+                painter,
+                Rect::from_center_size(head, Vec2::splat(width * 1.5)),
+                style.glow,
+                0.20 * pop * intensity,
+            );
         }
     }
 }
@@ -545,19 +761,19 @@ fn paint_liquid_underline(
         palette.accent,
         0.32 * lit,
     );
-    let flow = 0.5 + 0.5 * (time * 1.1).sin();
+    let flow = 0.5 + 0.5 * (time * 0.9).sin();
     let fill_color = blend(palette.accent, palette.accent_hover, 0.35 + 0.45 * flow);
     painter.rect_filled(fill, radius, with_alpha(fill_color, 0.95 * lit));
-    // A small bead of light rides the end of the fill.
+    // A small bead of light rides the end of the fill, breathing slowly.
     let head_x = if rtl { fill.left() } else { fill.right() };
     let head = pos2(head_x, track.center().y);
-    let pulse = 0.5 + 0.5 * (time * 4.0).sin();
+    let pulse = 0.5 + 0.5 * (time * 2.4).sin();
     super::glass::paint_bloom(
         ctx,
         painter,
-        Rect::from_center_size(head, Vec2::splat(track.height() * (7.0 + 2.0 * pulse))),
+        Rect::from_center_size(head, Vec2::splat(track.height() * (7.0 + 1.6 * pulse))),
         palette.accent_hover,
-        0.55 * lit,
+        (0.48 + 0.12 * pulse) * lit,
     );
     painter.circle_filled(
         head,
@@ -573,17 +789,19 @@ fn paint_active_card(
     rect: Rect,
     palette: &crate::theme::Palette,
     lit: f32,
+    time: f32,
 ) {
     let lit = lit.clamp(0.0, 1.0);
     if lit <= 0.01 {
         return;
     }
+    let breath = 0.86 + 0.14 * (time * 1.6).sin();
     super::glass::paint_bloom(
         ctx,
         painter,
         rect.expand2(vec2(20.0, 14.0)),
         palette.accent,
-        0.18 * lit,
+        0.18 * breath * lit,
     );
     let base = if palette.dark {
         Color32::from_rgba_unmultiplied(0x38, 0x2f, 0x66, 0xcc)
@@ -798,16 +1016,21 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     };
 
     let active = lyrics.active_line(now.position_ms);
-    let follow = app.lyrics_following && app.lyrics_line_shown != Some(active);
     // The line being sung is bold over the accent's liquid fill; every other
     // line is quiet, regular text, the same before and after it has been
-    // sung. A line takes 220 ms to light up or fade.
+    // sung. Its lighting comes from the song clock, so the next line warms
+    // up before its timestamp and the last one settles after it, while the
+    // following line is already scrolled into place.
     let quiet = palette.text.gamma_multiply(0.45);
     let progress =
         active.and_then(|index| line_progress(&lyrics, index, now.position_ms, now.duration_ms));
     let ctx = ui.ctx().clone();
+    let reduced = crate::motion::reduced(&ctx);
     let time = lyric_time(&ctx);
-    let style = LiquidStyle::new(&palette, time, false);
+    let style = LiquidStyle::new(&palette, time, false, reduced);
+    let target = scroll_target(&lyrics, active, now.position_ms);
+    let follow = app.lyrics_following && app.lyrics_line_shown != Some(target);
+    let animation = crate::motion::scroll(&ctx, 0.45);
     let scroll = crate::autoscroll::show(
         ui,
         "lyrics-scroll",
@@ -816,11 +1039,12 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         |ui| {
             // Before the first line there is nothing to highlight, so the
             // panel sits at the top rather than wherever it was left.
-            if follow && lyrics.synced && active.is_none() {
+            if follow && lyrics.synced && target.is_none() {
                 let top = ui.cursor().min;
-                ui.scroll_to_rect(
+                ui.scroll_to_rect_animation(
                     egui::Rect::from_min_size(top, egui::vec2(1.0, 1.0)),
                     Some(Align::Min),
+                    animation,
                 );
             }
             ui.add_space(12.0);
@@ -831,11 +1055,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
             let mut last_bottom = 0.0;
             for (index, line) in lyrics.lines.iter().enumerate() {
                 let is_active = active == Some(index);
-                let lit = ctx.animate_bool_with_time(
-                    egui::Id::unique("lyric-line").with(index),
-                    is_active,
-                    crate::motion::seconds(&ctx, LIGHT_UP_SECONDS),
-                );
+                let lit = line_lit(&lyrics, index, now.position_ms, reduced);
                 let font = if is_active || lit > 0.5 {
                     theme::bold(LINE_SIZE)
                 } else {
@@ -881,7 +1101,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     );
                 }
                 if lit > 0.01 {
-                    paint_active_card(&ctx, painter, rect, &palette, lit);
+                    paint_active_card(&ctx, painter, rect, &palette, lit, time);
                 }
                 let content = Rect::from_min_max(
                     pos2(rect.left() + pad_x, rect.top() + pad_top),
@@ -893,13 +1113,12 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     _ => content.left_top(),
                 };
                 if is_active && let Some(progress) = progress {
-                    let base = blend(quiet, palette.accent, lit * 0.42);
+                    let base = blend(quiet, palette.accent, lit * 0.22);
                     painter.galley_with_override_text_color(origin, galley.clone(), base);
                     let fractions = word_progress(text, progress);
                     let boxes = word_boxes(&galley, text);
                     paint_liquid_line(
                         &ctx, painter, origin, &galley, &boxes, &fractions, &style, lit, time,
-                        false,
                     );
                     let rtl = crate::bidi::is_rtl(text);
                     let underline = Rect::from_min_size(
@@ -929,8 +1148,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::Seek(at_ms));
                     app.lyrics_following = true;
                 }
-                if is_active && follow {
-                    show_sung_line(ui, rect, None);
+                if follow && Some(index) == target {
+                    show_sung_line(ui, rect, Some(animation));
                 }
                 ui.add_space(LINE_GAP);
             }
@@ -967,11 +1186,11 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     {
         app.lyrics_following = false;
     }
-    if now.playing && progress.is_some() {
+    if now.playing && lyrics.synced {
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(50));
+            .request_repaint_after(std::time::Duration::from_millis(LYRIC_FRAME_MS));
     }
-    app.lyrics_line_shown = Some(active);
+    app.lyrics_line_shown = Some(target);
 }
 
 pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
@@ -1425,6 +1644,8 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         themed
     };
     let active = lyrics.active_line(now.position_ms);
+    let reduced = crate::motion::reduced(ui.ctx());
+    let target = scroll_target(&lyrics, active, now.position_ms);
     // A Follow click resets the remembered line after drawing. Other frames
     // record the shown line before any line-click action restores following.
     if !app
@@ -1432,7 +1653,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         .iter()
         .any(|action| matches!(action, Action::FollowLyrics))
     {
-        app.actions.push(Action::LyricsLineShown(active));
+        app.actions.push(Action::LyricsLineShown(target));
     }
     let viewport = ui.available_rect_before_wrap();
     let manual_scroll = ui.rect_contains_pointer(viewport)
@@ -1441,13 +1662,14 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 || (input.pointer.primary_down() && input.pointer.delta().y != 0.0)
         });
     let following = app.lyrics_following && !manual_scroll;
-    let follow = following && app.lyrics_line_shown != Some(active);
+    let follow = following && app.lyrics_line_shown != Some(target);
     let animation = crate::motion::scroll(ui.ctx(), 0.45);
     let size = (ui.available_width() * 0.046).clamp(28.0, 42.0);
     // The line being sung takes the theme's accent, though the view is
     // always dark, and grows; each line wraps
     // for its full size all along, so growing can't rewrap its words.
-    // A line takes 300 ms to light up or fade.
+    // Its lighting comes from the song clock, warming up before its
+    // timestamp and settling after the next line starts.
     // A moving picture asks more of the quiet lines than a still one.
     let quiet = palette.text.gamma_multiply(0.42);
     ui.spacing_mut().scroll.fade.strength = 0.0;
@@ -1457,7 +1679,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             // Before the first line there is nothing to highlight, so the
             // panel sits at the top rather than wherever it was left.
-            if follow && lyrics.synced && active.is_none() {
+            if follow && lyrics.synced && target.is_none() {
                 let top = ui.cursor().min;
                 ui.scroll_to_rect_animation(
                     egui::Rect::from_min_size(top, egui::vec2(1.0, 1.0)),
@@ -1480,11 +1702,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
             let time = lyric_time(ui.ctx());
             for (index, line) in lyrics.lines.iter().enumerate() {
                 let is_active = active == Some(index);
-                let lit = ui.ctx().animate_bool_with_time(
-                    egui::Id::unique("lyric-line").with(("fullscreen", &now.uri, index)),
-                    is_active,
-                    crate::motion::seconds(ui.ctx(), 0.3),
-                );
+                let lit = line_lit(&lyrics, index, now.position_ms, reduced);
                 let color = if lyrics.synced {
                     blend(quiet, accent_palette.accent, lit)
                 } else {
@@ -1537,19 +1755,20 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     // sung words glow in a white-to-violet gradient, the
                     // word being sung lifts, and a bead of light rides the
                     // underline.
+                    let breath = 0.86 + 0.14 * (time * 1.6).sin();
                     super::glass::paint_bloom(
                         ui.ctx(),
                         &painter,
                         rect.expand2(vec2(70.0, 30.0)),
                         accent_palette.accent,
-                        0.26 * lit,
+                        0.26 * breath * lit,
                     );
                     painter.galley_with_override_text_color(
                         origin,
                         galley.clone(),
-                        blend(quiet, accent_palette.accent, lit * 0.40),
+                        blend(quiet, accent_palette.accent, lit * 0.20),
                     );
-                    let style = LiquidStyle::new(&accent_palette, time, true);
+                    let style = LiquidStyle::new(&accent_palette, time, true, reduced);
                     let progress = line_progress(&lyrics, index, now.position_ms, now.duration_ms);
                     let fractions = match progress {
                         Some(progress) => word_progress(text, progress),
@@ -1566,7 +1785,6 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                         &style,
                         lit,
                         time,
-                        true,
                     );
                     if let Some(progress) = progress {
                         let rtl = crate::bidi::is_rtl(text);
@@ -1601,7 +1819,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::Seek(at_ms));
                     app.actions.push(Action::FollowLyrics);
                 }
-                if is_active && follow {
+                if follow && Some(index) == target {
                     show_sung_line(ui, rect, Some(animation));
                 }
                 ui.add_space(FULLSCREEN_LINE_GAP);
@@ -1636,9 +1854,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     if manual_scroll && app.lyrics_following {
         app.actions.push(Action::PauseLyricsFollow);
     }
-    if now.playing && lyrics.synced && active.is_some() {
+    if now.playing && lyrics.synced {
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(50));
+            .request_repaint_after(std::time::Duration::from_millis(LYRIC_FRAME_MS));
     }
     if now.playing
         && lyrics.synced
@@ -1667,8 +1885,10 @@ mod tests {
         }
     }
 
-    /// The underline under the sung line fills from its start to the next
-    /// line, and the last line runs to the end of the track.
+    /// The underline under the sung line fills at the words' own sung pace:
+    /// a short line still gets its floor, a long gap holds a finished line
+    /// instead of crawling to the next timestamp, and the last line fills
+    /// the same way.
     #[test]
     fn the_sung_line_fills_towards_the_next_one() {
         let lyrics = Lyrics {
@@ -1677,15 +1897,24 @@ mod tests {
             lines: vec![
                 lyric(Some(1_000), "a"),
                 lyric(Some(3_000), "b"),
-                lyric(Some(10_000), "c"),
+                lyric(Some(10_000), "Somewhere past the county line"),
             ],
         };
         assert_eq!(line_progress(&lyrics, 0, 1_000, 20_000), Some(0.0));
-        assert_eq!(line_progress(&lyrics, 0, 2_000, 20_000), Some(0.5));
-        assert_eq!(line_progress(&lyrics, 1, 6_500, 20_000), Some(0.5));
-        assert_eq!(line_progress(&lyrics, 2, 15_000, 20_000), Some(0.5));
-        // Without a track length the last line gets a short, finite fallback.
-        assert_eq!(line_progress(&lyrics, 2, 12_000, 0), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 0, 1_800, 20_000), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 0, 2_600, 20_000), Some(1.0));
+        // The second line finishes long before the third starts.
+        assert_eq!(line_progress(&lyrics, 1, 3_000, 20_000), Some(0.0));
+        assert_eq!(line_progress(&lyrics, 1, 3_800, 20_000), Some(0.5));
+        assert_eq!(line_progress(&lyrics, 1, 4_600, 20_000), Some(1.0));
+        // A full line takes its words' time, well before the track ends.
+        let middle = line_progress(&lyrics, 2, 12_000, 20_000).unwrap();
+        assert!(middle > 0.0 && middle < 1.0, "{middle}");
+        assert_eq!(line_progress(&lyrics, 2, 15_000, 20_000), Some(1.0));
+        // Without a track length the last line still fills at its own pace.
+        let paced = line_progress(&lyrics, 2, 11_000, 0).unwrap();
+        assert!(paced > 0.0 && paced < 1.0, "{paced}");
+        assert_eq!(line_progress(&lyrics, 2, 16_000, 0), Some(1.0));
         assert_eq!(line_progress(&lyrics, 9, 12_000, 20_000), None);
         let plain = Lyrics {
             synced: false,
@@ -1693,6 +1922,35 @@ mod tests {
             lines: vec![lyric(None, "a")],
         };
         assert_eq!(line_progress(&plain, 0, 1_000, 20_000), None);
+    }
+
+    /// A line warms up in the lead before its timestamp, is full at the
+    /// timestamp, and settles after the next line starts; reduced motion cuts
+    /// at the timestamp. The view follows the following line early so its
+    /// scroll finishes as the words begin.
+    #[test]
+    fn line_lighting_and_scroll_hand_over_with_the_clock() {
+        let lyrics = Lyrics {
+            synced: true,
+            instrumental: false,
+            lines: vec![lyric(Some(1_000), "a"), lyric(Some(3_000), "b")],
+        };
+        assert_eq!(super::line_lit(&lyrics, 0, 700, false), 0.0);
+        assert_eq!(super::line_lit(&lyrics, 0, 2_500, false), 1.0);
+        assert_eq!(super::line_lit(&lyrics, 1, 2_500, false), 0.0);
+        let warming = super::line_lit(&lyrics, 1, 2_910, false);
+        assert!(warming > 0.0 && warming < 1.0, "{warming}");
+        assert_eq!(super::line_lit(&lyrics, 0, 2_910, false), 1.0);
+        assert_eq!(super::line_lit(&lyrics, 1, 3_000, false), 1.0);
+        let settling = super::line_lit(&lyrics, 0, 3_080, false);
+        assert!(settling > 0.0 && settling < 1.0, "{settling}");
+        assert_eq!(super::line_lit(&lyrics, 0, 3_160, false), 0.0);
+        assert_eq!(super::line_lit(&lyrics, 1, 2_910, true), 0.0);
+        assert_eq!(super::line_lit(&lyrics, 1, 3_000, true), 1.0);
+        assert_eq!(super::line_lit(&lyrics, 0, 3_000, true), 0.0);
+        assert_eq!(super::scroll_target(&lyrics, Some(0), 2_500), Some(0));
+        assert_eq!(super::scroll_target(&lyrics, Some(0), 2_600), Some(1));
+        assert_eq!(super::scroll_target(&lyrics, Some(0), 2_999), Some(1));
     }
 
     /// The room past the last line is only what the centre of the line being
@@ -1853,29 +2111,45 @@ mod tests {
         output.textures_delta.clear();
     }
 
-    /// Karaoke timing is shared across the words of a line by how many
-    /// letters each has: at five elevenths of the way through "one two
-    /// three", the first word is done, the second is two thirds sung, and
-    /// the long last word has not started.
+    /// Karaoke timing is shared across the words by their sung syllables:
+    /// short words pass quickly, long ones linger, gaps hold the fill before
+    /// the next word starts, and scripts that leave vowels unwritten keep a
+    /// beat per letter instead of collapsing to a consonant's weight.
     #[test]
-    fn word_timing_follows_each_words_length() {
+    fn word_timing_follows_each_words_syllables() {
         assert_eq!(
             super::words("one two  three"),
             vec![(0, 3), (4, 7), (9, 14)]
         );
         assert_eq!(super::words("   "), Vec::<(usize, usize)>::new());
         assert_eq!(super::words("single"), vec![(0, 6)]);
-        // "one two three" weighs 3 + 3 + 5 = 11 characters.
         assert_eq!(
             super::word_progress("one two three", 0.0),
             vec![0.0, 0.0, 0.0]
         );
-        let early = super::word_progress("one two three", 2.0 / 11.0);
-        assert!((early[0] - 2.0 / 3.0).abs() < 1e-5, "{early:?}");
-        assert_eq!(&early[1..], &[0.0, 0.0]);
-        let middle = super::word_progress("one two three", 5.0 / 11.0);
+        let (one, two, three) = (
+            super::word_weight("one"),
+            super::word_weight("two"),
+            super::word_weight("three"),
+        );
+        let gap = super::gap_weight(" ");
+        assert!(one > super::word_weight("I"), "a syllable outweighs I");
+        assert!(three > two, "a consonant cluster takes longer");
+        assert!(
+            super::word_weight("שלום") >= 3.0,
+            "each Hebrew letter counts"
+        );
+        assert!(super::word_weight("ありがとう") >= 4.0, "each kana counts");
+        let total = one + two + three + 2.0 * gap;
+        let in_gap = super::word_progress("one two three", (one + gap * 0.5) / total);
+        assert!((in_gap[0] - 1.0).abs() < 1e-5, "{in_gap:?}");
+        assert!(
+            in_gap[1].abs() < 1e-5 && in_gap[2].abs() < 1e-5,
+            "{in_gap:?}"
+        );
+        let middle = super::word_progress("one two three", (one + gap + two * 0.5) / total);
         assert!((middle[0] - 1.0).abs() < 1e-5, "{middle:?}");
-        assert!((middle[1] - 2.0 / 3.0).abs() < 1e-5, "{middle:?}");
+        assert!((middle[1] - 0.5).abs() < 1e-5, "{middle:?}");
         assert!(middle[2].abs() < 1e-5, "{middle:?}");
         assert_eq!(
             super::word_progress("one two three", 1.0),

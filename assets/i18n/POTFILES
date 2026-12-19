@@ -35,3 +35,7 @@ src/ui/winamp/mod.rs
 src/ui/winamp/playlist.rs
 src/util.rs
 src/window.rs
+src/discord.rs
+src/mac_menu.rs
+src/mac_notch.rs
+src/thumbbar.rs

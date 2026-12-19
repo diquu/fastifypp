@@ -20,6 +20,8 @@
 //! Windows' own surface, so a fastify++ set to Light on a dark desktop
 //! still needs light icons there.
 
+use crate::i18n::{Locale, gettext};
+
 #[cfg(windows)]
 mod win;
 
@@ -74,14 +76,16 @@ pub struct ThumbState {
     pub can_control: bool,
     /// The system's theme, so the icons are visible against the flyout.
     pub dark: bool,
+    /// The interface language the tooltips are written in.
+    pub locale: Locale,
 }
 
 /// One button, as the toolbar should show it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Button {
     pub id: u32,
     pub icon: Icon,
-    pub tip: &'static str,
+    pub tip: String,
     pub enabled: bool,
 }
 
@@ -91,11 +95,12 @@ pub struct Button {
 /// them at the window's first frame and will not take a different set.
 pub fn buttons(state: &ThumbState) -> [Button; COUNT] {
     let transport = state.has_track && state.can_control;
+    let locale = state.locale;
     [
         Button {
             id: ID_PREVIOUS,
             icon: Icon::Previous,
-            tip: "Previous",
+            tip: gettext(locale, "Previous").into_owned(),
             enabled: transport,
         },
         Button {
@@ -105,13 +110,17 @@ pub fn buttons(state: &ThumbState) -> [Button; COUNT] {
             } else {
                 Icon::Play
             },
-            tip: if state.playing { "Pause" } else { "Play" },
+            tip: if state.playing {
+                gettext(locale, "Pause").into_owned()
+            } else {
+                gettext(locale, "Play").into_owned()
+            },
             enabled: transport,
         },
         Button {
             id: ID_NEXT,
             icon: Icon::Next,
-            tip: "Next",
+            tip: gettext(locale, "Next").into_owned(),
             enabled: transport,
         },
     ]
@@ -217,6 +226,24 @@ mod tests {
         assert_eq!(buttons(&paused)[1].tip, "Play");
         assert_eq!(buttons(&playing)[1].icon, Icon::Pause);
         assert_eq!(buttons(&playing)[1].tip, "Pause");
+    }
+
+    #[test]
+    fn the_tooltips_follow_the_interface_language() {
+        let state = ThumbState {
+            has_track: true,
+            playing: true,
+            can_control: true,
+            locale: Locale::Spanish,
+            ..Default::default()
+        };
+        let buttons = buttons(&state);
+        assert_eq!(buttons[0].tip, gettext(Locale::Spanish, "Previous"));
+        assert_eq!(buttons[1].tip, gettext(Locale::Spanish, "Pause"));
+        assert_eq!(buttons[2].tip, gettext(Locale::Spanish, "Next"));
+        assert_eq!(buttons[0].tip, "Anterior");
+        assert_eq!(buttons[1].tip, "Pausar");
+        assert_eq!(buttons[2].tip, "Siguiente");
     }
 
     #[test]

@@ -16,6 +16,7 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSData, NSObject, NSPoint, NSRect, NSSize, NSString};
 
 use super::notch::{NotchCommand, NotchTrackInfo, can_toggle_saved, push_command};
+use crate::i18n::{Locale, gettext};
 
 static CONTROLLER: Mutex<Option<NotchController>> = Mutex::new(None);
 /// Generation counter incremented each time an artwork load starts.
@@ -326,50 +327,58 @@ fn setup_svg_button(button: &NSButton, image: &NSImage, accessibility: &str) {
     set_button_accessibility_label(button, accessibility);
 }
 
-fn update_play_button_ui(button: &NSButton, icons: &NotchIcons, playing: bool) {
+fn update_play_button_ui(button: &NSButton, icons: &NotchIcons, playing: bool, locale: Locale) {
     let (img, label) = if playing {
-        (&icons.pause_filled, "Pause")
+        (&icons.pause_filled, gettext(locale, "Pause"))
     } else {
-        (&icons.play_filled, "Play")
+        (&icons.play_filled, gettext(locale, "Play"))
     };
-    setup_svg_button(button, img, label);
+    setup_svg_button(button, img, label.as_ref());
     set_button_tint(
         button,
         &NSColor::colorWithRed_green_blue_alpha(0.06, 0.07, 0.08, 1.0),
     );
 }
 
-fn update_like_button_ui(button: &NSButton, icons: &NotchIcons, saved: bool) {
+fn update_like_button_ui(button: &NSButton, icons: &NotchIcons, saved: bool, locale: Locale) {
     let (img, tint, label) = if saved {
         (
             &icons.heart_filled,
             green_accent(),
-            "Remove from Liked Songs",
+            gettext(locale, "Remove from Liked Songs"),
         )
     } else {
-        (&icons.heart, inactive_button_tint(), "Save to Liked Songs")
+        (
+            &icons.heart,
+            inactive_button_tint(),
+            gettext(locale, "Save to Liked Songs"),
+        )
     };
-    setup_svg_button(button, img, label);
+    setup_svg_button(button, img, label.as_ref());
     set_button_tint(button, &tint);
 }
 
-fn update_device_button_ui(button: &NSButton, icons: &NotchIcons, is_remote: bool) {
+fn update_device_button_ui(button: &NSButton, icons: &NotchIcons, is_remote: bool, locale: Locale) {
     let tint = if is_remote {
         green_accent()
     } else {
         inactive_button_tint()
     };
-    setup_svg_button(button, &icons.speaker, "Connect to a device");
+    setup_svg_button(
+        button,
+        &icons.speaker,
+        gettext(locale, "Connect to a device").as_ref(),
+    );
     set_button_tint(button, &tint);
 }
 
-fn update_shuffle_button_ui(button: &NSButton, icons: &NotchIcons, shuffle: bool) {
+fn update_shuffle_button_ui(button: &NSButton, icons: &NotchIcons, shuffle: bool, locale: Locale) {
     let tint = if shuffle {
         green_accent()
     } else {
         inactive_button_tint()
     };
-    setup_svg_button(button, &icons.shuffle, "Shuffle");
+    setup_svg_button(button, &icons.shuffle, gettext(locale, "Shuffle").as_ref());
     set_button_tint(button, &tint);
 }
 
@@ -377,14 +386,50 @@ fn update_repeat_button_ui(
     button: &NSButton,
     icons: &NotchIcons,
     repeat: crate::player::RepeatMode,
+    locale: Locale,
 ) {
     let (img, tint, label) = match repeat {
-        crate::player::RepeatMode::Off => (&icons.repeat, inactive_button_tint(), "Repeat"),
-        crate::player::RepeatMode::Context => (&icons.repeat, green_accent(), "Repeat one"),
-        crate::player::RepeatMode::Track => (&icons.repeat_1, green_accent(), "Repeat off"),
+        crate::player::RepeatMode::Off => (
+            &icons.repeat,
+            inactive_button_tint(),
+            gettext(locale, "Repeat"),
+        ),
+        crate::player::RepeatMode::Context => {
+            (&icons.repeat, green_accent(), gettext(locale, "Repeat one"))
+        }
+        crate::player::RepeatMode::Track => (
+            &icons.repeat_1,
+            green_accent(),
+            gettext(locale, "Repeat off"),
+        ),
     };
-    setup_svg_button(button, img, label);
+    setup_svg_button(button, img, label.as_ref());
     set_button_tint(button, &tint);
+}
+
+fn set_notch_accessibility_labels(ctrl: &NotchController, locale: Locale) {
+    let position = NSString::from_str(&gettext(locale, "Playback Position"));
+    let artwork = NSString::from_str(&gettext(locale, "Album artwork"));
+    unsafe {
+        let () = objc2::msg_send![&*ctrl.canvas_view, setAccessibilityLabel: &*position];
+        let () = objc2::msg_send![&*ctrl.art_view, setAccessibilityLabel: &*artwork];
+    }
+}
+
+fn update_notch_buttons(ctrl: &NotchController, track: Option<&NotchTrackInfo>, locale: Locale) {
+    let (playing, saved, shuffle, repeat, is_remote) = track.map_or(
+        (false, false, false, crate::player::RepeatMode::Off, false),
+        |t| (t.playing, t.saved, t.shuffle, t.repeat, t.is_remote),
+    );
+    update_play_button_ui(&ctrl.play_button, &ctrl.icons, playing, locale);
+    update_like_button_ui(&ctrl.like_button, &ctrl.icons, saved, locale);
+    update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, shuffle, locale);
+    update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, repeat, locale);
+    update_device_button_ui(&ctrl.device_button, &ctrl.icons, is_remote, locale);
+    let previous = gettext(locale, "Previous");
+    let next = gettext(locale, "Next");
+    setup_svg_button(&ctrl.prev_button, &ctrl.icons.skip_back, previous.as_ref());
+    setup_svg_button(&ctrl.next_button, &ctrl.icons.skip_forward, next.as_ref());
 }
 
 define_class!(
@@ -402,7 +447,7 @@ define_class!(
             {
                 track.playing = !track.playing;
                 let is_playing = track.playing;
-                update_play_button_ui(&ctrl.play_button, &ctrl.icons, is_playing);
+                update_play_button_ui(&ctrl.play_button, &ctrl.icons, is_playing, ctrl.locale);
                 ctrl.canvas_view.setNeedsDisplay(true);
             }
             push_command(NotchCommand::PlayPause);
@@ -426,7 +471,7 @@ define_class!(
             {
                 track.shuffle = !track.shuffle;
                 let is_shuffle = track.shuffle;
-                update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, is_shuffle);
+                update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, is_shuffle, ctrl.locale);
             }
             push_command(NotchCommand::ToggleShuffle);
         }
@@ -439,7 +484,7 @@ define_class!(
             {
                 track.repeat = track.repeat.next();
                 let repeat_mode = track.repeat;
-                update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, repeat_mode);
+                update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, repeat_mode, ctrl.locale);
             }
             push_command(NotchCommand::CycleRepeat);
         }
@@ -454,7 +499,7 @@ define_class!(
                 track.saved = !track.saved;
                 let is_saved = track.saved;
                 let uri = track.uri.clone();
-                update_like_button_ui(&ctrl.like_button, &ctrl.icons, is_saved);
+                update_like_button_ui(&ctrl.like_button, &ctrl.icons, is_saved, ctrl.locale);
                 push_command(NotchCommand::ToggleSaved(uri));
             }
         }
@@ -586,6 +631,7 @@ struct NotchController {
     /// Cleared once the animation finishes.
     track_flash_until: Option<Instant>,
     pending_seek: Option<(u32, Instant)>,
+    locale: Locale,
 }
 
 unsafe impl Send for NotchController {}
@@ -685,12 +731,20 @@ fn update_time_labels(
     duration_field: &NSTextField,
     position_ms: u32,
     duration_ms: u32,
+    locale: Locale,
 ) {
     let elapsed = crate::util::format_duration_ms(position_ms);
     let total = crate::util::format_duration_ms(duration_ms);
     elapsed_field.setStringValue(&NSString::from_str(&elapsed));
     duration_field.setStringValue(&NSString::from_str(&total));
-    let val = NSString::from_str(&format!("{elapsed} of {total}"));
+    let value = gettext(
+        locale,
+        // Translators: {elapsed} and {total} become playback times such as 1:23.
+        "{elapsed} of {total}",
+    )
+    .replace("{elapsed}", &elapsed)
+    .replace("{total}", &total);
+    let val = NSString::from_str(&value);
     unsafe {
         let () = objc2::msg_send![canvas_view, setAccessibilityValue: &*val];
     }
@@ -864,9 +918,9 @@ pub fn init() {
     // bar as "Playback Position, slider" and offers arrow-key seek to keyboard users.
     unsafe {
         let role = objc2_foundation::ns_string!("AXSlider");
-        let label = objc2_foundation::ns_string!("Playback Position");
+        let label = NSString::from_str(&gettext(Locale::default(), "Playback Position"));
         let () = objc2::msg_send![&*canvas_view, setAccessibilityRole: role];
-        let () = objc2::msg_send![&*canvas_view, setAccessibilityLabel: label];
+        let () = objc2::msg_send![&*canvas_view, setAccessibilityLabel: &*label];
         let () = objc2::msg_send![&*canvas_view, setAccessibilityElement: true];
     }
     card_view.addSubview(&canvas_view);
@@ -880,8 +934,8 @@ pub fn init() {
     set_view_corner_radius(&art_view, 8.0);
     unsafe {
         let () = objc2::msg_send![&art_view, setImageScaling: 0usize];
-        let label = objc2_foundation::ns_string!("Album artwork");
-        let () = objc2::msg_send![&art_view, setAccessibilityLabel: label];
+        let label = NSString::from_str(&gettext(Locale::default(), "Album artwork"));
+        let () = objc2::msg_send![&art_view, setAccessibilityLabel: &*label];
         let () = objc2::msg_send![&art_view, setAccessibilityElement: true];
     }
     card_view.addSubview(&art_view);
@@ -955,7 +1009,7 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(16.0, 97.0), NSSize::new(30.0, 36.0)),
     );
-    update_like_button_ui(&like_button, &icons, false);
+    update_like_button_ui(&like_button, &icons, false, Locale::default());
     attach_button_action(
         &like_button,
         &action_handler,
@@ -974,7 +1028,7 @@ pub fn init() {
             NSSize::new(30.0, 36.0),
         ),
     );
-    update_shuffle_button_ui(&shuffle_button, &icons, false);
+    update_shuffle_button_ui(&shuffle_button, &icons, false, Locale::default());
     attach_button_action(
         &shuffle_button,
         &action_handler,
@@ -988,7 +1042,11 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(center_x - 62.0, 97.0), NSSize::new(30.0, 36.0)),
     );
-    setup_svg_button(&prev_button, &icons.skip_back, "Previous");
+    setup_svg_button(
+        &prev_button,
+        &icons.skip_back,
+        gettext(Locale::default(), "Previous").as_ref(),
+    );
     attach_button_action(
         &prev_button,
         &action_handler,
@@ -1002,7 +1060,7 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(center_x - 18.0, 97.0), NSSize::new(36.0, 36.0)),
     );
-    update_play_button_ui(&play_button, &icons, false);
+    update_play_button_ui(&play_button, &icons, false, Locale::default());
     attach_button_action(
         &play_button,
         &action_handler,
@@ -1016,7 +1074,11 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(center_x + 32.0, 97.0), NSSize::new(30.0, 36.0)),
     );
-    setup_svg_button(&next_button, &icons.skip_forward, "Next");
+    setup_svg_button(
+        &next_button,
+        &icons.skip_forward,
+        gettext(Locale::default(), "Next").as_ref(),
+    );
     attach_button_action(
         &next_button,
         &action_handler,
@@ -1030,7 +1092,12 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(center_x + 78.0, 97.0), NSSize::new(30.0, 36.0)),
     );
-    update_repeat_button_ui(&repeat_button, &icons, crate::player::RepeatMode::Off);
+    update_repeat_button_ui(
+        &repeat_button,
+        &icons,
+        crate::player::RepeatMode::Off,
+        Locale::default(),
+    );
     attach_button_action(
         &repeat_button,
         &action_handler,
@@ -1045,7 +1112,7 @@ pub fn init() {
         mtm.alloc(),
         NSRect::new(NSPoint::new(device_x, 97.0), NSSize::new(30.0, 36.0)),
     );
-    update_device_button_ui(&device_button, &icons, false);
+    update_device_button_ui(&device_button, &icons, false, Locale::default());
     attach_button_action(
         &device_button,
         &action_handler,
@@ -1088,6 +1155,7 @@ pub fn init() {
         collapsing_until: None,
         track_flash_until: None,
         pending_seek: None,
+        locale: Locale::default(),
     };
 
     if let Ok(mut lock) = CONTROLLER.lock() {
@@ -1269,6 +1337,7 @@ fn handle_canvas_mouse_down(view: &SpotifastCanvasView, event: &NSEvent) {
                     &ctrl.duration_field,
                     seek_pos,
                     track.duration_ms,
+                    ctrl.locale,
                 );
                 ctrl.canvas_view.setNeedsDisplay(true);
                 push_command(NotchCommand::Seek(seek_pos));
@@ -1309,6 +1378,7 @@ fn handle_canvas_mouse_dragged(view: &SpotifastCanvasView, event: &NSEvent) {
                     &ctrl.duration_field,
                     seek_pos,
                     track.duration_ms,
+                    ctrl.locale,
                 );
                 ctrl.canvas_view.setNeedsDisplay(true);
                 push_command(NotchCommand::Seek(seek_pos));
@@ -1446,7 +1516,12 @@ pub fn is_active() -> bool {
     false
 }
 
-pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackInfo>) {
+pub fn sync_state(
+    enabled: bool,
+    is_background: bool,
+    track: Option<&NotchTrackInfo>,
+    locale: Locale,
+) {
     if enabled && track.is_some() {
         let is_empty = CONTROLLER.lock().map(|l| l.is_none()).unwrap_or(false);
         if is_empty {
@@ -1462,6 +1537,38 @@ pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackI
 
     ctrl.enabled = enabled;
     ctrl.is_minimized_or_background = is_background;
+
+    let locale_changed = ctrl.locale != locale;
+    if locale_changed {
+        ctrl.locale = locale;
+        set_notch_accessibility_labels(ctrl, locale);
+        update_notch_buttons(ctrl, track, locale);
+        match track {
+            Some(t) => update_time_labels(
+                &ctrl.canvas_view,
+                &ctrl.elapsed_field,
+                &ctrl.duration_field,
+                t.position_ms,
+                t.duration_ms,
+                locale,
+            ),
+            None => {
+                ctrl.title_field
+                    .setStringValue(&NSString::from_str("fastify++"));
+                ctrl.artist_field
+                    .setStringValue(&NSString::from_str(&gettext(locale, "Nothing playing")));
+                update_time_labels(
+                    &ctrl.canvas_view,
+                    &ctrl.elapsed_field,
+                    &ctrl.duration_field,
+                    0,
+                    0,
+                    locale,
+                );
+            }
+        }
+        crate::notch::wake();
+    }
 
     // Check pending expand delay (60ms hover dwell + 260ms snappy Apple animation)
     if let Some(due) = ctrl.pending_expand_at {
@@ -1606,13 +1713,14 @@ pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackI
                 &ctrl.duration_field,
                 t.position_ms,
                 t.duration_ms,
+                locale,
             );
 
-            update_play_button_ui(&ctrl.play_button, &ctrl.icons, t.playing);
-            update_like_button_ui(&ctrl.like_button, &ctrl.icons, t.saved);
-            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, t.shuffle);
-            update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, t.repeat);
-            update_device_button_ui(&ctrl.device_button, &ctrl.icons, t.is_remote);
+            update_play_button_ui(&ctrl.play_button, &ctrl.icons, t.playing, locale);
+            update_like_button_ui(&ctrl.like_button, &ctrl.icons, t.saved, locale);
+            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, t.shuffle, locale);
+            update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, t.repeat, locale);
+            update_device_button_ui(&ctrl.device_button, &ctrl.icons, t.is_remote, locale);
             ctrl.like_button.setHidden(!can_toggle_saved(t.is_episode));
 
             update_artwork_path(ctrl, t.art_path.clone());
@@ -1620,23 +1728,25 @@ pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackI
             ctrl.title_field
                 .setStringValue(&NSString::from_str("fastify++"));
             ctrl.artist_field
-                .setStringValue(&NSString::from_str("Nothing playing"));
+                .setStringValue(&NSString::from_str(&gettext(locale, "Nothing playing")));
             update_time_labels(
                 &ctrl.canvas_view,
                 &ctrl.elapsed_field,
                 &ctrl.duration_field,
                 0,
                 0,
+                locale,
             );
-            update_play_button_ui(&ctrl.play_button, &ctrl.icons, false);
-            update_like_button_ui(&ctrl.like_button, &ctrl.icons, false);
-            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, false);
+            update_play_button_ui(&ctrl.play_button, &ctrl.icons, false, locale);
+            update_like_button_ui(&ctrl.like_button, &ctrl.icons, false, locale);
+            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, false, locale);
             update_repeat_button_ui(
                 &ctrl.repeat_button,
                 &ctrl.icons,
                 crate::player::RepeatMode::Off,
+                locale,
             );
-            update_device_button_ui(&ctrl.device_button, &ctrl.icons, false);
+            update_device_button_ui(&ctrl.device_button, &ctrl.icons, false, locale);
             ctrl.like_button.setHidden(false);
             ctrl.art_view.setImage(None);
             ctrl.current_art_path = None;
@@ -1666,23 +1776,23 @@ pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackI
         }
 
         if changes.play_changed {
-            update_play_button_ui(&ctrl.play_button, &ctrl.icons, latest.playing);
+            update_play_button_ui(&ctrl.play_button, &ctrl.icons, latest.playing, locale);
         }
 
         if changes.saved_changed {
-            update_like_button_ui(&ctrl.like_button, &ctrl.icons, latest.saved);
+            update_like_button_ui(&ctrl.like_button, &ctrl.icons, latest.saved, locale);
         }
 
         if changes.shuffle_changed {
-            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, latest.shuffle);
+            update_shuffle_button_ui(&ctrl.shuffle_button, &ctrl.icons, latest.shuffle, locale);
         }
 
         if changes.repeat_changed {
-            update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, latest.repeat);
+            update_repeat_button_ui(&ctrl.repeat_button, &ctrl.icons, latest.repeat, locale);
         }
 
         if changes.remote_changed {
-            update_device_button_ui(&ctrl.device_button, &ctrl.icons, latest.is_remote);
+            update_device_button_ui(&ctrl.device_button, &ctrl.icons, latest.is_remote, locale);
         }
 
         if changes.progress_changed || changes.duration_changed {
@@ -1704,6 +1814,7 @@ pub fn sync_state(enabled: bool, is_background: bool, track: Option<&NotchTrackI
                 &ctrl.duration_field,
                 pos,
                 latest.duration_ms,
+                locale,
             );
             ctrl.canvas_view.setNeedsDisplay(true);
         }

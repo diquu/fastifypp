@@ -11,13 +11,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::i18n::{Locale, gettext};
+
 /// Public client id of the generic "Music" Discord application. An
-/// application id is not a secret. Discord prints the application's name after
-/// "Listening to", so register a fastify++ application and set
-/// `FASTIFYPP_DISCORD_CLIENT_ID` to show that name instead.
+/// application id is not a secret. The activity names itself fastify++, and a
+/// registered application can be chosen with `FASTIFYPP_DISCORD_CLIENT_ID`.
 const DEFAULT_CLIENT_ID: &str = "1301849203378622545";
-/// Discord's pause glyph, used as the small image while playback is paused.
-const PAUSE_ICON: &str = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/23f8.png";
+/// The fastify++ logo shown on the card as its small image.
+const LOGO_URL: &str = "https://cdn.jsdelivr.net/gh/diquu/fastifypp@main/assets/logo.png";
+/// Where the "Get fastify++" button goes.
+const GET_URL: &str = "https://github.com/diquu/fastifypp/releases/latest";
 const RECONNECT: Duration = Duration::from_secs(5);
 /// A position jump larger than this is a seek, not playback moving on.
 const SEEK_MS: u32 = 2_000;
@@ -39,6 +42,7 @@ struct Update {
     track: Option<Track>,
     position_ms: u32,
     at: Instant,
+    locale: Locale,
 }
 
 impl Update {
@@ -68,6 +72,7 @@ struct Last {
     track: Track,
     position_ms: u32,
     at: Instant,
+    locale: Locale,
 }
 
 /// The app's handle to the worker. Dropping it closes the channel, and the
@@ -99,9 +104,9 @@ impl Presence {
     }
 
     /// Sends the current song, or clears the card when `track` is `None`.
-    /// Ordinary playback moving on is left to Discord's timestamp; a seek or
-    /// a new song sends again.
-    pub fn update(&self, track: Option<Track>, position_ms: u32) {
+    /// Ordinary playback moving on is left to Discord's timestamp; a seek, a
+    /// new song or a different interface language sends again.
+    pub fn update(&self, locale: Locale, track: Option<Track>, position_ms: u32) {
         let mut last = self
             .last
             .lock()
@@ -109,9 +114,9 @@ impl Presence {
         let now = Instant::now();
         match track {
             Some(track) => {
-                let changed = last
-                    .as_ref()
-                    .is_none_or(|last| last.track != track || seeked(last, position_ms, now));
+                let changed = last.as_ref().is_none_or(|last| {
+                    last.track != track || last.locale != locale || seeked(last, position_ms, now)
+                });
                 if !changed {
                     return;
                 }
@@ -119,11 +124,13 @@ impl Presence {
                     track: track.clone(),
                     position_ms,
                     at: now,
+                    locale,
                 });
                 let _ = self.tx.send(Update {
                     track: Some(track),
                     position_ms,
                     at: now,
+                    locale,
                 });
             }
             None => {
@@ -135,6 +142,7 @@ impl Presence {
                     track: None,
                     position_ms: 0,
                     at: now,
+                    locale,
                 });
             }
         }
@@ -230,7 +238,12 @@ impl Connection {
                 "cmd": "SET_ACTIVITY",
                 "args": {
                     "pid": pid,
-                    "activity": activity(track, update.position(Instant::now()), now_ms()),
+                    "activity": activity(
+                        track,
+                        update.position(Instant::now()),
+                        now_ms(),
+                        update.locale,
+                    ),
                 },
                 "nonce": nonce(),
             }),
@@ -297,9 +310,10 @@ fn connect(_index: u32) -> Option<Box<dyn ReadWrite>> {
     None
 }
 
-fn activity(track: &Track, position_ms: u32, now_ms: i64) -> serde_json::Value {
+fn activity(track: &Track, position_ms: u32, now_ms: i64, locale: Locale) -> serde_json::Value {
     let mut activity = serde_json::json!({
         "type": 2,
+        "name": gettext(locale, "music with fastify++"),
         "details": clip(&track.title, 128),
         "state": clip(&track.artists, 128),
         "instance": false,
@@ -318,13 +332,16 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64) -> serde_json::Value {
             );
         }
     }
-    if !track.playing {
-        assets.insert("small_image".into(), serde_json::json!(PAUSE_ICON));
-        assets.insert("small_text".into(), serde_json::json!("Paused"));
-    }
-    if !assets.is_empty() {
-        activity["assets"] = serde_json::Value::Object(assets);
-    }
+    assets.insert("small_image".into(), serde_json::json!(LOGO_URL));
+    assets.insert(
+        "small_text".into(),
+        if track.playing {
+            serde_json::json!("fastify++")
+        } else {
+            serde_json::json!(gettext(locale, "Paused"))
+        },
+    );
+    activity["assets"] = serde_json::Value::Object(assets);
     if track.playing {
         let start = now_ms.saturating_sub(i64::from(position_ms));
         let mut timestamps = serde_json::json!({ "start": start });
@@ -333,12 +350,18 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64) -> serde_json::Value {
         }
         activity["timestamps"] = timestamps;
     }
+    let mut buttons = Vec::new();
     if let Some(url) = spotify_url(&track.uri) {
-        activity["buttons"] = serde_json::json!([{
-            "label": "Open in Spotify",
+        buttons.push(serde_json::json!({
+            "label": gettext(locale, "Open in Spotify"),
             "url": url,
-        }]);
+        }));
     }
+    buttons.push(serde_json::json!({
+        "label": gettext(locale, "Get fastify++"),
+        "url": GET_URL,
+    }));
+    activity["buttons"] = serde_json::json!(buttons);
     activity
 }
 
@@ -388,8 +411,9 @@ mod tests {
 
     #[test]
     fn a_playing_song_is_a_listening_card_with_progress_and_a_link() {
-        let card = activity(&track(), 30_000, 1_700_000_000_000);
+        let card = activity(&track(), 30_000, 1_700_000_000_000, Locale::English);
         assert_eq!(card["type"], 2);
+        assert_eq!(card["name"], "music with fastify++");
         assert_eq!(card["details"], "Song");
         assert_eq!(card["state"], "Artist");
         assert_eq!(
@@ -397,22 +421,66 @@ mod tests {
             "https://example.com/cover.jpg"
         );
         assert_eq!(card["assets"]["large_text"], "Album");
+        assert_eq!(card["assets"]["small_image"], LOGO_URL);
+        assert_eq!(card["assets"]["small_text"], "fastify++");
         assert_eq!(card["timestamps"]["start"], 1_699_999_970_000_i64);
         assert_eq!(card["timestamps"]["end"], 1_699_999_970_000_i64 + 180_000);
+        assert_eq!(card["buttons"][0]["label"], "Open in Spotify");
         assert_eq!(
             card["buttons"][0]["url"],
             "https://open.spotify.com/track/abc"
         );
+        assert_eq!(card["buttons"][1]["label"], "Get fastify++");
+        assert_eq!(card["buttons"][1]["url"], GET_URL);
     }
 
     #[test]
     fn a_paused_song_has_no_progress_and_names_the_pause() {
         let mut track = track();
         track.playing = false;
-        let card = activity(&track, 30_000, 1_700_000_000_000);
+        let card = activity(&track, 30_000, 1_700_000_000_000, Locale::English);
         assert!(card.get("timestamps").is_none());
         assert_eq!(card["assets"]["small_text"], "Paused");
-        assert_eq!(card["assets"]["small_image"], PAUSE_ICON);
+        assert_eq!(card["assets"]["small_image"], LOGO_URL);
+    }
+
+    #[test]
+    fn the_card_follows_the_interface_language() {
+        let card = activity(&track(), 30_000, 1_700_000_000_000, Locale::Spanish);
+        assert_eq!(
+            card["name"],
+            gettext(Locale::Spanish, "music with fastify++").as_ref()
+        );
+        assert_eq!(
+            card["buttons"][0]["label"],
+            gettext(Locale::Spanish, "Open in Spotify").as_ref()
+        );
+        assert_eq!(
+            card["buttons"][1]["label"],
+            gettext(Locale::Spanish, "Get fastify++").as_ref()
+        );
+        let mut paused = track();
+        paused.playing = false;
+        let card = activity(&paused, 30_000, 1_700_000_000_000, Locale::Spanish);
+        assert_eq!(
+            card["assets"]["small_text"],
+            gettext(Locale::Spanish, "Paused").as_ref()
+        );
+    }
+
+    #[test]
+    fn a_language_change_sends_the_same_song_again() {
+        let (tx, rx) = mpsc::channel();
+        let presence = Presence {
+            tx,
+            last: Mutex::new(None),
+        };
+        presence.update(Locale::English, Some(track()), 10_000);
+        assert_eq!(rx.try_recv().unwrap().locale, Locale::English);
+        presence.update(Locale::English, Some(track()), 10_000);
+        assert!(rx.try_recv().is_err());
+        presence.update(Locale::Spanish, Some(track()), 10_000);
+        assert_eq!(rx.try_recv().unwrap().locale, Locale::Spanish);
     }
 
     #[test]
@@ -421,6 +489,7 @@ mod tests {
             track: track(),
             position_ms: 10_000,
             at: Instant::now() - Duration::from_secs(1),
+            locale: Locale::English,
         };
         assert!(!seeked(&last, 11_000, Instant::now()));
         assert!(seeked(&last, 40_000, Instant::now()));

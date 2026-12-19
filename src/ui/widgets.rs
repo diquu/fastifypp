@@ -3298,22 +3298,24 @@ const WAVE_HARMONIC: f64 = 0.14;
 /// amplitude constants are true crest heights.
 const WAVE_PEAK: f64 = 1.036;
 /// The wave's height at rest and while active, in points.
-const WAVE_REST_AMPLITUDE: f32 = 6.0;
-const WAVE_ACTIVE_AMPLITUDE: f32 = 7.0;
-/// How fast the swell travels, in radians a second.
-const WAVE_SPEED: f64 = 4.8;
-/// The solid width of the ribbon, in points.
-const WAVE_THICKNESS: f32 = 4.6;
+const WAVE_REST_AMPLITUDE: f32 = 6.5;
+const WAVE_ACTIVE_AMPLITUDE: f32 = 7.5;
+/// How fast the swell travels, in radians a second: one gentle drift across
+/// the bar rather than a quick ripple.
+const WAVE_SPEED: f64 = 2.4;
+/// The solid width of the ribbon, in points: a slim line that still fills
+/// its band with the swell.
+const WAVE_THICKNESS: f32 = 3.2;
 /// How many physical pixels each edge takes to fade out, with the coverage
 /// at each stop across that fade. Five smoothstepped stops keep the edge
 /// continuous at any pixel density instead of the stair-steps a single
 /// pixel of feathering leaves on curved flanks.
-const WAVE_FEATHER_PIXELS: f32 = 2.2;
+const WAVE_FEATHER_PIXELS: f32 = 1.6;
 const WAVE_FEATHER_STOPS: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 const WAVE_FEATHER_COVERAGE: [u8; 5] = [255, 215, 128, 40, 0];
 /// The radius of the handle that rides the wave while hovered, focused or
 /// dragged.
-const WAVE_HANDLE_RADIUS: f32 = 6.0;
+const WAVE_HANDLE_RADIUS: f32 = 5.0;
 /// Sampling step along the wave, in physical pixels: at least one sample
 /// per pixel keeps every flank a true curve.
 const WAVE_SAMPLE_PIXELS: f32 = 1.0;
@@ -4975,7 +4977,12 @@ mod tests {
         );
         let full_band = rest_span + WAVE_THICKNESS + 2.0 * WAVE_FEATHER_PIXELS / ppp;
         assert!(
-            full_band >= WAVY_SLIDER_HEIGHT * 0.78,
+            (WAVE_THICKNESS..=3.5).contains(&WAVE_THICKNESS),
+            "the ribbon is a slim line, not a thick band: {WAVE_THICKNESS}"
+        );
+        assert!(WAVE_SPEED <= 2.5, "the swell drifts gently: {WAVE_SPEED}");
+        assert!(
+            full_band >= WAVY_SLIDER_HEIGHT * 0.70,
             "the wave fills its band instead of sitting in a thin line: {full_band} of {WAVY_SLIDER_HEIGHT}"
         );
         assert!(
@@ -5031,7 +5038,7 @@ mod tests {
         );
         let active_band = active_span + WAVE_THICKNESS + 2.0 * WAVE_FEATHER_PIXELS / ppp;
         assert!(
-            active_band >= WAVY_SLIDER_HEIGHT * 0.84,
+            active_band >= WAVY_SLIDER_HEIGHT * 0.78,
             "the active wave fills almost the whole band: {active_band} of {WAVY_SLIDER_HEIGHT}"
         );
         let handle_x = rect.left() + rect.width() * 0.25;

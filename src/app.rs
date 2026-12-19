@@ -1131,8 +1131,12 @@ const LYRICS_RETRIES: [Duration; 4] = [
 const SOLOIST_VOLUME_PACE: Duration = Duration::from_millis(100);
 
 /// The tray menu's Play or Pause entry, for what is playing.
-fn play_pause_label(playing: bool) -> &'static str {
-    if playing { "Pause" } else { "Play" }
+fn play_pause_label(locale: crate::i18n::Locale, playing: bool) -> String {
+    if playing {
+        gettext(locale, "Pause").into_owned()
+    } else {
+        gettext(locale, "Play").into_owned()
+    }
 }
 
 /// macOS: whether the Dock shows fastify++. Settings can take it out, but
@@ -1161,7 +1165,7 @@ fn tray_icon_colour(choice: crate::settings::TrayIcon) -> fastframe_tray::IconCo
 
 /// The tray item: fastify++'s icon, and a menu that shows or hides the
 /// window, controls playback and quits.
-fn tray_config() -> fastframe_tray::Config {
+fn tray_config(locale: crate::i18n::Locale) -> fastframe_tray::Config {
     use fastframe_tray::MenuItem;
     fastframe_tray::Config {
         id: "fastifypp",
@@ -1170,14 +1174,20 @@ fn tray_config() -> fastframe_tray::Config {
         template_icon: Some(util::tray_template_rgba),
         themed_icon: true,
         menu: vec![
-            MenuItem::action(TRAY_SHOW, "Show or hide fastify++"),
-            MenuItem::action(TRAY_MAIN_WINDOW, "Open main window"),
+            MenuItem::action(
+                TRAY_SHOW,
+                gettext(locale, "Show or hide fastify++").into_owned(),
+            ),
+            MenuItem::action(
+                TRAY_MAIN_WINDOW,
+                gettext(locale, "Open main window").into_owned(),
+            ),
             MenuItem::Separator,
-            MenuItem::action(TRAY_PLAY_PAUSE, play_pause_label(false)),
-            MenuItem::action(TRAY_NEXT, "Next"),
-            MenuItem::action(TRAY_PREVIOUS, "Previous"),
+            MenuItem::action(TRAY_PLAY_PAUSE, play_pause_label(locale, false)),
+            MenuItem::action(TRAY_NEXT, gettext(locale, "Next").into_owned()),
+            MenuItem::action(TRAY_PREVIOUS, gettext(locale, "Previous").into_owned()),
             MenuItem::Separator,
-            MenuItem::action(TRAY_QUIT, "Quit"),
+            MenuItem::action(TRAY_QUIT, gettext(locale, "Quit").into_owned()),
         ],
     }
 }
@@ -1233,6 +1243,7 @@ impl App {
             options.restore_sign_in,
         );
         let locale = settings.language.resolve();
+        crate::mac_menu::set_locale(locale);
         let applied_proxy = if options.restore_sign_in {
             crate::settings::ProxyConfig::Invalid(
                 gettext(locale, "Restoring proxy settings").into_owned(),
@@ -1284,7 +1295,7 @@ impl App {
         let wake = waker.clone();
         let mut tray = options
             .tray
-            .then(|| fastframe_tray::Tray::spawn(tray_config(), move || wake.wake()))
+            .then(|| fastframe_tray::Tray::spawn(tray_config(locale), move || wake.wake()))
             .flatten();
         if let Some(tray) = &mut tray {
             tray.set_icon_colour(tray_icon_colour(settings.tray_icon));
@@ -5981,6 +5992,7 @@ impl App {
             playing: now.as_ref().is_some_and(|now| now.playing),
             can_control: now.as_ref().is_some_and(|now| now.can_control),
             dark,
+            locale: self.locale,
         }
     }
 
@@ -6056,7 +6068,7 @@ impl App {
             && self.tray_playing != playing
         {
             self.tray_playing = playing;
-            tray.set_label(TRAY_PLAY_PAUSE, play_pause_label(playing));
+            tray.set_label(TRAY_PLAY_PAUSE, play_pause_label(self.locale, playing));
         }
         if let Some(tray) = &mut self.tray {
             // Changes the item only when the setting did.
@@ -6086,11 +6098,11 @@ impl App {
             return;
         };
         let Some(now) = self.now_playing() else {
-            discord.update(None, 0);
+            discord.update(self.locale, None, 0);
             return;
         };
         if now.resuming || now.uri.is_empty() || now.title.trim().is_empty() {
-            discord.update(None, 0);
+            discord.update(self.locale, None, 0);
             return;
         }
         let art_url = now
@@ -6098,6 +6110,7 @@ impl App {
             .clone()
             .filter(|url| url.starts_with("https://"));
         discord.update(
+            self.locale,
             Some(crate::discord::Track {
                 uri: now.uri,
                 title: now.title,
@@ -14072,6 +14085,22 @@ impl App {
             Action::SetLanguage(choice) => {
                 self.settings.language = choice;
                 self.locale = choice.resolve();
+                if let Some(tray) = &mut self.tray {
+                    let locale = self.locale;
+                    tray.set_label(
+                        TRAY_SHOW,
+                        gettext(locale, "Show or hide fastify++").into_owned(),
+                    );
+                    tray.set_label(
+                        TRAY_MAIN_WINDOW,
+                        gettext(locale, "Open main window").into_owned(),
+                    );
+                    tray.set_label(TRAY_PLAY_PAUSE, play_pause_label(locale, self.tray_playing));
+                    tray.set_label(TRAY_NEXT, gettext(locale, "Next").into_owned());
+                    tray.set_label(TRAY_PREVIOUS, gettext(locale, "Previous").into_owned());
+                    tray.set_label(TRAY_QUIT, gettext(locale, "Quit").into_owned());
+                }
+                crate::mac_menu::set_locale(self.locale);
                 self.mark_settings_dirty();
                 ctx.request_repaint();
             }
@@ -15328,7 +15357,7 @@ impl App {
                 repeat: now.repeat,
             }
         });
-        crate::notch::sync_state(enabled, is_background, track_info.as_ref());
+        crate::notch::sync_state(enabled, is_background, track_info.as_ref(), self.locale);
         // Only schedule a fast repaint while the card is actively expanded or
         // animating. Hover and state-change callbacks already call notch::wake()
         // which triggers a repaint via the waker, so idle frames are not needed.

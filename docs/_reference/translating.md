@@ -1,17 +1,17 @@
 ---
-title: Translating Spotifast
-description: Help translate Spotifast and preview the work so far.
+title: Translating fastify++
+description: Help translate fastify++ and preview the work so far.
 nav_order: 6
 ---
 
-Spotifast follows your computer's language when it has a translation for it,
+fastify++ follows your computer's language when it has a translation for it,
 and uses English otherwise. **Settings → Appearance → Language** picks another
 language, listed under its own name, and applies it at once; **System** follows
 the computer again. This arrived in 0.10.0. Corrections from
 fluent speakers are welcome.
 
 Translations are stored in `.po` files, a common format supported by editors
-such as Poedit and Weblate. They are included with Spotifast, so the app does
+such as Poedit and Weblate. They are included with fastify++, so the app does
 not contact an online translation service.
 
 ## Languages and coverage
@@ -38,11 +38,13 @@ not contact an online translation service.
 
 The interface is marked for translation throughout: navigation, Home, Search,
 Library and collection pages, menus, the player bar, Queue and Lyrics, dialogs,
-keyboard shortcuts, sign-in, Settings and notifications, including tooltips
-and screen-reader names. All bundled catalogues cover every message in the
-source template. The tray menu, the macOS menu bar and Dock menu, and the Windows
-taskbar buttons are still English in every language,
-as are error details reported by Spotify, the network or the system.
+keyboard shortcuts, sign-in, Settings and notifications, the tray menu, the
+macOS menu bar and Dock menu, the Windows taskbar thumbnail buttons, the macOS
+notch, and Discord Rich Presence, including tooltips and screen-reader names.
+All bundled catalogues cover every message in the source template. Changing
+the language applies to the whole interface and the desktop integrations
+listed above; error details reported by Spotify, the network or the system
+stay in English.
 
 A regional system language uses the closest catalogue: `es-MX` and `es-419`
 use Spanish, `de-AT` uses German, `pt-BR` and a plain `pt` use Portuguese
