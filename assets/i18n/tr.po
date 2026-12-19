@@ -4367,58 +4367,76 @@ msgstr "Şarkı sözü kartı kaydedilemedi."
 
 #: src/ui/widgets.rs
 msgid "Playlist tools"
-msgstr "?alma listesi ara?lar?"
+msgstr "Çalma listesi araçları"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
-msgstr "Ba?l??a g?re s?rala"
+msgstr "Başlığa göre sırala"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
-msgstr "Sanat??ya g?re s?rala"
+msgstr "Sanatçıya göre sırala"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
-msgstr "Alb?me g?re s?rala"
+msgstr "Albüme göre sırala"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
-msgstr "Yinelenenleri kald?r"
+msgstr "Yinelenenleri kaldır"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
-msgstr "?alma listesini ?o?alt"
+msgstr "Çalma listesini çoğalt"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
-msgstr "Ba?ka bir ?alma listesiyle birle?tir"
+msgstr "Başka bir çalma listesiyle birleştir"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
-msgstr "Birden ?ok ?alma listesine ekle"
+msgstr "Birden çok çalma listesine ekle"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
-msgstr "{name} kopyas?"
+msgstr "{name} kopyası"
+
 #: src/app.rs
 msgid "Playlist sorted"
-msgstr "?alma listesi s?raland?"
+msgstr "Çalma listesi sıralandı"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
-msgstr "Bu ?alma listesinde yinelenen ?ark? yok"
+msgstr "Bu çalma listesinde yinelenen şarkı yok"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
-msgstr "Yinelenen ?ark?lar kald?r?ld?"
+msgstr "Yinelenen şarkılar kaldırıldı"
+
 #: src/app.rs
 msgid "Playlist duplicated"
-msgstr "?alma listesi ?o?alt?ld?"
+msgstr "Çalma listesi çoğaltıldı"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
-msgstr "?alma listesi s?ralanamad?: {error}"
+msgstr "Çalma listesi sıralanamadı: {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
-msgstr "Yinelenenler kald?r?lamad?: {error}"
+msgstr "Yinelenenler kaldırılamadı: {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
-msgstr "?alma listesi ?o?alt?lamad?: {error}"
+msgstr "Çalma listesi çoğaltılamadı: {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
-msgstr "?alma listeleri birle?tirilemedi: {error}"
+msgstr "Çalma listeleri birleştirilemedi: {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
-msgstr "{playlist} listesine ?ark?lar eklendi"
+msgstr "{playlist} listesine şarkılar eklendi"
+
 #: src/app.rs
 msgid "The playlist has no songs"
-msgstr "Bu ?alma listesinde ?ark? yok"
+msgstr "Bu çalma listesinde şarkı yok"

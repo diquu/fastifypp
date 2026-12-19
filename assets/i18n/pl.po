@@ -4402,58 +4402,76 @@ msgstr "Nie udało się zapisać karty tekstu."
 
 #: src/ui/widgets.rs
 msgid "Playlist tools"
-msgstr "Narz?dzia playlisty"
+msgstr "Narzędzia playlisty"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
-msgstr "Sortuj wed?ug tytu?u"
+msgstr "Sortuj według tytułu"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
-msgstr "Sortuj wed?ug wykonawcy"
+msgstr "Sortuj według wykonawcy"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
-msgstr "Sortuj wed?ug albumu"
+msgstr "Sortuj według albumu"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
-msgstr "Usu? duplikaty"
+msgstr "Usuń duplikaty"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
-msgstr "Zduplikuj playlist?"
+msgstr "Zduplikuj playlistę"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
-msgstr "Scal z inn? playlist?"
+msgstr "Scal z inną playlistą"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
 msgstr "Dodaj do wielu playlist"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
 msgstr "Kopia {name}"
+
 #: src/app.rs
 msgid "Playlist sorted"
 msgstr "Playlista posortowana"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
-msgstr "Brak zduplikowanych utwor?w na tej playli?cie"
+msgstr "Brak zduplikowanych utworów na tej playliście"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
-msgstr "Usuni?to zduplikowane utwory"
+msgstr "Usunięto zduplikowane utwory"
+
 #: src/app.rs
 msgid "Playlist duplicated"
 msgstr "Playlista zduplikowana"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
-msgstr "Nie uda?o si? posortowa? playlisty: {error}"
+msgstr "Nie udało się posortować playlisty: {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
-msgstr "Nie uda?o si? usun?? duplikat?w: {error}"
+msgstr "Nie udało się usunąć duplikatów: {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
-msgstr "Nie uda?o si? zduplikowa? playlisty: {error}"
+msgstr "Nie udało się zduplikować playlisty: {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
-msgstr "Nie uda?o si? scali? playlist: {error}"
+msgstr "Nie udało się scalić playlist: {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
 msgstr "Utwory dodane do {playlist}"
+
 #: src/app.rs
 msgid "The playlist has no songs"
-msgstr "Ta playlista nie zawiera utwor?w"
+msgstr "Ta playlista nie zawiera utworów"

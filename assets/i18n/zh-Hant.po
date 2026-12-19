@@ -4228,58 +4228,76 @@ msgstr "無法儲存歌詞卡片。"
 
 #: src/ui/widgets.rs
 msgid "Playlist tools"
-msgstr "??????"
+msgstr "播放清單工具"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
-msgstr "?????"
+msgstr "依標題排序"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
-msgstr "?????"
+msgstr "依藝人排序"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
-msgstr "?????"
+msgstr "依專輯排序"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
-msgstr "??????"
+msgstr "移除重複項目"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
-msgstr "??????"
+msgstr "複製播放清單"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
-msgstr "??????????"
+msgstr "合併到另一個播放清單"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
-msgstr "?????????"
+msgstr "新增到多個播放清單"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
-msgstr "{name} ???"
+msgstr "{name} 的副本"
+
 #: src/app.rs
 msgid "Playlist sorted"
-msgstr "???????"
+msgstr "播放清單已排序"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
-msgstr "????????????"
+msgstr "此播放清單中沒有重複歌曲"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
-msgstr "???????"
+msgstr "已移除重複歌曲"
+
 #: src/app.rs
 msgid "Playlist duplicated"
-msgstr "???????"
+msgstr "播放清單已複製"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
-msgstr "?????????{error}"
+msgstr "無法排序播放清單：{error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
-msgstr "?????????{error}"
+msgstr "無法移除重複項目：{error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
-msgstr "?????????{error}"
+msgstr "無法複製播放清單：{error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
-msgstr "?????????{error}"
+msgstr "無法合併播放清單：{error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
-msgstr "?????? {playlist}"
+msgstr "已新增歌曲到 {playlist}"
+
 #: src/app.rs
 msgid "The playlist has no songs"
-msgstr "??????????"
+msgstr "此播放清單中沒有歌曲"

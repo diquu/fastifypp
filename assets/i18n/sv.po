@@ -4349,57 +4349,75 @@ msgstr "Kunde inte spara låttextkortet."
 #: src/ui/widgets.rs
 msgid "Playlist tools"
 msgstr "Spellistverktyg"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
 msgstr "Sortera efter titel"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
 msgstr "Sortera efter artist"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
 msgstr "Sortera efter album"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
 msgstr "Ta bort dubbletter"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
 msgstr "Duplicera spellista"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
-msgstr "Sl? samman med en annan spellista"
+msgstr "Slå samman med en annan spellista"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
-msgstr "L?gg till i flera spellistor"
+msgstr "Lägg till i flera spellistor"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
 msgstr "Kopia av {name}"
+
 #: src/app.rs
 msgid "Playlist sorted"
 msgstr "Spellistan sorterad"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
-msgstr "Inga dubbletter i den h?r spellistan"
+msgstr "Inga dubbletter i den här spellistan"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
 msgstr "Dubbletter borttagna"
+
 #: src/app.rs
 msgid "Playlist duplicated"
 msgstr "Spellistan duplicerad"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
 msgstr "Det gick inte att sortera spellistan: {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
 msgstr "Det gick inte att ta bort dubbletter: {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
 msgstr "Det gick inte att duplicera spellistan: {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
-msgstr "Det gick inte att sl? samman spellistorna: {error}"
+msgstr "Det gick inte att slå samman spellistorna: {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
-msgstr "L?tar tillagda i {playlist}"
+msgstr "Låtar tillagda i {playlist}"
+
 #: src/app.rs
 msgid "The playlist has no songs"
-msgstr "Den h?r spellistan har inga l?tar"
+msgstr "Den här spellistan har inga låtar"

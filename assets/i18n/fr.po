@@ -4417,57 +4417,75 @@ msgstr "Impossible d’enregistrer la carte de paroles."
 #: src/ui/widgets.rs
 msgid "Playlist tools"
 msgstr "Outils de playlist"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
 msgstr "Trier par titre"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
 msgstr "Trier par artiste"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
 msgstr "Trier par album"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
 msgstr "Supprimer les doublons"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
 msgstr "Dupliquer la playlist"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
 msgstr "Fusionner avec une autre playlist"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
-msgstr "Ajouter ? plusieurs playlists"
+msgstr "Ajouter à plusieurs playlists"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
 msgstr "Copie de {name}"
+
 #: src/app.rs
 msgid "Playlist sorted"
-msgstr "Playlist tri?e"
+msgstr "Playlist triée"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
 msgstr "Aucun doublon dans cette playlist"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
-msgstr "Doublons supprim?s"
+msgstr "Doublons supprimés"
+
 #: src/app.rs
 msgid "Playlist duplicated"
-msgstr "Playlist dupliqu?e"
+msgstr "Playlist dupliquée"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
 msgstr "Impossible de trier la playlist : {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
 msgstr "Impossible de supprimer les doublons : {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
 msgstr "Impossible de dupliquer la playlist : {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
 msgstr "Impossible de fusionner les playlists : {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
-msgstr "Chansons ajout?es ? {playlist}"
+msgstr "Chansons ajoutées à {playlist}"
+
 #: src/app.rs
 msgid "The playlist has no songs"
 msgstr "Cette playlist ne contient aucune chanson"

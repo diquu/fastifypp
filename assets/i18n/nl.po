@@ -4386,57 +4386,75 @@ msgstr "Kan de songtekstkaart niet opslaan."
 #: src/ui/widgets.rs
 msgid "Playlist tools"
 msgstr "Playlisthulpmiddelen"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
 msgstr "Sorteren op titel"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
 msgstr "Sorteren op artiest"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
 msgstr "Sorteren op album"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
 msgstr "Duplicaten verwijderen"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
 msgstr "Playlist dupliceren"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
 msgstr "Samenvoegen met een andere playlist"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
 msgstr "Aan meerdere playlists toevoegen"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
 msgstr "Kopie van {name}"
+
 #: src/app.rs
 msgid "Playlist sorted"
 msgstr "Playlist gesorteerd"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
 msgstr "Geen dubbele nummers in deze playlist"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
 msgstr "Dubbele nummers verwijderd"
+
 #: src/app.rs
 msgid "Playlist duplicated"
 msgstr "Playlist gedupliceerd"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
 msgstr "Kan de playlist niet sorteren: {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
 msgstr "Kan duplicaten niet verwijderen: {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
 msgstr "Kan de playlist niet dupliceren: {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
 msgstr "Kan de playlists niet samenvoegen: {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
 msgstr "Nummers toegevoegd aan {playlist}"
+
 #: src/app.rs
 msgid "The playlist has no songs"
 msgstr "Deze playlist bevat geen nummers"

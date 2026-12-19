@@ -4313,58 +4313,76 @@ msgstr "가사 카드를 저장하지 못했습니다."
 
 #: src/ui/widgets.rs
 msgid "Playlist tools"
-msgstr "?????? ??"
+msgstr "플레이리스트 도구"
+
 #: src/ui/widgets.rs
 msgid "Sort by title"
-msgstr "????? ??"
+msgstr "제목순으로 정렬"
+
 #: src/ui/widgets.rs
 msgid "Sort by artist"
-msgstr "??????? ??"
+msgstr "아티스트순으로 정렬"
+
 #: src/ui/widgets.rs
 msgid "Sort by album"
-msgstr "????? ??"
+msgstr "앨범순으로 정렬"
+
 #: src/ui/widgets.rs
 msgid "Remove duplicates"
-msgstr "?? ??"
+msgstr "중복 제거"
+
 #: src/ui/widgets.rs
 msgid "Duplicate playlist"
-msgstr "?????? ??"
+msgstr "플레이리스트 복제"
+
 #: src/ui/widgets.rs
 msgid "Merge into another playlist"
-msgstr "?? ??????? ??"
+msgstr "다른 플레이리스트에 병합"
+
 #: src/ui/widgets.rs
 msgid "Add to several playlists"
-msgstr "?? ??????? ??"
+msgstr "여러 플레이리스트에 추가"
+
 #: src/ui/widgets.rs
 msgid "Copy of {name}"
-msgstr "{name}? ???"
+msgstr "{name}의 복사본"
+
 #: src/app.rs
 msgid "Playlist sorted"
-msgstr "?????? ???"
+msgstr "플레이리스트 정렬됨"
+
 #: src/app.rs
 msgid "No duplicate songs in this playlist"
-msgstr "? ??????? ??? ?? ????"
+msgstr "이 플레이리스트에 중복된 곡이 없습니다"
+
 #: src/app.rs
 msgid "Duplicate songs removed"
-msgstr "??? ?? ??????"
+msgstr "중복된 곡을 제거했습니다"
+
 #: src/app.rs
 msgid "Playlist duplicated"
-msgstr "??????? ???????"
+msgstr "플레이리스트가 복제되었습니다"
+
 #: src/app.rs
 msgid "Couldn't sort the playlist: {error}"
-msgstr "??????? ??? ? ????: {error}"
+msgstr "플레이리스트를 정렬할 수 없습니다: {error}"
+
 #: src/app.rs
 msgid "Couldn't remove duplicates: {error}"
-msgstr "??? ??? ? ????: {error}"
+msgstr "중복을 제거할 수 없습니다: {error}"
+
 #: src/app.rs
 msgid "Couldn't duplicate the playlist: {error}"
-msgstr "??????? ??? ? ????: {error}"
+msgstr "플레이리스트를 복제할 수 없습니다: {error}"
+
 #: src/app.rs
 msgid "Couldn't merge the playlists: {error}"
-msgstr "??????? ??? ? ????: {error}"
+msgstr "플레이리스트를 병합할 수 없습니다: {error}"
+
 #: src/app.rs
 msgid "Songs added to {playlist}"
-msgstr "{playlist}? ?? ??????"
+msgstr "{playlist}에 곡을 추가했습니다"
+
 #: src/app.rs
 msgid "The playlist has no songs"
-msgstr "? ???????? ?? ????"
+msgstr "이 플레이리스트에는 곡이 없습니다"
