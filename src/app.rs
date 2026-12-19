@@ -9833,22 +9833,10 @@ impl App {
                                 _ => {}
                             }
                         }
-                        let message = match (
-                            current_uris.first().and_then(|uri| util::uri_kind(uri)),
-                            saved,
-                        ) {
-                            (Some("track"), true) => gettext(self.locale, "Added to Liked Songs"),
-                            (Some("track"), false) => {
-                                gettext(self.locale, "Removed from Liked Songs")
-                            }
-                            (Some("artist"), true) => gettext(self.locale, "Following artist"),
-                            (Some("artist"), false) => gettext(self.locale, "Unfollowed artist"),
-                            (_, true) => gettext(self.locale, "Saved to Your Library"),
-                            (_, false) => gettext(self.locale, "Removed from Your Library"),
-                        };
-                        if !current_uris.is_empty() {
-                            self.toast(message);
-                        }
+                        log::debug!(
+                            "library saved: {} uri(s), saved={saved}",
+                            current_uris.len()
+                        );
                     }
                     Err(error) => {
                         for uri in &current_uris {
@@ -13149,6 +13137,23 @@ impl App {
         });
     }
 
+    /// Confirms a library change the moment it is applied, as the heart
+    /// already answers the click before the Web API does. The answer can be
+    /// slow to arrive (or never arrive while a route waits), and the old
+    /// toast waited for it. Playlists keep their answer toast because
+    /// following them goes through another request.
+    fn saved_toast(&mut self, uri: &str, saved: bool) {
+        let message = match (util::uri_kind(uri), saved) {
+            (Some("track"), true) => gettext(self.locale, "Added to Liked Songs"),
+            (Some("track"), false) => gettext(self.locale, "Removed from Liked Songs"),
+            (Some("artist"), true) => gettext(self.locale, "Following artist"),
+            (Some("artist"), false) => gettext(self.locale, "Unfollowed artist"),
+            (_, true) => gettext(self.locale, "Saved to Your Library"),
+            (_, false) => gettext(self.locale, "Removed from Your Library"),
+        };
+        self.toast(message);
+    }
+
     // ---- actions -----------------------------------------------------------------
 
     fn apply_actions(&mut self, ctx: &egui::Context) {
@@ -13644,6 +13649,12 @@ impl App {
                 }
             }
             Action::SetSavedMany { uris, saved } => {
+                if let Some(uri) = uris
+                    .first()
+                    .filter(|uri| !uri.starts_with("spotify:playlist:"))
+                {
+                    self.saved_toast(uri, saved);
+                }
                 let mut changed_tracks = false;
                 for uri in &uris {
                     self.set_saved_state(uri.clone(), saved);
@@ -13660,6 +13671,9 @@ impl App {
             }
             Action::ToggleSaved(uri) => {
                 let saved = self.is_saved(&uri).unwrap_or(false);
+                if !uri.starts_with("spotify:playlist:") {
+                    self.saved_toast(&uri, !saved);
+                }
                 let targets = if saved {
                     self.saved_toggle_targets(&uri)
                 } else {
@@ -32409,6 +32423,86 @@ mod tests {
             Some(true),
             "the answer from before the click cannot make the heart flicker"
         );
+    }
+
+    /// A like confirms itself the moment the heart changes, like Spotify's
+    /// "Saved to Liked Songs" panel. Waiting for the Web API answer left the
+    /// click silent while the request was slow or never came back.
+    #[test]
+    fn liking_a_song_confirms_the_save_before_the_api_answers() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        let uri = "spotify:track:confirmed";
+
+        app.apply(Action::ToggleSaved(uri.into()), &ctx);
+        assert_eq!(app.is_saved(uri), Some(true));
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Added to Liked Songs");
+        assert_eq!(app.toasts[0].kind, crate::model::ToastKind::Info);
+
+        // The answer that follows only settles the state; it does not repeat
+        // the toast.
+        app.handle_api(ApiResponse::SavedChanged {
+            uris: vec![uri.into()],
+            saved: true,
+            result: Ok(()),
+        });
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.is_saved(uri), Some(true));
+
+        app.apply(Action::ToggleSaved(uri.into()), &ctx);
+        assert_eq!(app.is_saved(uri), Some(false));
+        assert_eq!(app.toasts.len(), 2);
+        assert_eq!(app.toasts[1].message, "Removed from Liked Songs");
+    }
+
+    #[test]
+    fn saving_several_songs_confirms_once_and_names_the_library() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+
+        app.apply(
+            Action::SetSavedMany {
+                uris: vec!["spotify:track:a".into(), "spotify:track:b".into()],
+                saved: true,
+            },
+            &ctx,
+        );
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Added to Liked Songs");
+        assert_eq!(app.is_saved("spotify:track:a"), Some(true));
+        assert_eq!(app.is_saved("spotify:track:b"), Some(true));
+
+        app.apply(
+            Action::SetSavedMany {
+                uris: vec!["spotify:album:c".into()],
+                saved: true,
+            },
+            &ctx,
+        );
+        assert_eq!(app.toasts.len(), 2);
+        assert_eq!(app.toasts[1].message, "Saved to Your Library");
+    }
+
+    #[test]
+    fn a_playlist_follow_keeps_its_answer_toast() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        let uri = "spotify:playlist:roadtrip";
+
+        app.apply(Action::ToggleSaved(uri.into()), &ctx);
+        assert!(
+            app.toasts.is_empty(),
+            "following a playlist confirms on the API answer"
+        );
+
+        app.handle_api(ApiResponse::PlaylistFollowChanged {
+            id: "roadtrip".into(),
+            followed: true,
+            result: Ok(()),
+        });
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Added to Your Library");
     }
 
     #[test]

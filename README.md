@@ -52,6 +52,10 @@
 - **Fuller sound.** Soloist defaults to its highest audio quality setting (up to Lossless where
   the account supports it; otherwise the best available 320 kbps stream) with **Normalize
   volume** off, so tracks keep their mastered loudness instead of the quieter 160 kbps default.
+- **Instant save confirmation.** Liking a song confirms it the moment the heart changes, with
+  a small toast such as "Added to Liked Songs" (and "Removed from Liked Songs" when unliking)
+  instead of waiting for Spotify's answer. Albums, artists, shows, episodes and multi-song
+  selections confirm the same way with their library wording.
 - **Discord Rich Presence.** While the Discord desktop app is running, your profile shows the
   song, artists, album art, elapsed time, and a link back to the track, with a pause badge when
   playback is paused. It talks to Discord over its local IPC socket only. Spotify covers are
