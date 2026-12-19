@@ -966,13 +966,22 @@ fn playlist_entry(
     depth: u8,
     art: EntryArt,
 ) -> Entry {
+    let dj = crate::made_for_you::is_dj_context(&playlist.uri);
     Entry {
         image: pick_image(&playlist.images, art.row).map(str::to_string),
         grid_image: pick_image(&playlist.images, art.grid).map(str::to_string),
         name: playlist.name.clone(),
         // Translators: {owner} is the name of the playlist's owner.
-        subtitle: gettext(locale, "Playlist • {owner}").replace("{owner}", playlist.owner_name()),
-        grid_subtitle: playlist.owner_name().to_string(),
+        subtitle: if dj {
+            gettext(locale, "Spotify DJ").into_owned()
+        } else {
+            gettext(locale, "Playlist • {owner}").replace("{owner}", playlist.owner_name())
+        },
+        grid_subtitle: if dj {
+            gettext(locale, "Spotify DJ").into_owned()
+        } else {
+            playlist.owner_name().to_string()
+        },
         page: Page::Playlist(playlist.id.clone()),
         uri: playlist.uri.clone(),
         round: false,
@@ -1654,9 +1663,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                             pos2(rect.right() - 16.0, rect.center().y),
                             Vec2::splat(16.0),
                         );
-                        Icon::Volume2
-                            .image(palette.accent, 16.0)
-                            .paint_at(ui, icon_rect);
+                        theme::playing_bars(ui, icon_rect.center(), 16.0, palette.accent);
                     } else if pinned {
                         let icon_rect = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),

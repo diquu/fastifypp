@@ -4033,3 +4033,10 @@ msgid ""
 "on GPU acceleration for the virtual machine. Open {url} to read more?"
 msgstr ""
 
+#: src/app.rs src/ui/sidebar.rs src/ui/collection.rs
+msgid "Spotify DJ"
+msgstr ""
+
+#: src/ui/collection.rs
+msgid "A continuous mix from Spotify with music picked for you and spoken commentary."
+msgstr ""

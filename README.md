@@ -49,6 +49,11 @@
 - **Fuller sound.** Soloist defaults to its highest audio quality setting (up to Lossless where
   the account supports it; otherwise the best available 320 kbps stream) with **Normalize
   volume** off, so tracks keep their mastered loudness instead of the quieter 160 kbps default.
+- **Discord Rich Presence.** While the Discord desktop app is running, your profile shows the
+  song, artists, album art, elapsed time, and a link back to the track, with a pause badge when
+  playback is paused. It talks to Discord over its local IPC socket only. Set
+  `FASTIFYPP_DISCORD_RPC=0` to turn it off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own
+  Discord application.
 
 ## Your music, on your desktop
 

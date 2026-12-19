@@ -167,7 +167,11 @@ impl ButtonStyle for SoftStyle {
             theme.secondary.background
         };
         let text = if state.selected {
-            theme.background
+            // `background` is translucent glass: raw, its text washes out on
+            // the selected (text-coloured) fill. Opaque and unmultiplied, the
+            // page's own colour stays legible on both dark and light themes.
+            let [r, g, b, _] = theme.background.to_srgba_unmultiplied();
+            Color32::from_rgb(r, g, b)
         } else {
             theme.foreground
         };
@@ -201,3 +205,76 @@ fn focus_ring(ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
 
 /// The styles, shared so a `Button::style` can borrow them for `'static`.
 pub static SOFT: SoftStyle = SoftStyle;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG relative luminance of an opaque colour.
+    fn luminance(color: Color32) -> f32 {
+        let channel = |value: u8| {
+            let value = f32::from(value) / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// The old selected label: the translucent window colour blended over the
+    /// selected fill, as egui painted it.
+    fn washed_out(background: Color32, fill: Color32) -> Color32 {
+        let cover = 255 - u32::from(background.a());
+        let blend =
+            |src: u8, dst: u8| ((u32::from(src) * 255 + u32::from(dst) * cover) / 255) as u8;
+        Color32::from_rgb(
+            blend(background.r(), fill.r()),
+            blend(background.g(), fill.g()),
+            blend(background.b(), fill.b()),
+        )
+    }
+
+    #[test]
+    fn selected_soft_button_ink_is_opaque_and_readable_on_both_palettes() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let theme = colors(&palette);
+            let fill = theme.foreground;
+            let [r, g, b, _] = theme.background.to_srgba_unmultiplied();
+            let ink = Color32::from_rgb(r, g, b);
+            assert_eq!(ink.a(), 255, "selected ink must be opaque");
+            let ratio = contrast(fill, ink);
+            assert!(
+                ratio >= 4.5,
+                "selected soft button text must be readable (dark={}): {ratio:.2}",
+                palette.dark
+            );
+            let old = contrast(fill, washed_out(theme.background, fill));
+            assert!(
+                old < 3.0,
+                "the raw translucent window colour was the washed-out case (dark={}): {old:.2}",
+                palette.dark
+            );
+        }
+    }
+
+    #[test]
+    fn on_text_is_opaque_page_ink_for_each_palette() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let ink = palette.on_text();
+            assert_eq!(ink.a(), 255);
+            let ratio = contrast(palette.text, ink);
+            assert!(
+                ratio >= 4.5,
+                "on_text must read on a text-filled disc (dark={}): {ratio:.2}",
+                palette.dark
+            );
+        }
+    }
+}

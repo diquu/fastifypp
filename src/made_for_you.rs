@@ -25,6 +25,13 @@ const TOP_MIXES: &str = "spotify:section:0JQ5DAnM3wGh0gz1MXnu89";
 const QUERY_HASH: &str = "eb3fba2d388cf4fc4d696b1757a58584e9538a3b515ea742e9cc9465807340be";
 // Spotify DJ is a special context that librespot cannot play as a playlist.
 pub(crate) const UNSUPPORTED_DJ_URI: &str = "spotify:playlist:37i9dQZF1EYkqdzj48dyYq";
+
+/// Whether `uri` is the Spotify DJ context. It is playable, but it is a
+/// hosted mix rather than an ordinary playlist and should be labelled so.
+pub(crate) fn is_dj_context(uri: &str) -> bool {
+    uri == UNSUPPORTED_DJ_URI
+}
+
 const CACHE_AGE: Duration = Duration::from_secs(600);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const PAGE_SIZE: usize = 20;

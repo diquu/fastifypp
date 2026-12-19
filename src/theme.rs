@@ -111,10 +111,11 @@ impl Palette {
     }
 
     /// Opaque ink for glyphs drawn on a `text`-filled disc, such as the play
-    /// button. `window` is translucent glass, so using it there would wash
+    /// button. `window` is translucent glass, so using it raw there would wash
     /// the glyph out against the disc.
     pub fn on_text(&self) -> Color32 {
-        Color32::from_rgb(self.window.r(), self.window.g(), self.window.b())
+        let [r, g, b, _] = self.window.to_srgba_unmultiplied();
+        Color32::from_rgb(r, g, b)
     }
 
     /// A colour derived from album art, softened so it can sit behind text.
@@ -592,6 +593,49 @@ pub fn paint_icon(ui: &egui::Ui, icon: Icon, rect: egui::Rect, size: f32, color:
     icon.image(color, size).paint_at(ui, icon_rect);
 }
 
+/// The heights of the four now-playing equalizer bars at `time` seconds, as
+/// fractions of the full height. Deterministic, so a frame can be tested.
+pub fn equalizer_heights(time: f32) -> [f32; 4] {
+    const PHASE: [f32; 4] = [0.0, 1.9, 3.7, 2.6];
+    const RATE: [f32; 4] = [5.2, 6.1, 4.6, 5.7];
+    let mut heights = [0.0; 4];
+    for (index, height) in heights.iter_mut().enumerate() {
+        let wave = ((time * RATE[index] + PHASE[index]).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+        *height = 0.28 + 0.72 * wave.sqrt();
+    }
+    heights
+}
+
+/// Paints the animated now-playing equalizer around `center`, `size` points
+/// across. Asks for the next frame while it moves; with reduced motion it is
+/// a still equalizer. Call it only while something is actually playing.
+pub fn playing_bars(ui: &egui::Ui, center: egui::Pos2, size: f32, color: Color32) {
+    let heights = if crate::motion::reduced(ui.ctx()) {
+        [0.45, 0.92, 0.68, 0.36]
+    } else {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+        equalizer_heights(ui.input(|input| input.time) as f32)
+    };
+    let count = heights.len() as f32;
+    let bar_width = (size * 0.17).max(1.5);
+    let gap = ((size - bar_width * count) / (count - 1.0).max(1.0)).max(0.0);
+    let full = size * 0.92;
+    let painter = ui.painter();
+    for (index, height) in heights.into_iter().enumerate() {
+        let x = center.x - size / 2.0 + bar_width / 2.0 + index as f32 * (bar_width + gap);
+        let bar = egui::Rect::from_center_size(
+            egui::pos2(x, center.y),
+            Vec2::new(bar_width, (full * height).max(bar_width)),
+        );
+        painter.rect_filled(
+            bar,
+            CornerRadius::same((bar_width / 2.0).round().max(1.0) as u8),
+            color,
+        );
+    }
+}
+
 /// Make keyboard focus visible without changing the control's layout.
 pub fn focus_ring(ui: &egui::Ui, response: &Response) {
     if response.has_focus() {
@@ -977,7 +1021,11 @@ fn soft_button_inner(
     let active = false;
     let dismissible = true;
     let font = medium(13.0);
-    let color = if active { palette.window } else { palette.text };
+    let color = if active {
+        palette.on_text()
+    } else {
+        palette.text
+    };
     let galley = crate::bidi::layout_line(ui.painter(), label, font, color);
     let icon_size = 15.0;
     let icon_width = if icon.is_some() { icon_size + 6.0 } else { 0.0 };
@@ -1786,6 +1834,26 @@ pub(crate) mod tests {
             next_beat(1.0, 5.0, interval),
             5.0 + interval,
             "after a pause"
+        );
+    }
+}
+
+#[cfg(test)]
+mod equalizer_tests {
+    use super::equalizer_heights;
+
+    #[test]
+    fn now_playing_bars_move_over_time_within_their_box() {
+        let start = equalizer_heights(0.0);
+        let later = equalizer_heights(0.31);
+        assert!(start.iter().all(|height| (0.28..=1.0).contains(height)));
+        assert!(later.iter().all(|height| (0.28..=1.0).contains(height)));
+        assert!(
+            start
+                .iter()
+                .zip(later.iter())
+                .any(|(before, after)| (before - after).abs() > 0.05),
+            "the equalizer should visibly move"
         );
     }
 }

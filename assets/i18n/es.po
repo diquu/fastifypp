@@ -4246,3 +4246,10 @@ msgstr ""
 "PC o máquina virtual no lo ofrece. Instala el controlador gráfico o activa "
 "la aceleración por GPU de la máquina virtual. ¿Abrir {url} para saber más?"
 
+#: src/app.rs src/ui/sidebar.rs src/ui/collection.rs
+msgid "Spotify DJ"
+msgstr "Spotify DJ"
+
+#: src/ui/collection.rs
+msgid "A continuous mix from Spotify with music picked for you and spoken commentary."
+msgstr "Una mezcla continua de Spotify con música elegida para ti y comentarios hablados."

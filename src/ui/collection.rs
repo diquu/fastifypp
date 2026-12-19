@@ -3270,13 +3270,16 @@ fn playlist_hero<'a>(
             None => Avatar::Placeholder,
         },
     );
+    let dj = crate::made_for_you::is_dj_context(&playlist.uri);
     hero(
         app,
         ui,
         Hero {
             images,
             liked: false,
-            kind: if collaborative {
+            kind: if dj {
+                gettext(app.locale, "Spotify DJ")
+            } else if collaborative {
                 gettext(app.locale, "Collaborative Playlist")
             } else if playlist.public == Some(true) {
                 gettext(app.locale, "Public Playlist")
@@ -3284,7 +3287,17 @@ fn playlist_hero<'a>(
                 gettext(app.locale, "Playlist")
             },
             title: &playlist.name,
-            description: playlist.description.clone(),
+            description: if dj {
+                Some(
+                    gettext(
+                        app.locale,
+                        "A continuous mix from Spotify with music picked for you and spoken commentary.",
+                    )
+                    .into_owned(),
+                )
+            } else {
+                playlist.description.clone()
+            },
             byline,
             byline_tooltip: None,
             avatar,

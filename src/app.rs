@@ -438,6 +438,8 @@ pub struct App {
     last_settings_save: Instant,
     pub backend: Backend,
     media_controls: Option<MediaControls>,
+    /// Discord's local Rich Presence, when the desktop app is available.
+    discord: Option<crate::discord::Presence>,
     /// The desktop's light or dark preference, for "Follow system".
     #[cfg(target_os = "linux")]
     pub(crate) system_appearance: Option<crate::appearance::SystemAppearance>,
@@ -1250,6 +1252,15 @@ impl App {
         let media_controls = options
             .media_controls
             .then(|| MediaControls::start(media_app(), move || wake.wake()));
+        // A demo or isolated test run must not put its invented songs on a
+        // real Discord profile.
+        #[cfg(not(test))]
+        let discord = options
+            .restore_sign_in
+            .then(crate::discord::Presence::start)
+            .flatten();
+        #[cfg(test)]
+        let discord = None;
         #[cfg(target_os = "linux")]
         let system_appearance = {
             let wake = waker.clone();
@@ -1309,6 +1320,7 @@ impl App {
             last_settings_save: Instant::now(),
             backend,
             media_controls,
+            discord,
             #[cfg(target_os = "linux")]
             system_appearance,
             media_art: None,
@@ -2174,7 +2186,35 @@ impl App {
                 return (!assumed.uri.is_empty()).then(|| assumed.uri.clone());
             }
         }
-        remote
+        if let Some(remote) = remote {
+            return Some(remote);
+        }
+        if self.assumed_context.is_none() {
+            return self.remembered_playing_context();
+        }
+        None
+    }
+
+    /// The context remembered from before this run, for playback that came
+    /// back without one. Soloist resumes a list by itself and Spotify reports
+    /// no context for a list play. While the song is still the remembered one,
+    /// or belongs to the remembered context's loaded rows (Liked Songs sent as
+    /// a list, for one), the sidebar and page header keep pointing at it.
+    fn remembered_playing_context(&self) -> Option<String> {
+        let track = self.current_track_uri()?;
+        if !self.believed_playing() {
+            return None;
+        }
+        let context = self
+            .resume_context
+            .as_deref()
+            .filter(|context| !context.is_empty())?;
+        let same_track = self.resume_track.as_deref() == Some(track.as_str());
+        let belongs = same_track
+            || self
+                .context_track_uris(context)
+                .is_some_and(|uris| uris.iter().any(|held| held == &track));
+        belongs.then(|| crate::link::canonical_context_uri(context))
     }
 
     /// Whether the last poll names another song than this computer plays. It
@@ -2212,7 +2252,7 @@ impl App {
             context_uri: list_uri,
             ..
         } = context
-            && list_uri.starts_with("spotify:playlist:")
+            && (list_uri.starts_with("spotify:playlist:") || list_uri.ends_with(":collection"))
             && self
                 .playing_context_uri()
                 .is_some_and(|playing| playing != *list_uri)
@@ -4293,6 +4333,10 @@ impl App {
         let kind = util::uri_kind(&context)?;
         let id = util::uri_id(&context)?.to_string();
         let (name, page) = match kind {
+            "playlist" if crate::made_for_you::is_dj_context(&context) => (
+                gettext(self.locale, "Spotify DJ").into_owned(),
+                Page::Playlist(id),
+            ),
             "playlist" => {
                 let name = self
                     .library_entry(&id)
@@ -6031,6 +6075,40 @@ impl App {
             *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
             self.control_devices_stale = false;
         }
+        self.sync_discord_presence();
+    }
+
+    /// Mirrors the playing song into Discord's local Rich Presence. Best
+    /// effort: the worker owns the IPC socket, so a missing Discord changes
+    /// nothing here.
+    fn sync_discord_presence(&mut self) {
+        let Some(discord) = &self.discord else {
+            return;
+        };
+        let Some(now) = self.now_playing() else {
+            discord.update(None, 0);
+            return;
+        };
+        if now.resuming || now.uri.is_empty() || now.title.trim().is_empty() {
+            discord.update(None, 0);
+            return;
+        }
+        let art_url = now
+            .art_url
+            .clone()
+            .filter(|url| url.starts_with("https://"));
+        discord.update(
+            Some(crate::discord::Track {
+                uri: now.uri,
+                title: now.title,
+                artists: now.subtitle,
+                album: now.album_name,
+                art_url,
+                duration_ms: now.duration_ms,
+                playing: now.playing,
+            }),
+            now.position_ms,
+        );
     }
 
     /// One line for the control channel's `nowplaying` verb: tab-separated
@@ -17089,6 +17167,66 @@ mod tests {
         assert!(!app.row_is_played_copy(&view, 0, song));
         assert!(app.row_is_played_copy(&album, 0, song));
         assert!(app.row_is_played_copy(&RowContext::Uris(Arc::from([])), 0, song));
+
+        // Liked Songs is a context of its own, like a playlist: a song
+        // playing from the DJ or anywhere else does not mark its row there.
+        let liked = RowContext::Context {
+            uri: "spotify:user:listener:collection".into(),
+            editable_playlist: None,
+        };
+        assert!(!app.row_is_played_copy(&liked, 0, song));
+        app.assumed_context = Some(AssumedContext {
+            uri: "spotify:user:listener:collection".into(),
+            shuffle: None,
+            at: Instant::now(),
+        });
+        assert!(app.row_is_played_copy(&liked, 0, song));
+    }
+
+    /// Playback Soloist resumed after a restart, or a Liked Songs list play
+    /// with no context from Spotify, keeps the remembered context while the
+    /// song belongs to it. Otherwise the header showed Play and the sidebar
+    /// dropped its marker mid-playback.
+    #[test]
+    fn remembered_context_holds_for_restored_or_list_playback() {
+        let mut app = headless_app();
+        let liked = crate::link::liked_songs_uri("listener");
+        app.library.liked.items = liked_rows(&["spotify:track:a", "spotify:track:b"]);
+        app.resume_context = Some(liked.clone());
+        app.resume_track = Some("spotify:track:a".into());
+        app.assumed_context = None;
+        let playing = |uri: &str| RemoteSnapshot {
+            state: PlaybackState {
+                item: Some(PlayableItem::Track(Track {
+                    uri: uri.into(),
+                    ..Default::default()
+                })),
+                is_playing: true,
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        };
+        app.remote = Some(playing("spotify:track:a"));
+        assert_eq!(app.playing_context_uri().as_deref(), Some(liked.as_str()));
+        // The next song of the list still belongs to the collection.
+        app.remote = Some(playing("spotify:track:b"));
+        assert_eq!(app.playing_context_uri().as_deref(), Some(liked.as_str()));
+        // A song outside it makes no claim.
+        app.remote = Some(playing("spotify:track:elsewhere"));
+        assert_eq!(app.playing_context_uri(), None);
+
+        // The DJ is named as something other than an ordinary playlist.
+        app.assumed_context = Some(AssumedContext {
+            uri: crate::made_for_you::UNSUPPORTED_DJ_URI.into(),
+            shuffle: None,
+            at: Instant::now(),
+        });
+        let from = app.playing_from().expect("the DJ is playing from a page");
+        assert_eq!(from.name, "Spotify DJ");
+        assert_eq!(
+            from.page,
+            Some(Page::Playlist("37i9dQZF1EYkqdzj48dyYq".into()))
+        );
     }
 
     /// A song started outside a playlist must turn off the playlist's
@@ -24871,6 +25009,13 @@ mod tests {
         assert_eq!(play.context_uri, None);
         assert_eq!(play.uris, ["spotify:track:a", "spotify:track:b"]);
         assert_eq!(play.offset_uri.as_deref(), Some("spotify:track:b"));
+        // Rewriting the request for Soloist must not lose where it plays
+        // from: the header shows Pause and the sidebar lights Liked Songs.
+        assert_eq!(app.playing_context_uri().as_deref(), Some(liked.as_str()));
+        assert_eq!(
+            app.playing_from().map(|from| from.page).flatten(),
+            Some(Page::LikedSongs)
+        );
 
         // Shuffle Play goes the same way.
         app.apply(Action::ShufflePlay(liked.clone()), &ctx);
