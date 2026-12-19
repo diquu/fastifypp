@@ -4317,3 +4317,41 @@ msgid "{count} play"
 msgid_plural "{count} plays"
 msgstr[0] "{count} riproduzione"
 msgstr[1] "{count} riproduzioni"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Timer di spegnimento"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Timer di spegnimento: mancano {time}"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Annulla timer di spegnimento"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Timer di spegnimento terminato. Riproduzione in pausa."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "Spostamento del testo"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Anticipa o ritarda il testo sincronizzato."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Dimensione del testo"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "Dimensione del testo nel pannello e a schermo intero."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Interlinea"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "Spazio tra le righe del testo."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "Nascondi pause strumentali"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "Nasconde le righe sincronizzate senza parole, come le pause strumentali."

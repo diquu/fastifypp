@@ -4296,3 +4296,41 @@ msgid "{count} play"
 msgid_plural "{count} plays"
 msgstr[0] "{count} çalma"
 msgstr[1] "{count} çalma"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Uyku zamanlay?c?s?"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Uyku zamanlay?c?s?: {time} kald?"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Uyku zamanlay?c?s?n? iptal et"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Uyku zamanlay?c?s? sona erdi. Oynatma duraklat?ld?."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "?ark? s?z? kayd?rmas?"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Zamanl? ?ark? s?zlerini ?ne veya geriye kayd?r?r."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Metin boyutu"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "?ark? s?zlerinin paneldeki ve tam ekrandaki boyutu."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Sat?r aral???"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "?ark? s?z? sat?rlar? aras?ndaki bo?luk."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "Enstr?mantal aralar? gizle"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "Enstr?mantal aralar gibi s?zs?z zamanl? sat?rlar? gizler."

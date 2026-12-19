@@ -1015,7 +1015,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
     };
 
-    let active = lyrics.active_line(now.position_ms);
+    let offset_ms = app.settings.lyrics_offset();
+    let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
+    let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
+    let text_scale = app.settings.lyrics_scale();
+    let line_size = LINE_SIZE * text_scale;
+    let line_gap = LINE_GAP * app.settings.lyrics_spacing();
+    let active = lyrics.active_line(position_ms);
     // The line being sung is bold over the accent's liquid fill; every other
     // line is quiet, regular text, the same before and after it has been
     // sung. Its lighting comes from the song clock, so the next line warms
@@ -1023,12 +1029,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
     // following line is already scrolled into place.
     let quiet = palette.text.gamma_multiply(0.45);
     let progress =
-        active.and_then(|index| line_progress(&lyrics, index, now.position_ms, now.duration_ms));
+        active.and_then(|index| line_progress(&lyrics, index, position_ms, now.duration_ms));
     let ctx = ui.ctx().clone();
     let reduced = crate::motion::reduced(&ctx);
     let time = lyric_time(&ctx);
     let style = LiquidStyle::new(&palette, time, false, reduced);
-    let target = scroll_target(&lyrics, active, now.position_ms);
+    let target = lyrics.visible_target(scroll_target(&lyrics, active, position_ms), hide_gaps);
+    let anchor = lyrics.anchor_line(active, target, hide_gaps);
     let follow = app.lyrics_following && app.lyrics_line_shown != Some(target);
     let animation = crate::motion::scroll(&ctx, 0.45);
     let scroll = crate::autoscroll::show(
@@ -1054,12 +1061,15 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
             let mut sung_height = 0.0;
             let mut last_bottom = 0.0;
             for (index, line) in lyrics.lines.iter().enumerate() {
+                if hide_gaps && lyrics.is_instrumental_gap(index) {
+                    continue;
+                }
                 let is_active = active == Some(index);
-                let lit = line_lit(&lyrics, index, now.position_ms, reduced);
+                let lit = line_lit(&lyrics, index, position_ms, reduced);
                 let font = if is_active || lit > 0.5 {
-                    theme::bold(LINE_SIZE)
+                    theme::bold(line_size)
                 } else {
-                    theme::regular(LINE_SIZE)
+                    theme::regular(line_size)
                 };
                 // A timed line with no words is the band playing on.
                 let text = if line.text.is_empty() && lyrics.synced {
@@ -1076,9 +1086,9 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 // karaoke fill over its words and a flowing underline; quiet
                 // lines keep the same margins so nothing shifts as the
                 // highlight moves.
-                let pad_x = 10.0;
-                let pad_top = 7.0;
-                let pad_bottom = 11.0;
+                let pad_x = 10.0 * text_scale;
+                let pad_top = 7.0 * text_scale;
+                let pad_bottom = 11.0 * text_scale;
                 let row_width = ui.available_width().max(40.0);
                 let text_width = (row_width - pad_x * 2.0).max(1.0);
                 let galley = crate::bidi::layout(
@@ -1136,7 +1146,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     );
                 }
                 crate::autoscroll::row(ui, &response);
-                if is_active {
+                if Some(index) == anchor {
                     sung_center = Some(rect.center().y);
                     sung_height = rect.height();
                 }
@@ -1145,13 +1155,14 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                     && response.clicked()
                     && let Some(at_ms) = line.at_ms
                 {
-                    app.actions.push(Action::Seek(at_ms));
+                    app.actions
+                        .push(Action::Seek(crate::lyrics::seek_position(at_ms, offset_ms)));
                     app.lyrics_following = true;
                 }
                 if follow && Some(index) == target {
                     show_sung_line(ui, rect, Some(animation));
                 }
-                ui.add_space(LINE_GAP);
+                ui.add_space(line_gap);
             }
             // Words without timing can only be followed by the clock: sit
             // at the part of the text the song is probably at.
@@ -1174,7 +1185,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 ui.clip_rect().height(),
                 lyrics.synced,
                 sung_height,
-                content_below_sung_line(sung_center, last_bottom, LINE_GAP),
+                content_below_sung_line(sung_center, last_bottom, line_gap),
             ));
         },
     );
@@ -1643,9 +1654,15 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         themed.accent_hover = blend(themed.accent, Color32::WHITE, 0.30);
         themed
     };
-    let active = lyrics.active_line(now.position_ms);
+    let offset_ms = app.settings.lyrics_offset();
+    let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
+    let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
+    let text_scale = app.settings.lyrics_scale();
+    let line_gap = FULLSCREEN_LINE_GAP * app.settings.lyrics_spacing();
+    let active = lyrics.active_line(position_ms);
     let reduced = crate::motion::reduced(ui.ctx());
-    let target = scroll_target(&lyrics, active, now.position_ms);
+    let target = lyrics.visible_target(scroll_target(&lyrics, active, position_ms), hide_gaps);
+    let anchor = lyrics.anchor_line(active, target, hide_gaps);
     // A Follow click resets the remembered line after drawing. Other frames
     // record the shown line before any line-click action restores following.
     if !app
@@ -1664,7 +1681,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     let following = app.lyrics_following && !manual_scroll;
     let follow = following && app.lyrics_line_shown != Some(target);
     let animation = crate::motion::scroll(ui.ctx(), 0.45);
-    let size = (ui.available_width() * 0.046).clamp(28.0, 42.0);
+    let size = (ui.available_width() * 0.046).clamp(28.0, 42.0) * text_scale;
     // The line being sung takes the theme's accent, though the view is
     // always dark, and grows; each line wraps
     // for its full size all along, so growing can't rewrap its words.
@@ -1701,8 +1718,11 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
             let mut last_bottom = 0.0;
             let time = lyric_time(ui.ctx());
             for (index, line) in lyrics.lines.iter().enumerate() {
+                if hide_gaps && lyrics.is_instrumental_gap(index) {
+                    continue;
+                }
                 let is_active = active == Some(index);
-                let lit = line_lit(&lyrics, index, now.position_ms, reduced);
+                let lit = line_lit(&lyrics, index, position_ms, reduced);
                 let color = if lyrics.synced {
                     blend(quiet, accent_palette.accent, lit)
                 } else {
@@ -1769,7 +1789,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                         blend(quiet, accent_palette.accent, lit * 0.20),
                     );
                     let style = LiquidStyle::new(&accent_palette, time, true, reduced);
-                    let progress = line_progress(&lyrics, index, now.position_ms, now.duration_ms);
+                    let progress = line_progress(&lyrics, index, position_ms, now.duration_ms);
                     let fractions = match progress {
                         Some(progress) => word_progress(text, progress),
                         None => vec![1.0; words(text).len()],
@@ -1807,7 +1827,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 } else {
                     painter.galley_with_override_text_color(origin, galley.clone(), color);
                 }
-                if is_active {
+                if Some(index) == anchor {
                     sung_center = Some(rect.center().y);
                     sung_height = rect.height();
                 }
@@ -1816,13 +1836,14 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                     && response.clicked()
                     && let Some(at_ms) = line.at_ms
                 {
-                    app.actions.push(Action::Seek(at_ms));
+                    app.actions
+                        .push(Action::Seek(crate::lyrics::seek_position(at_ms, offset_ms)));
                     app.actions.push(Action::FollowLyrics);
                 }
                 if follow && Some(index) == target {
                     show_sung_line(ui, rect, Some(animation));
                 }
-                ui.add_space(FULLSCREEN_LINE_GAP);
+                ui.add_space(line_gap);
             }
             // Words without timing can only be followed by the clock: sit
             // at the part of the text the song is probably at.
@@ -1846,7 +1867,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 viewport.height(),
                 lyrics.synced,
                 sung_height,
-                content_below_sung_line(sung_center, last_bottom, FULLSCREEN_LINE_GAP),
+                content_below_sung_line(sung_center, last_bottom, line_gap),
             ));
         });
     // Scrolling by hand means the reader wants to look elsewhere; the
@@ -1864,11 +1885,11 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
             .lines
             .iter()
             .filter_map(|line| line.at_ms)
-            .find(|at| *at > now.position_ms)
+            .find(|at| *at > position_ms)
     {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(u64::from(
-                next - now.position_ms,
+                next - position_ms,
             )));
     }
 }

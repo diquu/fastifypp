@@ -7,6 +7,12 @@ use serde::{Deserialize, Serialize};
 /// Local Library identity only. Never sent to Spotify as a context URI.
 pub const LIKED_SONGS_KEY: &str = "spotifast:liked-songs";
 
+/// The furthest a lyrics offset may move lines, earlier or later.
+pub const LYRICS_OFFSET_LIMIT_MS: i32 = 5_000;
+/// Multiplier limits for lyrics text size and line spacing.
+pub const LYRICS_TEXT_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.8..=1.6;
+pub const LYRICS_LINE_SPACING_RANGE: std::ops::RangeInclusive<f32> = 0.8..=1.6;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LibraryShelf {
@@ -312,6 +318,15 @@ pub struct Settings {
     pub sidebar_grid: bool,
     pub sidebar_width: f32,
     pub lyrics_width: f32,
+    /// Shift timed lyrics by this many milliseconds. Positive values show
+    /// lines later, negative values show them earlier.
+    pub lyrics_offset_ms: i32,
+    /// Scale for lyric text, where 1.0 is normal.
+    pub lyrics_text_scale: f32,
+    /// Line spacing multiplier for lyrics, where 1.0 is normal.
+    pub lyrics_line_spacing: f32,
+    /// Hide timed lyric rows without words, such as instrumental breaks.
+    pub lyrics_hide_instrumental_gaps: bool,
     pub queue_width: f32,
     /// Use compact single-line rows without cover art in track lists.
     pub tracklist_compact: bool,
@@ -487,6 +502,10 @@ impl Default for Settings {
             sidebar_grid: false,
             sidebar_width: 250.0,
             lyrics_width: 360.0,
+            lyrics_offset_ms: 0,
+            lyrics_text_scale: 1.0,
+            lyrics_line_spacing: 1.0,
+            lyrics_hide_instrumental_gaps: false,
             queue_width: 360.0,
             tracklist_compact: false,
             middle_click_autoscroll: false,
@@ -547,7 +566,32 @@ fn default_buffer_ms() -> u32 {
     crate::sink::DEFAULT_BUFFER_MS
 }
 
+fn clamp_lyrics_scale(value: f32, range: &std::ops::RangeInclusive<f32>) -> f32 {
+    if value.is_finite() {
+        value.clamp(*range.start(), *range.end())
+    } else {
+        1.0
+    }
+}
+
 impl Settings {
+    /// The lyrics offset within its allowed range.
+    pub fn lyrics_offset(&self) -> i32 {
+        self.lyrics_offset_ms
+            .clamp(-LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS)
+    }
+
+    /// The lyrics text scale, falling back to normal for invalid values.
+    pub fn lyrics_scale(&self) -> f32 {
+        clamp_lyrics_scale(self.lyrics_text_scale, &LYRICS_TEXT_SCALE_RANGE)
+    }
+
+    /// The lyrics line spacing multiplier, falling back to normal for
+    /// invalid values.
+    pub fn lyrics_spacing(&self) -> f32 {
+        clamp_lyrics_scale(self.lyrics_line_spacing, &LYRICS_LINE_SPACING_RANGE)
+    }
+
     /// The local files folder, when one is set.
     pub fn local_files_folder(&self) -> Option<std::path::PathBuf> {
         self.local_files_folder
@@ -1976,5 +2020,30 @@ mod session_tests {
         );
         assert!(crate::util::temporary_files(path.parent().unwrap()).is_empty());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn lyrics_settings_default_for_older_files_and_round_trip() {
+        use super::Settings;
+        let old: Settings = serde_json::from_str(r#"{"volume": 37}"#).unwrap();
+        assert_eq!(old.volume, 37);
+        assert_eq!(old.lyrics_offset_ms, 0);
+        assert_eq!(old.lyrics_text_scale, 1.0);
+        assert_eq!(old.lyrics_line_spacing, 1.0);
+        assert!(!old.lyrics_hide_instrumental_gaps);
+
+        let chosen = Settings {
+            lyrics_offset_ms: -750,
+            lyrics_text_scale: 1.25,
+            lyrics_line_spacing: 1.15,
+            lyrics_hide_instrumental_gaps: true,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&chosen).unwrap();
+        let read: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(read.lyrics_offset_ms, -750);
+        assert_eq!(read.lyrics_text_scale, 1.25);
+        assert_eq!(read.lyrics_line_spacing, 1.15);
+        assert!(read.lyrics_hide_instrumental_gaps);
     }
 }

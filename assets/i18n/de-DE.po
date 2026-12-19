@@ -4336,3 +4336,41 @@ msgid "{count} play"
 msgid_plural "{count} plays"
 msgstr[0] "{count} Wiedergabe"
 msgstr[1] "{count} Wiedergaben"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Sleep-Timer"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Sleep-Timer: noch {time}"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Sleep-Timer abbrechen"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Sleep-Timer beendet. Wiedergabe pausiert."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "Songtext-Versatz"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Zeitgesteuerten Songtext fr?her oder sp?ter anzeigen."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Textgr??e"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "Gr??e des Songtexts im Panel und im Vollbild."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Zeilenabstand"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "Abstand zwischen den Songtextzeilen."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "Instrumentale L?cken ausblenden"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "Zeitgesteuerte Zeilen ohne W?rter ausblenden, etwa instrumentale Pausen."

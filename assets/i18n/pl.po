@@ -4331,3 +4331,41 @@ msgid_plural "{count} plays"
 msgstr[0] "{count} odtworzenie"
 msgstr[1] "{count} odtworzenia"
 msgstr[2] "{count} odtworzeń"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Wy??cznik czasowy"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Wy??cznik czasowy: pozosta?o {time}"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Anuluj wy??cznik czasowy"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Wy??cznik czasowy zako?czony. Odtwarzanie wstrzymane."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "Przesuni?cie tekstu"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Przyspiesza lub op??nia tekst zsynchronizowany."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Rozmiar tekstu"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "Rozmiar tekstu w panelu i na pe?nym ekranie."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Odst?py mi?dzy wierszami"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "Odst?p mi?dzy wierszami tekstu."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "Ukryj przerwy instrumentalne"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "Ukrywa zsynchronizowane wiersze bez s??w, takie jak przerwy instrumentalne."

@@ -11,7 +11,8 @@ use crate::theme::{self, Icon};
 use crate::util;
 
 use super::widgets::{
-    PlaylistChecks, SliderEvent, WAVY_SLIDER_HEIGHT, thin_slider, wavy_slider_at,
+    PlaylistChecks, SliderEvent, WAVY_SLIDER_HEIGHT, menu_item, menu_separator, thin_slider,
+    wavy_slider_at,
 };
 
 /// How much of the playing art's tint the bar's fill carries.
@@ -660,9 +661,24 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     );
 }
 
+/// The volume slider's normal width, and the narrower width it can give way
+/// to in the narrowest windows.
+const VOLUME_SLIDER_WIDTH: f32 = 92.0;
+const VOLUME_SLIDER_MIN_WIDTH: f32 = 56.0;
+
 /// What the right of the bar always holds, in points: the volume slider and
-/// its button, the devices, queue and lyrics buttons, and the gaps.
-const EXTRAS_WIDTH: f32 = 92.0 + 4.0 * (18.0 + theme::ICON_BUTTON_PAD) + 4.0 * 6.0 + 4.0;
+/// its button, the devices, queue, lyrics and sleep timer buttons, and the
+/// gaps.
+const EXTRAS_WIDTH: f32 =
+    VOLUME_SLIDER_WIDTH + 5.0 * (18.0 + theme::ICON_BUTTON_PAD) + 5.0 * 6.0 + 4.0;
+
+/// The volume slider's width within `room` points right of the transport:
+/// its normal width, narrowing so the controls stay clear of the transport
+/// in the smallest windows.
+fn volume_slider_width(room: f32) -> f32 {
+    let fixed = EXTRAS_WIDTH - VOLUME_SLIDER_WIDTH;
+    (room - fixed - TRANSPORT_GAP).clamp(VOLUME_SLIDER_MIN_WIDTH, VOLUME_SLIDER_WIDTH)
+}
 
 /// Whether the full screen button has room beside the rest, keeping clear of
 /// the transport, with `room` points to the right of it.
@@ -705,7 +721,7 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
             egui::Id::unique("volume-slider"),
             &gettext(app.locale, "Volume (%)"),
             shown as f32 / 100.0,
-            92.0,
+            volume_slider_width(room),
             Some(0.05),
         ) {
             SliderEvent::Dragging(value) => {
@@ -825,6 +841,64 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
     {
         app.actions.push(Action::ToggleLyricsPanel);
     }
+    let timer = app.sleep_timer_status();
+    let clock_tip = match timer {
+        Some((_, remaining)) => gettext(app.locale, "Sleep timer: {time} left")
+            .replace("{time}", &crate::sleep_timer::format_remaining(remaining)),
+        None => gettext(app.locale, "Sleep timer").into_owned(),
+    };
+    let clock = theme::icon_button(
+        ui,
+        Icon::Clock,
+        18.0,
+        if timer.is_some() {
+            palette.accent
+        } else {
+            palette.secondary
+        },
+        palette.text,
+        &clock_tip,
+    );
+    fastframe_ui::Menu::new()
+        .id(egui::Id::unique("sleep-timer-menu"))
+        .min_width(210.0)
+        .max_width(260.0)
+        .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+        .show(&clock, |menu| {
+            if let Some((_, remaining)) = app.sleep_timer_status() {
+                let status = gettext(app.locale, "Sleep timer: {time} left")
+                    .replace("{time}", &crate::sleep_timer::format_remaining(remaining));
+                let ui = menu.ui();
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs(1));
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    theme::text(ui, status, theme::regular(13.0), palette.secondary);
+                });
+                if menu_item(
+                    menu,
+                    &palette,
+                    Some(Icon::X),
+                    &gettext(app.locale, "Cancel sleep timer"),
+                ) {
+                    app.actions.push(Action::CancelSleepTimer);
+                }
+                menu_separator(menu, &palette);
+            }
+            let active_minutes = timer.map(|(minutes, _)| minutes);
+            for minutes in crate::sleep_timer::PRESETS_MINUTES {
+                let label =
+                    gettext(app.locale, "{minutes} min").replace("{minutes}", &minutes.to_string());
+                if menu
+                    .add(
+                        fastframe_ui::MenuItem::new(label).checked(active_minutes == Some(minutes)),
+                    )
+                    .clicked()
+                {
+                    app.actions.push(Action::StartSleepTimer(minutes));
+                }
+            }
+        });
     // The Listening activity button is the first to go in a narrow window,
     // so it never crowds the transport.
     let left = ui.min_rect().left() - ui.spacing().item_spacing.x - (18.0 + theme::ICON_BUTTON_PAD);
@@ -1050,5 +1124,23 @@ mod player_bar_tint_tests {
 
         end_tint_session(&ctx);
         assert_eq!(frame(&ctx, 0.22, panel, None), panel);
+    }
+
+    #[test]
+    fn the_volume_slider_gives_room_to_the_extras_before_the_transport() {
+        assert_eq!(volume_slider_width(300.0), VOLUME_SLIDER_WIDTH);
+        assert_eq!(volume_slider_width(255.0), 61.0);
+        let fixed = EXTRAS_WIDTH - VOLUME_SLIDER_WIDTH;
+        for room in [255.0, 270.0, 285.0, 400.0] {
+            assert!(
+                fixed + volume_slider_width(room) + TRANSPORT_GAP <= room + 1e-3,
+                "{room}"
+            );
+        }
+        assert_eq!(volume_slider_width(100.0), VOLUME_SLIDER_MIN_WIDTH);
+        // The full screen button still waits for the full-width layout.
+        let needed = EXTRAS_WIDTH + 18.0 + theme::ICON_BUTTON_PAD + 6.0 + TRANSPORT_GAP;
+        assert!(!full_screen_button_fits(needed - 1.0));
+        assert!(full_screen_button_fits(needed));
     }
 }

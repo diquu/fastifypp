@@ -4314,3 +4314,41 @@ msgid "{count} play"
 msgid_plural "{count} plays"
 msgstr[0] "{count} afspeling"
 msgstr[1] "{count} afspelingen"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Sleeptimer"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Sleeptimer: nog {time}"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Sleeptimer annuleren"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Sleeptimer be?indigd. Afspelen gepauzeerd."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "Verschuiving songtekst"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Vervroeg of vertraag de timing van de songtekst."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Tekstgrootte"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "Grootte van de songtekst in het paneel en op volledig scherm."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Regelafstand"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "Ruimte tussen regels van de songtekst."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "Instrumentale pauzes verbergen"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "Verberg getimede regels zonder woorden, zoals instrumentale pauzes."

@@ -1237,6 +1237,152 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    let lyrics_title = gettext(locale, "Lyrics");
+    let lyrics_offset = gettext(locale, "Lyrics offset");
+    let lyrics_text_size = gettext(locale, "Text size");
+    let lyrics_line_spacing = gettext(locale, "Line spacing");
+    let lyrics_hide_gaps = gettext(locale, "Hide instrumental gaps");
+    let lyrics_rows = [
+        RowText::new(
+            lyrics_offset,
+            gettext(locale, "Shift timed lyrics earlier or later."),
+        ),
+        RowText::new(
+            lyrics_text_size,
+            gettext(locale, "Size of the lyrics in the panel and full screen."),
+        ),
+        RowText::new(
+            lyrics_line_spacing,
+            gettext(locale, "Space between lines of lyrics."),
+        ),
+        RowText::new(
+            lyrics_hide_gaps.clone(),
+            gettext(
+                locale,
+                "Hide timed lines without words, such as instrumental breaks.",
+            ),
+        ),
+    ];
+    if section_matches(&needle, &lyrics_title, &lyrics_rows) {
+        any_visible = true;
+        section(ui, &palette, &lyrics_title, |ui| {
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &lyrics_title,
+                &lyrics_rows[0],
+                |ui| {
+                    let mut offset_ms = app.settings.lyrics_offset();
+                    let response = setting_slider(
+                        ui,
+                        &palette,
+                        &mut offset_ms,
+                        -crate::settings::LYRICS_OFFSET_LIMIT_MS
+                            ..=crate::settings::LYRICS_OFFSET_LIMIT_MS,
+                        |slider| slider.step_by(250.0),
+                        |value| {
+                            value
+                                .speed(10.0)
+                                .custom_formatter(|value, _| {
+                                    let ms = value.round() as i32;
+                                    let seconds = ms as f32 / 1000.0;
+                                    if ms > 0 {
+                                        format!("+{seconds:.2} s")
+                                    } else {
+                                        format!("{seconds:.2} s")
+                                    }
+                                })
+                                .custom_parser(|text| {
+                                    let text = text.trim().trim_end_matches('s').trim();
+                                    let text = text.strip_prefix('+').unwrap_or(text);
+                                    text.parse::<f64>().ok().map(|seconds| seconds * 1000.0)
+                                })
+                        },
+                    );
+                    if response.changed() {
+                        let limit = crate::settings::LYRICS_OFFSET_LIMIT_MS;
+                        let snapped =
+                            ((offset_ms as f32 / 250.0).round() as i32 * 250).clamp(-limit, limit);
+                        if app.settings.lyrics_offset_ms != snapped {
+                            app.settings.lyrics_offset_ms = snapped;
+                            changed = true;
+                        }
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &lyrics_title,
+                &lyrics_rows[1],
+                |ui| {
+                    let mut percent = (app.settings.lyrics_scale() * 100.0).round() as i32;
+                    let response = setting_slider(
+                        ui,
+                        &palette,
+                        &mut percent,
+                        80..=160,
+                        |slider| slider.step_by(5.0),
+                        |value| value.suffix("%").speed(1.0),
+                    );
+                    if response.changed() {
+                        let scale = percent.clamp(80, 160) as f32 / 100.0;
+                        if (app.settings.lyrics_text_scale - scale).abs() > 1e-6 {
+                            app.settings.lyrics_text_scale = scale;
+                            changed = true;
+                        }
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &lyrics_title,
+                &lyrics_rows[2],
+                |ui| {
+                    let mut percent = (app.settings.lyrics_spacing() * 100.0).round() as i32;
+                    let response = setting_slider(
+                        ui,
+                        &palette,
+                        &mut percent,
+                        80..=160,
+                        |slider| slider.step_by(5.0),
+                        |value| value.suffix("%").speed(1.0),
+                    );
+                    if response.changed() {
+                        let spacing = percent.clamp(80, 160) as f32 / 100.0;
+                        if (app.settings.lyrics_line_spacing - spacing).abs() > 1e-6 {
+                            app.settings.lyrics_line_spacing = spacing;
+                            changed = true;
+                        }
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &lyrics_title,
+                &lyrics_rows[3],
+                |ui| {
+                    if widgets::switch(
+                        ui,
+                        &palette,
+                        &lyrics_hide_gaps,
+                        &mut app.settings.lyrics_hide_instrumental_gaps,
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                    }
+                },
+            );
+        });
+    }
+
     let appearance = gettext(locale, "Appearance");
     let theme_title = gettext(locale, "Theme");
     let theme_guide = gettext(locale, "How to make a theme");

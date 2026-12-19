@@ -23,6 +23,7 @@ use crate::paths::AppDirs;
 use crate::player::{EngineConfig, LoadSpec, LocalState, Playback, PlayerCommand, RepeatMode};
 use crate::settings::{CachedRootlist, SessionState, Settings, ThemeChoice};
 use crate::single_instance::ControlCommand;
+use crate::sleep_timer::Timer;
 use crate::theme::{self, Palette};
 use crate::util;
 use fastframe_now_playing::{
@@ -304,6 +305,17 @@ pub enum SoloistView {
 pub enum Target {
     Local,
     Remote(Option<String>),
+}
+
+/// An active sleep timer and the local fade it may have started.
+struct SleepTimerState {
+    timer: Timer,
+    /// The playback target when the timer was started.
+    target: Target,
+    /// The local volume before the fade began; `None` until then.
+    base_volume: Option<u16>,
+    /// The last faded volume sent to the local engine.
+    last_fade_volume: Option<u16>,
 }
 
 struct PendingAlbumQueue {
@@ -798,6 +810,8 @@ pub struct App {
     remote_pushed_at: Option<Instant>,
     pub seek_preview: Option<f32>,
     pub volume_preview: Option<f32>,
+    /// The active sleep timer and any local fade in progress.
+    sleep_timer: Option<SleepTimerState>,
     /// The main window's size, position and maximized state: from the
     /// session file, followed in each logic pass while that window is open,
     /// and given to the next one before it is made.
@@ -1537,6 +1551,7 @@ impl App {
             remote_pushed_at: None,
             seek_preview: None,
             volume_preview: None,
+            sleep_timer: None,
             window_geometry: fastframe_shell::window::Geometry {
                 size: crate::window::usable_size(session.window_size),
                 position: session.window_pos,
@@ -4177,8 +4192,9 @@ impl App {
             track_changed,
             state.track.as_ref().map(|track| track.uri.as_str()),
         );
+        let fading = self.sleep_timer_fading();
         let held_volume = self.held_local_volume(state.volume);
-        if held_volume.is_none() && state.volume != self.settings.volume {
+        if held_volume.is_none() && !fading && state.volume != self.settings.volume {
             self.settings.volume = state.volume;
             self.settings_dirty = true;
         }
@@ -4850,6 +4866,7 @@ impl App {
             ctx.request_repaint_after(wait);
         }
         let now = Instant::now();
+        self.tick_sleep_timer(now);
         if self.winamp_level_reassert > 0 {
             self.winamp_level_reassert -= 1;
             self.push_winamp_level(ctx);
@@ -11517,6 +11534,9 @@ impl App {
 
     fn toggle_play(&mut self) {
         let playing = self.now_playing().map(|now| now.playing);
+        if playing == Some(true) {
+            self.cancel_sleep_timer();
+        }
         match self.target() {
             Target::Local => {
                 if self.local.is_active() {
@@ -11635,6 +11655,111 @@ impl App {
     /// disabled for those rather than failing when used.
     pub fn can_set_volume(&self) -> bool {
         self.now_playing().is_none_or(|now| now.can_set_volume)
+    }
+
+    /// The active sleep timer: its chosen minutes and remaining time.
+    pub fn sleep_timer_status(&self) -> Option<(u32, Duration)> {
+        let state = self.sleep_timer.as_ref()?;
+        Some((state.timer.minutes(), state.timer.remaining(Instant::now())))
+    }
+
+    fn sleep_timer_fading(&self) -> bool {
+        self.sleep_timer
+            .as_ref()
+            .is_some_and(|state| state.base_volume.is_some())
+    }
+
+    fn start_sleep_timer(&mut self, minutes: u32) {
+        if minutes == 0 {
+            return;
+        }
+        self.cancel_sleep_timer();
+        self.sleep_timer = Some(SleepTimerState {
+            timer: Timer::after(Instant::now(), minutes),
+            target: self.target(),
+            base_volume: None,
+            last_fade_volume: None,
+        });
+    }
+
+    fn cancel_sleep_timer(&mut self) {
+        if let Some(state) = self.sleep_timer.take() {
+            self.restore_sleep_timer_volume(&state);
+        }
+    }
+
+    /// A volume control used by the listener takes over from a fade in
+    /// progress; the volume change itself replaces the faded level.
+    fn cancel_sleep_timer_fade_for_volume(&mut self) {
+        if self.sleep_timer_fading() {
+            self.sleep_timer = None;
+        }
+    }
+
+    fn restore_sleep_timer_volume(&mut self, state: &SleepTimerState) {
+        if let (Target::Local, Some(base)) = (&state.target, state.base_volume) {
+            self.local.volume = base;
+            self.pending_local_volume = Some((base, Instant::now()));
+            self.backend.player(PlayerCommand::VolumePreview(base));
+        }
+    }
+
+    fn tick_sleep_timer(&mut self, now: Instant) {
+        let Some(state) = self.sleep_timer.as_ref() else {
+            return;
+        };
+        if self.target() != state.target {
+            self.cancel_sleep_timer();
+            return;
+        }
+        if state.timer.due(now) {
+            let state = self.sleep_timer.take().expect("checked above");
+            self.expire_sleep_timer(state);
+            return;
+        }
+        if !matches!(state.target, Target::Local) {
+            return;
+        }
+        let Some(progress) = crate::sleep_timer::fade_progress(now, &state.timer) else {
+            return;
+        };
+        let state = self.sleep_timer.as_mut().expect("checked above");
+        let base = *state.base_volume.get_or_insert(self.local.volume);
+        let volume = crate::sleep_timer::faded_volume(base, progress);
+        if state.last_fade_volume == Some(volume) {
+            return;
+        }
+        state.last_fade_volume = Some(volume);
+        if volume != self.local.volume {
+            self.local.volume = volume;
+            self.pending_local_volume = Some((volume, now));
+            self.backend.player(PlayerCommand::VolumePreview(volume));
+        }
+    }
+
+    fn expire_sleep_timer(&mut self, state: SleepTimerState) {
+        match &state.target {
+            Target::Local => {
+                let playing = self.local.is_active() && self.local.playback == Playback::Playing;
+                if playing {
+                    self.backend.player(PlayerCommand::Toggle);
+                    self.optimistic_playing = Some((false, Instant::now()));
+                }
+                self.restore_sleep_timer_volume(&state);
+            }
+            Target::Remote(device_id) => {
+                let playing = self
+                    .remote_fresh()
+                    .is_some_and(|remote| remote.state.is_playing);
+                if playing || device_id.is_some() {
+                    self.remote(RemoteAction::Pause, device_id.clone());
+                    if playing {
+                        self.optimistic_playing = Some((false, Instant::now()));
+                    }
+                }
+            }
+        }
+        self.toast(gettext(self.locale, "Sleep timer ended. Playback paused."));
     }
 
     fn set_volume(&mut self, percent: u8, settle: bool) {
@@ -13276,19 +13401,25 @@ impl App {
                 }
             }
             Action::SetVolume(percent) => {
+                self.cancel_sleep_timer_fade_for_volume();
                 self.volume_before_mute = None;
                 self.set_volume(percent, true);
             }
-            Action::PreviewVolume(percent) => self.set_volume(percent, false),
+            Action::PreviewVolume(percent) => {
+                self.cancel_sleep_timer_fade_for_volume();
+                self.set_volume(percent, false);
+            }
             Action::VolumeBy(delta) => {
                 if let Some(now) = self.now_playing() {
                     let next =
                         (i16::from(now.volume_percent) + i16::from(delta)).clamp(0, 100) as u8;
+                    self.cancel_sleep_timer_fade_for_volume();
                     self.volume_before_mute = None;
                     self.set_volume(next, true);
                 } else if self.is_connected() {
                     let current = volume_to_percent(self.local.volume);
                     let next = (i16::from(current) + i16::from(delta)).clamp(0, 100) as u8;
+                    self.cancel_sleep_timer_fade_for_volume();
                     self.set_volume(next, true);
                 }
             }
@@ -13296,6 +13427,7 @@ impl App {
                 if !self.can_set_volume() {
                     return;
                 }
+                self.cancel_sleep_timer_fade_for_volume();
                 let current = self
                     .now_playing()
                     .map(|now| now.volume_percent)
@@ -14589,6 +14721,8 @@ impl App {
                     self.open_folder(folder);
                 }
             }
+            Action::StartSleepTimer(minutes) => self.start_sleep_timer(minutes),
+            Action::CancelSleepTimer => self.cancel_sleep_timer(),
             Action::Quit => {
                 self.quit_requested = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -15235,6 +15369,15 @@ impl App {
         }
         if self.is_connected() && !self.offline {
             deadlines.extend(self.remote_recheck_at);
+        }
+        if let Some(state) = &self.sleep_timer {
+            if self.target() != state.target {
+                // Wake at once so `tick` can cancel the timer for the change
+                // of target instead of waiting for its next fade step.
+                deadlines.push(now);
+            } else {
+                deadlines.push(now + crate::sleep_timer::next_wake(now, &state.timer));
+            }
         }
         // A timer still due after the pass that should have run it could
         // not start (no route to Spotify yet, say): try again shortly
@@ -25716,6 +25859,12 @@ mod tests {
             };
             let repeat = button("Repeat").expect("Repeat");
             let lyrics = button("Lyrics").expect("Lyrics");
+            let clock = button("Sleep timer").expect("Sleep timer");
+            assert!(
+                clock.x0 - repeat.x1 >= 10.0,
+                "Sleep timer clear of Repeat at {width}"
+            );
+            assert!(clock.x1 <= f64::from(width), "inside the bar at {width}");
             // The full screen button is the last on the right, keeps clear
             // of Repeat, and outlasts Listening activity as it narrows.
             if let Some(full) = button("Full screen lyrics") {
@@ -25735,8 +25884,8 @@ mod tests {
                 assert!(shown_at.is_none(), "it stays once shown, gone at {width}");
             }
         }
-        assert!(button_at.is_some_and(|width| width > 760.0 && width <= 840.0));
-        assert!(shown_at.is_some_and(|width| Some(width) > button_at && width <= 920.0));
+        assert!(button_at.is_some_and(|width| width > 840.0 && width <= 904.0));
+        assert!(shown_at.is_some_and(|width| Some(width) > button_at && width <= 976.0));
         app.backend.shutdown();
     }
 
@@ -38632,5 +38781,241 @@ mod tests {
         let server_err =
             widgets::sanitize_error_message("500 Internal Server Error", Locale::English);
         assert_eq!(server_err.as_ref(), "500 Internal Server Error");
+    }
+
+    fn local_playing_app(name: &str) -> App {
+        let mut app = test_app(name);
+        app.local_ready = true;
+        app.settings.volume = 60_000;
+        app.settings_dirty = false;
+        app.local = LocalState {
+            connected: true,
+            playback: Playback::Playing,
+            track: Some(crate::player::LocalTrack {
+                uri: "spotify:track:sleep-test".into(),
+                title: "Sleep".into(),
+                duration_ms: 240_000,
+                ..Default::default()
+            }),
+            track_sequence: 1,
+            volume: 60_000,
+            ..Default::default()
+        };
+        app
+    }
+
+    /// Arms a one-minute local timer and runs a tick halfway through its
+    /// fade window, returning the deadline that tick saw.
+    fn fade_local_timer_halfway(app: &mut App) -> Instant {
+        let timer = Timer::after(Instant::now(), 1);
+        let deadline = timer.deadline();
+        app.sleep_timer = Some(SleepTimerState {
+            timer,
+            target: Target::Local,
+            base_volume: None,
+            last_fade_volume: None,
+        });
+        let _ = app.backend.take_player_commands();
+        app.tick_sleep_timer(deadline - crate::sleep_timer::FADE / 2);
+        deadline
+    }
+
+    #[test]
+    fn a_sleep_timer_fades_local_volume_without_saving_it_then_pauses_and_restores() {
+        let mut app = local_playing_app("sleep-timer-fade");
+        let deadline = fade_local_timer_halfway(&mut app);
+        let faded = app.local.volume;
+        assert!(faded > 28_000 && faded < 32_000, "{faded}");
+        assert_eq!(
+            app.settings.volume, 60_000,
+            "the fade is not the chosen volume"
+        );
+        assert!(!app.settings_dirty);
+        assert_eq!(
+            app.pending_local_volume.map(|(volume, _)| volume),
+            Some(faded)
+        );
+        let commands = app.backend.take_player_commands();
+        assert_eq!(commands, [PlayerCommand::VolumePreview(faded)]);
+
+        // An engine snapshot carrying the faded level leaves the saved
+        // volume alone.
+        let snapshot = app.local.clone();
+        app.handle_local(snapshot);
+        assert_eq!(app.settings.volume, 60_000);
+        assert!(!app.settings_dirty);
+
+        // At the deadline playback pauses and the original volume returns.
+        app.tick_sleep_timer(deadline);
+        assert!(app.sleep_timer.is_none());
+        assert_eq!(app.local.volume, 60_000);
+        assert_eq!(
+            app.pending_local_volume.map(|(volume, _)| volume),
+            Some(60_000)
+        );
+        assert_eq!(
+            app.backend.take_player_commands(),
+            [PlayerCommand::Toggle, PlayerCommand::VolumePreview(60_000)]
+        );
+        assert!(app.optimistic_playing.is_some_and(|(playing, _)| !playing));
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Sleep timer ended. Playback paused.");
+
+        // A loading or paused local engine is not toggled back to playing,
+        // and its volume is still restored.
+        for playback in [Playback::Loading, Playback::Paused] {
+            app.local.playback = playback;
+            app.local.volume = 30_000;
+            let timer = Timer::after(Instant::now(), 1);
+            let deadline = timer.deadline();
+            app.sleep_timer = Some(SleepTimerState {
+                timer,
+                target: Target::Local,
+                base_volume: Some(60_000),
+                last_fade_volume: None,
+            });
+            let _ = app.backend.take_player_commands();
+            app.tick_sleep_timer(deadline);
+            assert_eq!(
+                app.backend.take_player_commands(),
+                [PlayerCommand::VolumePreview(60_000)],
+                "{playback:?}"
+            );
+            assert_eq!(app.local.volume, 60_000);
+        }
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn cancelling_a_sleep_timer_or_taking_over_with_volume_restores_or_replaces_it() {
+        let ctx = egui::Context::default();
+
+        // Cancelling halfway through the fade puts the base volume back
+        // without pausing.
+        let mut app = local_playing_app("sleep-timer-cancel");
+        fade_local_timer_halfway(&mut app);
+        assert_eq!(app.backend.take_player_commands().len(), 1, "the fade step");
+        app.apply(Action::CancelSleepTimer, &ctx);
+        assert!(app.sleep_timer.is_none());
+        assert_eq!(app.local.volume, 60_000);
+        assert_eq!(
+            app.backend.take_player_commands(),
+            [PlayerCommand::VolumePreview(60_000)]
+        );
+        assert!(app.toasts.is_empty());
+
+        // Pausing by hand cancels and restores before pausing.
+        fade_local_timer_halfway(&mut app);
+        assert_eq!(app.backend.take_player_commands().len(), 1, "the fade step");
+        app.apply(Action::TogglePlay, &ctx);
+        assert!(app.sleep_timer.is_none());
+        assert_eq!(app.local.volume, 60_000);
+        assert_eq!(
+            app.backend.take_player_commands(),
+            [PlayerCommand::VolumePreview(60_000), PlayerCommand::Toggle]
+        );
+        app.backend.shutdown();
+
+        // A volume control used during the fade takes over: the timer is
+        // dropped without restoring the old level over the new choice.
+        let mut app = local_playing_app("sleep-timer-volume-takeover");
+        fade_local_timer_halfway(&mut app);
+        let _ = app.backend.take_player_commands();
+        app.apply(Action::SetVolume(25), &ctx);
+        assert!(app.sleep_timer.is_none());
+        let chosen = crate::app::percent_to_volume(25);
+        assert_eq!(app.local.volume, chosen);
+        assert_eq!(app.settings.volume, chosen);
+        let commands = app.backend.take_player_commands();
+        assert!(
+            !commands.contains(&PlayerCommand::VolumePreview(60_000)),
+            "{commands:?}"
+        );
+        assert!(
+            commands.contains(&PlayerCommand::Volume(chosen)),
+            "{commands:?}"
+        );
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_sleep_timer_is_replaced_by_a_new_choice_and_cancelled_when_the_target_changes() {
+        let ctx = egui::Context::default();
+        let mut app = local_playing_app("sleep-timer-target");
+        app.apply(Action::StartSleepTimer(0), &ctx);
+        assert!(app.sleep_timer.is_none());
+        app.apply(Action::StartSleepTimer(15), &ctx);
+        let (minutes, remaining) = app.sleep_timer_status().unwrap();
+        assert_eq!(minutes, 15);
+        assert!(remaining > Duration::from_secs(14 * 60), "{remaining:?}");
+        app.apply(Action::StartSleepTimer(45), &ctx);
+        assert_eq!(
+            app.sleep_timer.as_ref().map(|state| state.timer.minutes()),
+            Some(45)
+        );
+
+        // Changing where playback goes cancels the timer, restoring a fade
+        // that was already running, without pausing anything.
+        fade_local_timer_halfway(&mut app);
+        let _ = app.backend.take_player_commands();
+        app.local_ready = false;
+        app.local = LocalState::default();
+        let now = Instant::now();
+        app.tick_sleep_timer(now);
+        assert!(app.sleep_timer.is_none());
+        assert_eq!(app.local.volume, 60_000);
+        assert_eq!(
+            app.backend.take_player_commands(),
+            [PlayerCommand::VolumePreview(60_000)]
+        );
+        assert!(app.toasts.is_empty());
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_remote_sleep_timer_ends_quietly_when_no_device_is_known() {
+        let mut app = test_app("sleep-timer-remote");
+        app.local_ready = false;
+        app.local = LocalState::default();
+        app.remote = None;
+        app.selected_device = None;
+        assert!(matches!(app.target(), Target::Remote(None)));
+        app.start_sleep_timer(1);
+        let deadline = app.sleep_timer.as_ref().unwrap().timer.deadline();
+        app.tick_sleep_timer(deadline);
+        assert!(app.sleep_timer.is_none());
+        assert!(app.optimistic_playing.is_none());
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Sleep timer ended. Playback paused.");
+        assert!(
+            app.toasts
+                .iter()
+                .all(|toast| toast.message != "Nothing is playing. Pick something first"),
+            "no remote request is made when no device is known"
+        );
+
+        // A known remote device that is playing is paused and marked as
+        // paused at once.
+        app.selected_device = Some("phone".into());
+        app.remote = Some(RemoteSnapshot {
+            state: crate::api::models::PlaybackState {
+                device: Some(crate::api::models::Device {
+                    id: Some("phone".into()),
+                    ..Default::default()
+                }),
+                is_playing: true,
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        app.toasts.clear();
+        app.start_sleep_timer(1);
+        let deadline = app.sleep_timer.as_ref().unwrap().timer.deadline();
+        app.tick_sleep_timer(deadline);
+        assert!(app.sleep_timer.is_none());
+        assert!(app.optimistic_playing.is_some_and(|(playing, _)| !playing));
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Sleep timer ended. Playback paused.");
+        app.backend.shutdown();
     }
 }

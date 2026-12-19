@@ -4277,3 +4277,41 @@ msgid "{count} play"
 msgid_plural "{count} plays"
 msgstr[0] "{count} uppspelning"
 msgstr[1] "{count} uppspelningar"
+
+#: src/ui/player_bar.rs
+msgid "Sleep timer"
+msgstr "Insomningstimer"
+#: src/ui/player_bar.rs
+#, rust-format
+msgid "Sleep timer: {time} left"
+msgstr "Insomningstimer: {time} kvar"
+#: src/ui/player_bar.rs
+msgid "Cancel sleep timer"
+msgstr "Avbryt insomningstimer"
+#: src/app.rs
+msgid "Sleep timer ended. Playback paused."
+msgstr "Insomningstimern avslutades. Uppspelningen pausades."
+#: src/ui/settings.rs
+msgid "Lyrics offset"
+msgstr "F?rskjutning av l?ttext"
+#: src/ui/settings.rs
+msgid "Shift timed lyrics earlier or later."
+msgstr "Flytta synkad l?ttext tidigare eller senare."
+#: src/ui/settings.rs
+msgid "Text size"
+msgstr "Textstorlek"
+#: src/ui/settings.rs
+msgid "Size of the lyrics in the panel and full screen."
+msgstr "Storlek p? l?ttexten i panelen och i helsk?rm."
+#: src/ui/settings.rs
+msgid "Line spacing"
+msgstr "Radavst?nd"
+#: src/ui/settings.rs
+msgid "Space between lines of lyrics."
+msgstr "Utrymme mellan l?ttextens rader."
+#: src/ui/settings.rs
+msgid "Hide instrumental gaps"
+msgstr "D?lj instrumentala pauser"
+#: src/ui/settings.rs
+msgid "Hide timed lines without words, such as instrumental breaks."
+msgstr "D?lj tidsinst?llda rader utan ord, som instrumentala pauser."

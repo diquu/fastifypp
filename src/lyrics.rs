@@ -72,6 +72,58 @@ impl Lyrics {
             .partition_point(|line| line.at_ms.is_some_and(|at| at <= position_ms));
         started.checked_sub(1)
     }
+
+    /// Whether the line at `index` is a timed line without words, such as
+    /// an instrumental break (shown as a single note when gaps are shown).
+    pub fn is_instrumental_gap(&self, index: usize) -> bool {
+        self.synced
+            && self
+                .lines
+                .get(index)
+                .is_some_and(|line| line.text.is_empty())
+    }
+
+    /// Where the view anchors when `target` is hidden by the hide-gaps
+    /// setting: the nearest shown line above it, or the next shown line when
+    /// no shown line sits above. Shown targets pass through unchanged.
+    pub fn visible_target(&self, target: Option<usize>, hide_gaps: bool) -> Option<usize> {
+        let target = target?;
+        if !hide_gaps || !self.is_instrumental_gap(target) {
+            return Some(target);
+        }
+        (0..target)
+            .rev()
+            .find(|index| !self.is_instrumental_gap(*index))
+            .or_else(|| {
+                (target + 1..self.lines.len()).find(|index| !self.is_instrumental_gap(*index))
+            })
+    }
+
+    /// Which drawn line the scroll view measures its bottom room from: the
+    /// active line when it is drawn, or the visible target standing in for a
+    /// hidden instrumental gap. A song before its first line has none.
+    pub fn anchor_line(
+        &self,
+        active: Option<usize>,
+        target: Option<usize>,
+        hide_gaps: bool,
+    ) -> Option<usize> {
+        match active {
+            Some(index) if hide_gaps && self.is_instrumental_gap(index) => target,
+            other => other,
+        }
+    }
+}
+
+/// The playback position used to look up timed lyrics when their offset is
+/// `offset_ms`. Positive offsets delay the lines; negative offsets advance them.
+pub fn shifted_position(position_ms: u32, offset_ms: i32) -> u32 {
+    (i64::from(position_ms) - i64::from(offset_ms)).clamp(0, i64::from(u32::MAX)) as u32
+}
+
+/// Where clicking a line timed at `at_ms` seeks to, accounting for `offset_ms`.
+pub fn seek_position(at_ms: u32, offset_ms: i32) -> u32 {
+    (i64::from(at_ms) + i64::from(offset_ms)).clamp(0, i64::from(u32::MAX)) as u32
 }
 
 /// Parses Spotify's `color-lyrics` response.
@@ -1074,6 +1126,94 @@ mod tests {
             instrumental: false,
         };
         assert_eq!(plain.active_line(5_000), None);
+    }
+
+    #[test]
+    fn an_offset_shifts_timed_lines_and_click_seeks_use_the_corrected_time() {
+        let lyrics = Lyrics {
+            lines: vec![
+                Line {
+                    at_ms: Some(1_000),
+                    text: "a".into(),
+                },
+                Line {
+                    at_ms: Some(5_000),
+                    text: "b".into(),
+                },
+            ],
+            synced: true,
+            instrumental: false,
+        };
+        // Positive offsets show the line later.
+        assert_eq!(shifted_position(1_000, 250), 750);
+        assert_eq!(lyrics.active_line(shifted_position(1_249, 250)), None);
+        assert_eq!(lyrics.active_line(shifted_position(1_250, 250)), Some(0));
+        assert_eq!(seek_position(1_000, 250), 1_250);
+        assert_eq!(
+            lyrics.active_line(shifted_position(seek_position(5_000, 250), 250)),
+            Some(1)
+        );
+        // Negative offsets show it earlier.
+        assert_eq!(shifted_position(1_000, -250), 1_250);
+        assert_eq!(lyrics.active_line(shifted_position(749, -250)), None);
+        assert_eq!(lyrics.active_line(shifted_position(750, -250)), Some(0));
+        assert_eq!(seek_position(1_000, -250), 750);
+        // Both conversions clamp at the edges of the timeline.
+        assert_eq!(shifted_position(100, 250), 0);
+        assert_eq!(seek_position(100, -250), 0);
+        assert_eq!(seek_position(u32::MAX, 250), u32::MAX);
+        assert_eq!(shifted_position(0, -250), 250);
+    }
+
+    #[test]
+    fn hidden_instrumental_gaps_keep_the_scroll_on_a_shown_line() {
+        let lyrics = Lyrics {
+            lines: parse_lrc("[00:01]a\n[00:05]\n[00:09]\n[00:12]b"),
+            synced: true,
+            instrumental: false,
+        };
+        assert!(!lyrics.is_instrumental_gap(0));
+        assert!(lyrics.is_instrumental_gap(1));
+        assert!(lyrics.is_instrumental_gap(2));
+        assert!(!lyrics.is_instrumental_gap(3));
+        assert!(!lyrics.is_instrumental_gap(9));
+        // Shown lines, hidden gaps when shown, and the no-target case pass
+        // through unchanged.
+        assert_eq!(lyrics.visible_target(None, true), None);
+        assert_eq!(lyrics.visible_target(Some(3), true), Some(3));
+        assert_eq!(lyrics.visible_target(Some(1), false), Some(1));
+        // A hidden gap anchors on the shown line above it...
+        assert_eq!(lyrics.visible_target(Some(1), true), Some(0));
+        assert_eq!(lyrics.visible_target(Some(2), true), Some(0));
+        // ...or the next shown line when none sits above, and None when no
+        // line is shown at all.
+        let leading = Lyrics {
+            lines: parse_lrc("[00:01]\n[00:05]\n[00:09]b"),
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(leading.visible_target(Some(0), true), Some(2));
+        let all_gaps = Lyrics {
+            lines: parse_lrc("[00:01]\n[00:05]"),
+            synced: true,
+            instrumental: false,
+        };
+        assert_eq!(all_gaps.visible_target(Some(1), true), None);
+        // Untimed lyrics have no hidden gaps.
+        let untimed = Lyrics {
+            lines: vec![Line::default()],
+            synced: false,
+            instrumental: false,
+        };
+        assert!(!untimed.is_instrumental_gap(0));
+        assert_eq!(untimed.visible_target(Some(0), true), Some(0));
+        // A drawn active line anchors the scroll itself; a hidden gap leaves
+        // the visible target standing in, and nothing does before the start.
+        assert_eq!(lyrics.anchor_line(Some(0), Some(1), true), Some(0));
+        assert_eq!(lyrics.anchor_line(Some(1), Some(0), true), Some(0));
+        assert_eq!(lyrics.anchor_line(Some(1), Some(0), false), Some(1));
+        assert_eq!(lyrics.anchor_line(Some(1), None, true), None);
+        assert_eq!(lyrics.anchor_line(None, Some(0), true), None);
     }
 
     #[test]

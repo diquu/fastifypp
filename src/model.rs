@@ -1510,6 +1510,10 @@ pub enum Action {
     CloseWindow,
     /// Roll the main window up to its title bar, or down again.
     ToggleWinampShade,
+    /// Start or replace the sleep timer for this many minutes.
+    StartSleepTimer(u32),
+    /// Cancel the sleep timer, restoring the local volume if it was fading.
+    CancelSleepTimer,
     Quit,
 }
 
