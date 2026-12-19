@@ -1148,6 +1148,12 @@ pub struct Toast {
     pub message: String,
     pub kind: ToastKind,
     pub created: Instant,
+    /// When the toast starts fading out unless the pointer holds it.
+    pub expires_at: Instant,
+    /// A stable identity while the toast is on screen.
+    pub id: u64,
+    /// Songs the toast can add to a playlist from its action button.
+    pub playlist_items: Vec<PlayableItem>,
 }
 
 /// Actions emitted while drawing and applied afterward to avoid borrow conflicts.

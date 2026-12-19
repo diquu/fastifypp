@@ -78,7 +78,10 @@ const ROOTLIST_REFRESH: Duration = Duration::from_secs(5);
 /// matching what librespot does during playback.
 const RESTART_BEFORE_PREVIOUS: u32 = 3_000;
 
-const TOAST_LIFETIME: Duration = Duration::from_millis(3200);
+pub(crate) const TOAST_LIFETIME: Duration = Duration::from_millis(3200);
+/// A save confirmation with its Add to playlist button stays long enough to
+/// reach the button and pick a playlist.
+pub(crate) const TOAST_ACTION_LIFETIME: Duration = Duration::from_secs(7);
 /// Identical errors arriving closer than this are one event, not several:
 /// a queued click can ask for playback again before the last answer lands.
 const TOAST_DEDUPE: Duration = Duration::from_secs(3);
@@ -790,6 +793,7 @@ pub struct App {
     pub lyrics_line_shown: Option<Option<usize>>,
     pub show_devices: bool,
     pub toasts: Vec<Toast>,
+    toast_serial: u64,
     pub actions: Vec<Action>,
     volume_before_mute: Option<u8>,
     /// Context and track URIs whose pending play buttons show a spinner.
@@ -1546,6 +1550,7 @@ impl App {
             lyrics_line_shown: None,
             show_devices: false,
             toasts: Vec::new(),
+            toast_serial: 0,
             actions: Vec::new(),
             volume_before_mute: None,
             pending_play_keys: Vec::new(),
@@ -4988,8 +4993,8 @@ impl App {
             self.settings.zoom = zoom;
             self.settings_dirty = true;
         }
-        self.toasts
-            .retain(|toast| toast.created.elapsed() < TOAST_LIFETIME);
+        let now = Instant::now();
+        self.toasts.retain(|toast| now < toast.expires_at);
         // The chosen row stays marked only while its song is the current
         // one; a later return to that song may be another copy.
         if self
@@ -13137,13 +13142,89 @@ impl App {
         });
     }
 
+    /// A song this app can still describe by URI: the playing one, or a row
+    /// from a loaded page, cache, queue or search answer.
+    fn known_item(&self, uri: &str) -> Option<PlayableItem> {
+        if self.now_playing().is_some_and(|now| now.uri == uri)
+            && let Some(item) = self.now_playing_item()
+        {
+            return Some(item);
+        }
+        if let Some(item) = self.copied_songs.iter().find(|item| item.uri() == uri) {
+            return Some(item.clone());
+        }
+        if let Some(track) = util::uri_id(uri).and_then(|id| self.track_cache.get(id)) {
+            return Some(PlayableItem::Track(track.clone()));
+        }
+        if let Some(item) = self
+            .table_rows
+            .values()
+            .flat_map(|cache| cache.items.iter())
+            .map(|(item, _, _)| item)
+            .find(|item| item.uri() == uri)
+        {
+            return Some(item.clone());
+        }
+        if let Some(item) = self.queue.get().and_then(|queue| {
+            queue
+                .currently_playing
+                .iter()
+                .chain(&queue.queue)
+                .find(|item| item.uri() == uri)
+        }) {
+            return Some(item.clone());
+        }
+        if let Some(item) = self
+            .playlist_pages
+            .values()
+            .flat_map(|page| &page.items.items)
+            .filter_map(PlaylistItem::playable)
+            .find(|item| item.uri() == uri)
+        {
+            return Some(item.clone());
+        }
+        let track = self
+            .album_pages
+            .values()
+            .flat_map(|page| &page.tracks.items)
+            .chain(
+                self.artist_pages
+                    .values()
+                    .filter_map(|page| page.top_tracks.get())
+                    .flatten(),
+            )
+            .chain(
+                self.radio_pages
+                    .values()
+                    .filter_map(|page| page.songs.get())
+                    .flatten(),
+            )
+            .chain(self.library.liked.items.iter().map(|saved| &saved.track))
+            .chain(
+                self.search
+                    .results
+                    .get()
+                    .into_iter()
+                    .flat_map(|results| results.tracks.iter().flat_map(|page| &page.items)),
+            )
+            .find(|track| track.uri == uri)?;
+        Some(PlayableItem::Track(track.clone()))
+    }
+
     /// Confirms a library change the moment it is applied, as the heart
     /// already answers the click before the Web API does. The answer can be
     /// slow to arrive (or never arrive while a route waits), and the old
-    /// toast waited for it. Playlists keep their answer toast because
-    /// following them goes through another request.
-    fn saved_toast(&mut self, uri: &str, saved: bool) {
-        let message = match (util::uri_kind(uri), saved) {
+    /// toast waited for it. A liked song's confirmation also offers adding it
+    /// to a playlist, like Spotify's saved panel. Playlists keep their answer
+    /// toast because following them goes through another request.
+    fn saved_toast(&mut self, uris: &[String], saved: bool) {
+        let Some(first) = uris
+            .first()
+            .filter(|uri| !uri.starts_with("spotify:playlist:"))
+        else {
+            return;
+        };
+        let message = match (util::uri_kind(first), saved) {
             (Some("track"), true) => gettext(self.locale, "Added to Liked Songs"),
             (Some("track"), false) => gettext(self.locale, "Removed from Liked Songs"),
             (Some("artist"), true) => gettext(self.locale, "Following artist"),
@@ -13151,7 +13232,25 @@ impl App {
             (_, true) => gettext(self.locale, "Saved to Your Library"),
             (_, false) => gettext(self.locale, "Removed from Your Library"),
         };
-        self.toast(message);
+        let mut items: Vec<PlayableItem> = Vec::new();
+        if saved {
+            for uri in uris {
+                if util::uri_kind(uri) != Some("track") {
+                    continue;
+                }
+                let Some(item) = self.known_item(uri) else {
+                    continue;
+                };
+                if !items.iter().any(|known| known.uri() == item.uri()) {
+                    items.push(item);
+                }
+            }
+        }
+        if items.is_empty() {
+            self.toast(message);
+        } else {
+            self.toast_with_playlist(message, items);
+        }
     }
 
     // ---- actions -----------------------------------------------------------------
@@ -13649,12 +13748,7 @@ impl App {
                 }
             }
             Action::SetSavedMany { uris, saved } => {
-                if let Some(uri) = uris
-                    .first()
-                    .filter(|uri| !uri.starts_with("spotify:playlist:"))
-                {
-                    self.saved_toast(uri, saved);
-                }
+                self.saved_toast(&uris, saved);
                 let mut changed_tracks = false;
                 for uri in &uris {
                     self.set_saved_state(uri.clone(), saved);
@@ -13671,9 +13765,7 @@ impl App {
             }
             Action::ToggleSaved(uri) => {
                 let saved = self.is_saved(&uri).unwrap_or(false);
-                if !uri.starts_with("spotify:playlist:") {
-                    self.saved_toast(&uri, !saved);
-                }
+                self.saved_toast(std::slice::from_ref(&uri), !saved);
                 let targets = if saved {
                     self.saved_toggle_targets(&uri)
                 } else {
@@ -14891,12 +14983,32 @@ impl App {
     }
 
     pub fn toast(&mut self, message: impl Into<String>) {
-        self.toasts.push(Toast {
-            message: message.into(),
-            kind: ToastKind::Info,
-            created: Instant::now(),
-        });
+        self.push_toast(message.into(), ToastKind::Info, Vec::new());
         self.toasts.truncate(4);
+    }
+
+    /// A confirmation toast that also offers adding these songs to a playlist.
+    fn toast_with_playlist(&mut self, message: impl Into<String>, items: Vec<PlayableItem>) {
+        self.push_toast(message.into(), ToastKind::Info, items);
+        self.toasts.truncate(4);
+    }
+
+    fn push_toast(&mut self, message: String, kind: ToastKind, playlist_items: Vec<PlayableItem>) {
+        self.toast_serial = self.toast_serial.wrapping_add(1);
+        let created = Instant::now();
+        let lifetime = if playlist_items.is_empty() {
+            TOAST_LIFETIME
+        } else {
+            TOAST_ACTION_LIFETIME
+        };
+        self.toasts.push(Toast {
+            message,
+            kind,
+            created,
+            expires_at: created + lifetime,
+            id: self.toast_serial,
+            playlist_items,
+        });
     }
 
     pub fn toast_error(&mut self, message: impl Into<String>) {
@@ -14909,11 +15021,7 @@ impl App {
         }) {
             return;
         }
-        self.toasts.push(Toast {
-            message,
-            kind: ToastKind::Error,
-            created: Instant::now(),
-        });
+        self.push_toast(message, ToastKind::Error, Vec::new());
     }
 
     /// What the update helper said when it started this copy again
@@ -32454,6 +32562,39 @@ mod tests {
         assert_eq!(app.is_saved(uri), Some(false));
         assert_eq!(app.toasts.len(), 2);
         assert_eq!(app.toasts[1].message, "Removed from Liked Songs");
+    }
+
+    /// The like confirmation carries the song so its Add to playlist button
+    /// can offer playlists; an unlike does not offer to save it anywhere.
+    #[test]
+    fn a_liked_song_can_be_added_to_a_playlist_from_its_confirmation() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        let uri = "spotify:track:liked-with-choice";
+        app.track_cache.insert(
+            "liked-with-choice".into(),
+            crate::api::models::Track {
+                id: Some("liked-with-choice".into()),
+                uri: uri.into(),
+                name: "Liked with a choice".into(),
+                ..Default::default()
+            },
+        );
+
+        app.apply(Action::ToggleSaved(uri.into()), &ctx);
+        let toast = app.toasts.last().expect("a save confirmation");
+        assert_eq!(toast.playlist_items.len(), 1);
+        assert_eq!(toast.playlist_items[0].uri(), uri);
+        assert_eq!(toast.playlist_items[0].name(), "Liked with a choice");
+
+        app.apply(Action::ToggleSaved(uri.into()), &ctx);
+        assert!(
+            app.toasts
+                .last()
+                .expect("an unlike confirmation")
+                .playlist_items
+                .is_empty()
+        );
     }
 
     #[test]

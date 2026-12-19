@@ -36,6 +36,7 @@ use egui::{Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stro
 use crate::api::models::pick_image;
 use crate::app::App;
 use crate::backend::AuthStatus;
+use crate::i18n::gettext;
 use crate::model::{Action, Loadable, Page, ToastKind};
 use crate::theme::{self, Icon};
 
@@ -736,23 +737,38 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
         return;
     }
     let palette = app.palette;
+    let locale = app.locale;
+    let toasts = app.toasts.clone();
+    // Plain toasts let clicks pass through; a save confirmation with its
+    // Add to playlist button answers the pointer.
+    let interactive = toasts.iter().any(|toast| !toast.playlist_items.is_empty());
+    let mut keep_alive: Vec<u64> = Vec::new();
+    let mut clear_queries: Vec<egui::Id> = Vec::new();
     egui::Area::new(egui::Id::unique("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
         .order(egui::Order::Tooltip)
-        .interactable(false)
+        .interactable(interactive)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            for toast in &app.toasts {
-                let age = toast.created.elapsed().as_secs_f32();
+            let now = std::time::Instant::now();
+            for toast in &toasts {
+                let age = now.saturating_duration_since(toast.created).as_secs_f32();
+                let remaining = toast
+                    .expires_at
+                    .saturating_duration_since(now)
+                    .as_secs_f32();
                 let alpha = if age < 0.15 {
                     age / 0.15
-                } else if age > 2.8 {
-                    ((3.2 - age) / 0.4).clamp(0.0, 1.0)
+                } else if remaining < 0.4 {
+                    (remaining / 0.4).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
                 ui.set_opacity(alpha);
-                Frame::new()
+                let menu_id = egui::Id::unique("toast-add-to-playlist").with(toast.id);
+                let query_id = menu_id.with("query");
+                let mut menu_open = false;
+                let response = Frame::new()
                     .fill(palette.overlay)
                     .stroke(Stroke::new(1.0, palette.outline))
                     .corner_radius(CornerRadius::same(theme::RADIUS))
@@ -781,10 +797,69 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                                 280.0,
                             );
                             ui.add(egui::Label::new(galley));
+                            if !toast.playlist_items.is_empty() {
+                                ui.add_space(4.0);
+                                let label = gettext(locale, "Add to playlist");
+                                let button = theme::soft_button(
+                                    ui,
+                                    &palette,
+                                    Some(Icon::ListPlus),
+                                    &label,
+                                    false,
+                                );
+                                let shown = fastframe_ui::Menu::new()
+                                    .id(menu_id)
+                                    .placement(fastframe_ui::PopoverPlacement::TopEnd)
+                                    .min_width(230.0)
+                                    .max_width(300.0)
+                                    .show(&button, |menu| {
+                                        let ui = menu.ui();
+                                        let stored =
+                                            ui.data(|data| data.get_temp::<String>(query_id));
+                                        let fresh = stored.is_none();
+                                        let mut query = stored.unwrap_or_default();
+                                        let field = widgets::playlist_picker(
+                                            ui,
+                                            app,
+                                            &toast.playlist_items,
+                                            &mut query,
+                                            None,
+                                        );
+                                        if fresh {
+                                            field.request_focus();
+                                        }
+                                        ui.data_mut(|data| data.insert_temp(query_id, query));
+                                    });
+                                menu_open = shown.is_some();
+                                if menu_open {
+                                    ctx.request_repaint();
+                                }
+                            }
                         });
                     });
+                if menu_open || response.response.hovered() {
+                    keep_alive.push(toast.id);
+                }
+                if !menu_open {
+                    clear_queries.push(query_id);
+                }
             }
         });
+    if !keep_alive.is_empty() {
+        let now = std::time::Instant::now();
+        let grace = std::time::Duration::from_secs(2);
+        for id in keep_alive {
+            if let Some(toast) = app.toasts.iter_mut().find(|toast| toast.id == id) {
+                toast.expires_at = toast.expires_at.max(now + grace);
+            }
+        }
+        // Keep frames coming while the pointer holds a toast so the grace
+        // timer is seen even without pointer movement.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+    for id in clear_queries {
+        ctx.data_mut(|data| data.remove::<String>(id));
+    }
 }
 
 #[cfg(test)]

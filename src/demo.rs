@@ -8197,6 +8197,78 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Liking a song confirms it with a button that opens the playlist
+    /// picker; choosing a playlist adds that song there.
+    #[test]
+    fn a_like_confirmation_can_add_its_song_to_a_playlist() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("like-toast-playlist");
+        app.backend.set_offline(true);
+        // The demo marks every third track liked; keep this one unliked.
+        let song = track(1);
+        let uri = song.uri.clone();
+        if let Some(id) = song.id.clone() {
+            app.track_cache.insert(id, song);
+        }
+        app.actions.push(Action::ToggleSaved(uri.clone()));
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.is_saved(&uri), Some(true));
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let add = tree
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                (node.label() == Some("Add to playlist") && node.role() == Role::Button)
+                    .then(|| node.bounds().map(|bounds| (id, bounds)))
+                    .flatten()
+            })
+            .filter(|(_, bounds)| bounds.x0 > 600.0)
+            .map(|(id, _)| *id)
+            .next()
+            .expect("the save confirmation's Add to playlist button");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(add, AccessibleAction::Click, None)],
+        );
+        // The menu's first frame only measures it.
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let playlist = tree
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                (node.label() == Some("Sunday morning")
+                    && matches!(node.role(), Role::Button | Role::MenuItem))
+                .then(|| node.bounds().map(|bounds| (id, bounds)))
+                .flatten()
+            })
+            .find(|(_, bounds)| bounds.x0 > 600.0)
+            .map(|(id, _)| *id)
+            .expect("the playlist row in the toast's picker");
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(playlist, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(
+            sent.iter().any(|request| match request {
+                crate::backend::ApiRequest::AddToPlaylist { uris, .. } => {
+                    uris == &vec![uri.clone()]
+                }
+                crate::backend::ApiRequest::CheckPlaylistDuplicates { items, .. } => {
+                    items.iter().any(|item| item.uri() == uri)
+                }
+                _ => false,
+            }),
+            "choosing a playlist adds the liked song: {sent:?}"
+        );
+        app.backend.shutdown();
+    }
+
     /// The shortcuts are longer than a small window is tall, so the
     /// dialog scrolls them rather than running off the bottom with the
     /// Done button somewhere past the edge of the screen.
