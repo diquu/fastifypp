@@ -1,6 +1,7 @@
 ﻿; fastify++ Windows installer for NSIS 3.11
 ;
-; Build from the repository root after `cargo build --release`:
+; Build from the repository root after `packaging\windows\build-release.ps1`
+; (or `cargo build --release` with the remap flags documented there):
 ;   makensis /DVERSION=0.1.1 packaging\windows\fastifypp.nsi
 ;
 ; Produces dist\fastifypp-v<version>-x86_64-pc-windows-msvc-setup.exe.

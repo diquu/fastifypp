@@ -61,9 +61,9 @@
   playback is paused. It talks to Discord over its local IPC socket only. Spotify covers are
   sent through `image-cdn-fa.spotifycdn.com` because Discord's external-asset proxy can leave
   `i.scdn.co` covers blank. If a second "Listening to Spotify" card appears, it comes from
-  Discord's connected Spotify account rather than fastify++: turn off **Display Spotify as your
-  status** under Discord's **Settings > Connections > Spotify** (or the matching Spotify status
-  toggle in the Discord client you use). Set `FASTIFYPP_DISCORD_RPC=0` to turn fastify++'s
+  Spotify's own Discord integration rather than fastify++: turn off **Display Spotify as your
+  status** under Discord's **Settings > Connections > Spotify**, and turn off Spotify's Discord
+  activity under Spotify's **Settings > Social**. Set `FASTIFYPP_DISCORD_RPC=0` to turn fastify++'s
   presence off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own Discord application.
 
 ## Your music, on your desktop
@@ -91,6 +91,9 @@ git clone https://github.com/diquu/fastifypp
 cd fastifypp
 cargo build --release
 ```
+
+On Windows, maintainers can run `powershell -File packaging\windows\build-release.ps1`
+to build the release binary with the builder's home folder remapped.
 
 The binary is `target/release/fastifypp` (`fastifypp.exe` on Windows). You can also install
 it into Cargo's bin folder:
