@@ -739,6 +739,14 @@ pub fn picked_menu(
     }
     add_to_playlist_menu(ui, app, songs);
     add_to_playlists_menu(ui, app, songs);
+    if let Some((playlist_id, _)) = editable_playlist
+        && songs
+            .iter()
+            .all(|item| item.uri().starts_with("spotify:track:"))
+        && app.can_move_from_playlist(playlist_id, &uris)
+    {
+        move_to_playlist_menu(ui, app, playlist_id, songs);
+    }
 }
 
 fn add_to_playlist_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableItem]) {
@@ -831,6 +839,41 @@ fn add_to_playlists_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableIt
             data.remove::<(u64, String)>(query_id);
             data.remove::<PlaylistChecks>(checks_id);
         });
+    }
+}
+
+/// "Move to playlist" for rows in an editable playlist, opening the same
+/// filter and playlist rows as the add picker without the current playlist.
+pub(crate) fn move_to_playlist_menu(
+    ui: &mut MenuUi<'_>,
+    app: &mut App,
+    source_id: &str,
+    items: &[PlayableItem],
+) {
+    let query_id = ui.ui().make_persistent_id("move-to-playlist-query");
+    let palette = app.palette;
+    let opened = menu_submenu_with_field(
+        ui,
+        &palette,
+        Some(Icon::ArrowRight),
+        &gettext(app.locale, "Move to playlist"),
+        |ui| {
+            let frame = ui.ctx().cumulative_frame_nr();
+            let previous = ui
+                .data(|data| data.get_temp::<(u64, String)>(query_id))
+                .filter(|(last_frame, _)| frame.saturating_sub(*last_frame) <= 1);
+            let fresh = previous.is_none();
+            let mut query = previous.map(|(_, query)| query).unwrap_or_default();
+            let field = move_playlist_picker(ui, app, source_id, items, &mut query);
+            if fresh {
+                field.request_focus();
+            }
+            ui.data_mut(|data| data.insert_temp(query_id, (frame, query)));
+        },
+    );
+    if opened.is_none() {
+        ui.ui()
+            .data_mut(|data| data.remove::<(u64, String)>(query_id));
     }
 }
 
@@ -976,7 +1019,30 @@ pub(crate) fn playlist_picker(
     app: &mut App,
     items: &[PlayableItem],
     query: &mut String,
+    checks: Option<&mut PlaylistChecks>,
+) -> egui::Response {
+    playlist_picker_with(ui, app, items, query, checks, None)
+}
+
+/// The same picker for moving songs out of `source_id`: the current playlist
+/// is left out and picking another asks for the move instead of an add.
+pub(crate) fn move_playlist_picker(
+    ui: &mut Ui,
+    app: &mut App,
+    source_id: &str,
+    items: &[PlayableItem],
+    query: &mut String,
+) -> egui::Response {
+    playlist_picker_with(ui, app, items, query, None, Some(source_id))
+}
+
+fn playlist_picker_with(
+    ui: &mut Ui,
+    app: &mut App,
+    items: &[PlayableItem],
+    query: &mut String,
     mut checks: Option<&mut PlaylistChecks>,
+    move_from: Option<&str>,
 ) -> egui::Response {
     let palette = app.palette;
     let locale = app.locale;
@@ -985,7 +1051,11 @@ pub(crate) fn playlist_picker(
     let width = ui.available_width();
     let field_id = ui.make_persistent_id("playlist-filter");
     let highlight_id = ui.make_persistent_id("playlist-highlight");
-    let playlists = app.editable_playlists();
+    let playlists: Vec<(String, String)> = app
+        .editable_playlists()
+        .into_iter()
+        .filter(|(id, _)| move_from != Some(id.as_str()))
+        .collect();
     let matching = |query: &str| {
         let needle = query.trim().to_lowercase();
         playlists
@@ -1043,43 +1113,46 @@ pub(crate) fn playlist_picker(
     }
     ui.add_space(4.0);
     // The new-playlist row wears the accent so it reads as the first step
-    // when the list is still empty.
-    let new_label = gettext(locale, "New playlist");
-    let (_, new_clicked) = picker_row(
-        ui,
-        &palette,
-        |ui, rect| {
-            let accent = palette.accent.to_srgba_unmultiplied();
-            let fill = Color32::from_rgba_unmultiplied(
-                accent[0],
-                accent[1],
-                accent[2],
-                if palette.dark { 52 } else { 36 },
-            );
-            ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
-            ui.painter().rect_stroke(
-                rect,
-                CornerRadius::same(7),
-                Stroke::new(1.0, palette.accent.linear_multiply(0.45)),
-                egui::StrokeKind::Inside,
-            );
-            Icon::Plus
-                .image(palette.accent, 16.0)
-                .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(16.0)));
-        },
-        &new_label,
-        None,
-        false,
-        None,
-    );
-    if new_clicked {
-        app.actions.push(Action::ShowDialog(Dialog::CreatePlaylist {
-            name: String::new(),
-            public: false,
-            add_uris: items.iter().map(|item| item.uri().to_string()).collect(),
-        }));
+    // when the list is still empty. Moving keeps the existing playlists in
+    // view, since a brand new one would be an add rather than a move.
+    if move_from.is_none() {
+        let new_label = gettext(locale, "New playlist");
+        let (_, new_clicked) = picker_row(
+            ui,
+            &palette,
+            |ui, rect| {
+                let accent = palette.accent.to_srgba_unmultiplied();
+                let fill = Color32::from_rgba_unmultiplied(
+                    accent[0],
+                    accent[1],
+                    accent[2],
+                    if palette.dark { 52 } else { 36 },
+                );
+                ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(7),
+                    Stroke::new(1.0, palette.accent.linear_multiply(0.45)),
+                    egui::StrokeKind::Inside,
+                );
+                Icon::Plus
+                    .image(palette.accent, 16.0)
+                    .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(16.0)));
+            },
+            &new_label,
+            None,
+            false,
+            None,
+        );
+        if new_clicked {
+            app.actions.push(Action::ShowDialog(Dialog::CreatePlaylist {
+                name: String::new(),
+                public: false,
+                add_uris: items.iter().map(|item| item.uri().to_string()).collect(),
+            }));
+        }
+        picker_separator(ui, &palette);
     }
-    picker_separator(ui, &palette);
     let needle = query.trim().to_lowercase();
     let matches: Vec<_> = playlists
         .iter()
@@ -1091,11 +1164,7 @@ pub(crate) fn playlist_picker(
         if let Some(checks) = checks.as_deref_mut() {
             checks.toggle(id);
         } else {
-            app.actions.push(Action::AddToPlaylist {
-                playlist_id: id.clone(),
-                playlist_name: name.clone(),
-                items: items.to_vec(),
-            });
+            push_picker_choice(app, move_from, items, id, name);
             ui.close();
         }
     }
@@ -1123,7 +1192,11 @@ pub(crate) fn playlist_picker(
             ui,
             &palette,
             &if needle.is_empty() {
-                gettext(locale, "No editable playlists")
+                if move_from.is_some() {
+                    gettext(locale, "No other playlists")
+                } else {
+                    gettext(locale, "No editable playlists")
+                }
             } else {
                 gettext(locale, "No matching playlists")
             },
@@ -1194,11 +1267,7 @@ pub(crate) fn playlist_picker(
                         if let Some(checks) = checks.as_deref_mut() {
                             checks.toggle(id);
                         } else {
-                            app.actions.push(Action::AddToPlaylist {
-                                playlist_id: id.clone(),
-                                playlist_name: name.clone(),
-                                items: items.to_vec(),
-                            });
+                            push_picker_choice(app, move_from, items, id, name);
                         }
                     }
                 });
@@ -1206,6 +1275,31 @@ pub(crate) fn playlist_picker(
         },
     );
     field
+}
+
+/// Adds the songs to the picked playlist, or starts moving them when the
+/// picker was opened from an editable playlist.
+fn push_picker_choice(
+    app: &mut App,
+    move_from: Option<&str>,
+    items: &[PlayableItem],
+    id: &str,
+    name: &str,
+) {
+    if let Some(source_id) = move_from {
+        app.actions.push(Action::MoveToPlaylist {
+            source_id: source_id.to_string(),
+            target_id: id.to_string(),
+            target_name: name.to_string(),
+            items: items.to_vec(),
+        });
+    } else {
+        app.actions.push(Action::AddToPlaylist {
+            playlist_id: id.to_string(),
+            playlist_name: name.to_string(),
+            items: items.to_vec(),
+        });
+    }
 }
 
 /// A playlist in the picker, with its cover and optional second line (its
@@ -1548,6 +1642,11 @@ fn item_menu_at(
                 uris: vec![uri.clone()],
                 positions: position.into_iter().collect(),
             });
+        }
+        if uri.starts_with("spotify:track:")
+            && app.can_move_from_playlist(playlist_id, std::slice::from_ref(&uri))
+        {
+            move_to_playlist_menu(ui, app, playlist_id, std::slice::from_ref(item));
         }
     }
     // Spotify's own mixes hide a song for this listener without removing

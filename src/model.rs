@@ -1340,6 +1340,14 @@ pub enum Dialog {
         position: Option<u32>,
         duplicate_uris: Vec<String>,
     },
+    /// Moving songs to a playlist that already holds some asks first.
+    ConfirmMovePlaylistDuplicates {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        items: Vec<PlayableItem>,
+        duplicate_uris: Vec<String>,
+    },
     Shortcuts,
     /// The signed-in account is not Premium, so nothing will play.
     PremiumNeeded,
@@ -1533,6 +1541,21 @@ pub enum Action {
     /// Add a selection to several playlists at once.
     AddToPlaylists {
         playlists: Vec<(String, String)>,
+        items: Vec<PlayableItem>,
+    },
+    /// Move songs from one editable playlist to another: they go into the
+    /// target and leave the source once the add lands.
+    MoveToPlaylist {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        items: Vec<PlayableItem>,
+    },
+    /// Move the songs a duplicate dialog asked about anyway.
+    ConfirmMoveToPlaylist {
+        source_id: String,
+        target_id: String,
+        target_name: String,
         items: Vec<PlayableItem>,
     },
     /// Rewrite an owned playlist into the chosen order.

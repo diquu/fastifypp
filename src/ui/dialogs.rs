@@ -129,7 +129,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         palette.text,
                     );
                     ui.add_space(8.0);
-                    let body = duplicate_message(locale, &playlist_name, &items, &duplicate_uris);
+                    let body = duplicate_message(
+                        locale,
+                        &playlist_name,
+                        &items,
+                        &duplicate_uris,
+                        DuplicateAsk::Add,
+                    );
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(body)
@@ -146,6 +152,57 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                 playlist_name: playlist_name.clone(),
                                 items: items.clone(),
                                 position,
+                            });
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
+                Dialog::ConfirmMovePlaylistDuplicates {
+                    source_id,
+                    target_id,
+                    target_name,
+                    items,
+                    duplicate_uris,
+                } => {
+                    let multiple = items.len() > 1;
+                    theme::text(
+                        ui,
+                        if multiple {
+                            gettext(locale, "Songs already in this playlist")
+                        } else {
+                            gettext(locale, "Song already in this playlist")
+                        },
+                        theme::bold(20.0),
+                        palette.text,
+                    );
+                    ui.add_space(8.0);
+                    let body = duplicate_message(
+                        locale,
+                        &target_name,
+                        &items,
+                        &duplicate_uris,
+                        DuplicateAsk::Move,
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(body)
+                                .font(theme::regular(14.0))
+                                .color(palette.secondary),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Move anyway"), true)
+                            .clicked()
+                        {
+                            app.actions.push(Action::ConfirmMoveToPlaylist {
+                                source_id: source_id.clone(),
+                                target_id: target_id.clone(),
+                                target_name: target_name.clone(),
+                                items: items.clone(),
                             });
                         }
                         if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
@@ -314,11 +371,18 @@ fn buttons(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui)) {
     );
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DuplicateAsk {
+    Add,
+    Move,
+}
+
 fn duplicate_message(
     locale: Locale,
     playlist_name: &str,
     items: &[crate::api::models::PlayableItem],
     duplicate_uris: &[String],
+    ask: DuplicateAsk,
 ) -> String {
     let mut seen = std::collections::HashSet::new();
     let names: Vec<&str> = items
@@ -329,56 +393,121 @@ fn duplicate_message(
         .collect();
     let one_item = items.len() == 1;
     let message = match names.as_slice() {
-        [] if one_item => {
-            // Translators: {playlist} is a playlist name.
-            gettext(
-                locale,
-                "This song is already in “{playlist}”. Add it again?",
-            )
-        }
-        [] => {
-            // Translators: {playlist} is a playlist name.
-            gettext(
-                locale,
-                "This song is already in “{playlist}”. Add them anyway?",
-            )
-        }
-        [name] if one_item => {
-            // Translators: {name} is a song name and {playlist} a playlist name.
-            gettext(locale, "“{name}” is already in “{playlist}”. Add it again?")
+        [] if one_item => match ask {
+            DuplicateAsk::Add => {
+                // Translators: {playlist} is a playlist name.
+                gettext(
+                    locale,
+                    "This song is already in “{playlist}”. Add it again?",
+                )
+            }
+            DuplicateAsk::Move => {
+                // Translators: {playlist} is a playlist name.
+                gettext(
+                    locale,
+                    "This song is already in “{playlist}”. Move it anyway?",
+                )
+            }
+        },
+        [] => match ask {
+            DuplicateAsk::Add => {
+                // Translators: {playlist} is a playlist name.
+                gettext(
+                    locale,
+                    "This song is already in “{playlist}”. Add them anyway?",
+                )
+            }
+            DuplicateAsk::Move => {
+                // Translators: {playlist} is a playlist name.
+                gettext(
+                    locale,
+                    "This song is already in “{playlist}”. Move them anyway?",
+                )
+            }
+        },
+        [name] if one_item => match ask {
+            DuplicateAsk::Add => {
+                // Translators: {name} is a song name and {playlist} a playlist name.
+                gettext(locale, "“{name}” is already in “{playlist}”. Add it again?")
+                    .replace("{name}", name)
+                    .into()
+            }
+            DuplicateAsk::Move => {
+                // Translators: {name} is a song name and {playlist} a playlist name.
+                gettext(
+                    locale,
+                    "“{name}” is already in “{playlist}”. Move it anyway?",
+                )
                 .replace("{name}", name)
                 .into()
-        }
-        [name] => {
-            // Translators: {name} is a song name and {playlist} a playlist name.
-            gettext(
+            }
+        },
+        [name] => match ask {
+            DuplicateAsk::Add => {
+                // Translators: {name} is a song name and {playlist} a playlist name.
+                gettext(
+                    locale,
+                    "“{name}” is already in “{playlist}”. Add them anyway?",
+                )
+                .replace("{name}", name)
+                .into()
+            }
+            DuplicateAsk::Move => {
+                // Translators: {name} is a song name and {playlist} a playlist name.
+                gettext(
+                    locale,
+                    "“{name}” is already in “{playlist}”. Move them anyway?",
+                )
+                .replace("{name}", name)
+                .into()
+            }
+        },
+        [first, second] => match ask {
+            DuplicateAsk::Add => {
+                // Translators: {first} and {second} are song names, {playlist} a playlist name.
+                gettext(
+                    locale,
+                    "“{first}” and “{second}” are already in “{playlist}”. Add them anyway?",
+                )
+                .replace("{first}", first)
+                .replace("{second}", second)
+                .into()
+            }
+            DuplicateAsk::Move => {
+                // Translators: {first} and {second} are song names, {playlist} a playlist name.
+                gettext(
+                    locale,
+                    "“{first}” and “{second}” are already in “{playlist}”. Move them anyway?",
+                )
+                .replace("{first}", first)
+                .replace("{second}", second)
+                .into()
+            }
+        },
+        [first, second, rest @ ..] => match ask {
+            DuplicateAsk::Add => ngettext(
                 locale,
-                "“{name}” is already in “{playlist}”. Add them anyway?",
-            )
-            .replace("{name}", name)
-            .into()
-        }
-        [first, second] => {
-            // Translators: {first} and {second} are song names, {playlist} a playlist name.
-            gettext(
-                locale,
-                "“{first}” and “{second}” are already in “{playlist}”. Add them anyway?",
+                // Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
+                "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add them anyway?",
+                "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add them anyway?",
+                rest.len() as u32,
             )
             .replace("{first}", first)
             .replace("{second}", second)
-            .into()
-        }
-        [first, second, rest @ ..] => ngettext(
-            locale,
-            // Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
-            "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add them anyway?",
-            "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add them anyway?",
-            rest.len() as u32,
-        )
-        .replace("{first}", first)
-        .replace("{second}", second)
-        .replace("{count}", &rest.len().to_string())
-        .into(),
+            .replace("{count}", &rest.len().to_string())
+            .into(),
+            DuplicateAsk::Move => ngettext(
+                locale,
+                // Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
+                "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move them anyway?",
+                "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move them anyway?",
+                rest.len() as u32,
+            )
+            .replace("{first}", first)
+            .replace("{second}", second)
+            .replace("{count}", &rest.len().to_string())
+            .into(),
+        },
     };
     message.replace("{playlist}", playlist_name)
 }
@@ -685,7 +814,7 @@ fn edit_playlist(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::duplicate_message;
+    use super::{DuplicateAsk, duplicate_message};
     use crate::api::models::{PlayableItem, Track};
     use crate::i18n::Locale;
 
@@ -705,6 +834,7 @@ mod tests {
             "The best music ever",
             &items,
             &["spotify:track:honey".into()],
+            DuplicateAsk::Add,
         );
 
         assert_eq!(
@@ -724,11 +854,32 @@ mod tests {
             "The best music ever",
             &items,
             &["spotify:track:honey".into()],
+            DuplicateAsk::Add,
         );
 
         assert_eq!(
             message,
             "“Honey” is already in “The best music ever”. Add them anyway?"
+        );
+    }
+
+    #[test]
+    fn move_dialog_names_the_duplicate_song_and_asks_to_move_it() {
+        let items = vec![
+            song("spotify:track:honey", "Honey"),
+            song("spotify:track:new", "New song"),
+        ];
+        let message = duplicate_message(
+            Locale::English,
+            "Night drive",
+            &items,
+            &["spotify:track:honey".into()],
+            DuplicateAsk::Move,
+        );
+
+        assert_eq!(
+            message,
+            "“Honey” is already in “Night drive”. Move them anyway?"
         );
     }
 }

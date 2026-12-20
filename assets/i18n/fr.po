@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: fastify++\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-20 14:59-0300\n"
+"POT-Creation-Date: 2026-12-20 15:21-0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: fastify++ contributors\n"
 "Language-Team: French\n"
@@ -28,14 +28,14 @@ msgstr "Mettre en pause {name}"
 msgid "Play {name}"
 msgstr "Lire {name}"
 
-#: src/ui/sidebar.rs:311 src/app.rs:4678 src/app.rs:29682
-#: src/ui/collection.rs:3549 src/ui/collection.rs:3788
+#: src/ui/sidebar.rs:311 src/app.rs:4684 src/app.rs:29891
+#: src/ui/collection.rs:3597 src/ui/collection.rs:3836
 #: src/ui/listen_later.rs:245
 msgid "Playlist"
 msgstr "Playlist"
 
-#: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1103
-#: src/app.rs:4648 src/app.rs:29687 src/ui/collection.rs:3781 src/ui/home.rs:93
+#: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1172
+#: src/app.rs:4654 src/app.rs:29896 src/ui/collection.rs:3829 src/ui/home.rs:93
 #: src/ui/keys.rs:454 src/ui/keys.rs:493 src/ui/winamp/playlist.rs:658
 #: src/mac_menu.rs:745 src/ui/palette.rs:153
 msgid "Liked Songs"
@@ -50,8 +50,8 @@ msgstr "Ordre de la bibliothèque"
 msgid "Recently played"
 msgstr "Écoutés récemment"
 
-#: src/ui/sidebar.rs:369 src/ui/sidebar.rs:1256 src/ui/dialogs.rs:439
-#: src/ui/dialogs.rs:596
+#: src/ui/sidebar.rs:369 src/ui/sidebar.rs:1256 src/ui/dialogs.rs:568
+#: src/ui/dialogs.rs:725
 msgid "Name"
 msgstr "Nom"
 
@@ -71,8 +71,8 @@ msgstr "Ordre personnalisé Spotify"
 msgid "Folder"
 msgstr "Dossier"
 
-#: src/ui/sidebar.rs:1017 src/ui/sidebar.rs:1022 src/app.rs:4664
-#: src/ui/collection.rs:3543
+#: src/ui/sidebar.rs:1017 src/ui/sidebar.rs:1022 src/app.rs:4670
+#: src/ui/collection.rs:3591
 msgid "Spotify DJ"
 msgstr "Spotify DJ"
 
@@ -142,7 +142,7 @@ msgstr "Enregistrer la vue"
 msgid "Home"
 msgstr "Accueil"
 
-#: src/ui/sidebar.rs:1315 src/app.rs:10419 src/app.rs:10445 src/ui/keys.rs:433
+#: src/ui/sidebar.rs:1315 src/app.rs:10500 src/app.rs:10526 src/ui/keys.rs:433
 #: src/ui/keys.rs:492 src/mac_menu.rs:736 src/ui/palette.rs:144
 msgid "Search"
 msgstr "Rechercher"
@@ -189,7 +189,7 @@ msgstr "Rechercher dans la bibliothèque"
 msgid "Library"
 msgstr "Bibliothèque"
 
-#: src/ui/sidebar.rs:1468 src/app.rs:10383 src/model.rs:892
+#: src/ui/sidebar.rs:1468 src/app.rs:10464 src/model.rs:892
 #: src/ui/search.rs:673 src/ui/palette.rs:35 src/ui/palette.rs:324
 msgid "Playlists"
 msgstr "Playlists"
@@ -223,7 +223,7 @@ msgstr "Retirer la vue"
 msgid "Search in Your Library"
 msgstr "Rechercher dans votre bibliothèque"
 
-#: src/ui/sidebar.rs:1696 src/ui/widgets.rs:1671 src/app.rs:4713
+#: src/ui/sidebar.rs:1696 src/ui/widgets.rs:1770 src/app.rs:4719
 #: src/ui/artist.rs:266 src/ui/artist.rs:460 src/ui/home.rs:787
 #: src/ui/library.rs:102 src/ui/search.rs:169 src/ui/search.rs:499
 #: src/ui/winamp/playlist.rs:751
@@ -236,7 +236,7 @@ msgstr "Artiste"
 msgid "Podcast • {publisher}"
 msgstr "Podcast • {publisher}"
 
-#: src/ui/sidebar.rs:1800 src/app.rs:11798
+#: src/ui/sidebar.rs:1800 src/app.rs:11879
 msgid "Nothing here yet."
 msgstr "Rien pour l’instant."
 
@@ -248,9 +248,9 @@ msgstr "Aucun résultat."
 msgid "Sort by recently played"
 msgstr "Trier par écoute récente"
 
-#: src/ui/sidebar.rs:2459 src/ui/player_bar.rs:590 src/ui/widgets.rs:1713
+#: src/ui/sidebar.rs:2459 src/ui/player_bar.rs:590 src/ui/widgets.rs:1812
 #: src/app.rs:1218 src/ui/artist.rs:542 src/ui/collection.rs:376
-#: src/ui/collection.rs:2127 src/ui/new_releases.rs:117
+#: src/ui/collection.rs:2129 src/ui/new_releases.rs:117
 #: src/ui/prerelease.rs:365 src/ui/search.rs:418 src/ui/show.rs:384
 #: src/mac_menu.rs:40 src/mac_notch.rs:334 src/thumbbar.rs:116
 #: src/ui/palette.rs:200
@@ -277,8 +277,8 @@ msgstr[1] "Playlist • {count} titres"
 #. Translators: Keep {count} exactly as written. It becomes the number of selected songs.
 #. Translators: Keep {count} exactly as written. It becomes the number of songs in the playlist.
 #. Translators: {count} is a number of songs.
-#: src/i18n.rs:201 src/ui/widgets.rs:661 src/ui/widgets.rs:1168
-#: src/ui/collection.rs:3883
+#: src/i18n.rs:201 src/ui/widgets.rs:661 src/ui/widgets.rs:1241
+#: src/ui/collection.rs:3931
 #, rust-format
 msgid "{count} song"
 msgid_plural "{count} songs"
@@ -316,31 +316,31 @@ msgstr "{name}, dossier, développé"
 msgid "Nothing playing"
 msgstr "Aucune lecture en cours"
 
-#: src/ui/player_bar.rs:144 src/app.rs:12219
+#: src/ui/player_bar.rs:144 src/app.rs:12300
 msgid "Pick a song, album, or playlist"
 msgstr "Choisissez un titre, un album ou une playlist"
 
-#: src/ui/player_bar.rs:310 src/ui/widgets.rs:751 src/ui/collection.rs:2201
+#: src/ui/player_bar.rs:310 src/ui/widgets.rs:759 src/ui/collection.rs:2203
 #: src/ui/mod.rs:901
 msgid "Add to playlist"
 msgstr "Ajouter à une playlist"
 
-#: src/ui/player_bar.rs:317 src/ui/widgets.rs:704 src/ui/widgets.rs:1467
-#: src/ui/collection.rs:2184 src/mac_notch.rs:354 src/ui/palette.rs:389
+#: src/ui/player_bar.rs:317 src/ui/widgets.rs:704 src/ui/widgets.rs:1561
+#: src/ui/collection.rs:2186 src/mac_notch.rs:354 src/ui/palette.rs:389
 msgid "Save to Liked Songs"
 msgstr "Ajouter aux Titres likés"
 
-#: src/ui/player_bar.rs:337 src/ui/widgets.rs:1476 src/ui/widgets.rs:1758
+#: src/ui/player_bar.rs:337 src/ui/widgets.rs:1570 src/ui/widgets.rs:1857
 #: src/ui/palette.rs:402
 msgid "Remove from Listen Later"
 msgstr "Retirer d’Écouter plus tard"
 
-#: src/ui/player_bar.rs:344 src/ui/widgets.rs:718 src/ui/widgets.rs:1479
-#: src/ui/widgets.rs:1761 src/ui/palette.rs:408
+#: src/ui/player_bar.rs:344 src/ui/widgets.rs:718 src/ui/widgets.rs:1573
+#: src/ui/widgets.rs:1860 src/ui/palette.rs:408
 msgid "Save to Listen Later"
 msgstr "Ajouter à Écouter plus tard"
 
-#: src/ui/player_bar.rs:421 src/ui/widgets.rs:800 src/ui/dialogs.rs:36
+#: src/ui/player_bar.rs:421 src/ui/widgets.rs:808 src/ui/dialogs.rs:36
 #: src/ui/listen_later.rs:237
 msgid "Done"
 msgstr "Terminé"
@@ -351,14 +351,14 @@ msgstr "Terminé"
 msgid "Shuffle"
 msgstr "Lecture aléatoire"
 
-#: src/ui/player_bar.rs:553 src/app.rs:1268 src/app.rs:15386
+#: src/ui/player_bar.rs:553 src/app.rs:1268 src/app.rs:15595
 #: src/mac_menu.rs:365 src/mac_notch.rs:429 src/mac_notch.rs:1048
 #: src/thumbbar.rs:103 src/thumbbar.rs:241 src/ui/history.rs:150
 msgid "Previous"
 msgstr "Précédent"
 
-#: src/ui/player_bar.rs:568 src/ui/lyrics.rs:1538 src/ui/widgets.rs:3493
-#: src/ui/widgets.rs:3564 src/ui/widgets.rs:3591 src/app.rs:17316
+#: src/ui/player_bar.rs:568 src/ui/lyrics.rs:1538 src/ui/widgets.rs:3592
+#: src/ui/widgets.rs:3663 src/ui/widgets.rs:3690 src/app.rs:17525
 #: src/ui/collection.rs:1263
 msgid "Loading…"
 msgstr "Chargement…"
@@ -369,7 +369,7 @@ msgstr "Chargement…"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/ui/player_bar.rs:609 src/app.rs:1267 src/app.rs:15385
+#: src/ui/player_bar.rs:609 src/app.rs:1267 src/app.rs:15594
 #: src/mac_menu.rs:357 src/mac_notch.rs:430 src/mac_notch.rs:1080
 #: src/thumbbar.rs:123 src/thumbbar.rs:243 src/ui/history.rs:168
 msgid "Next"
@@ -549,8 +549,8 @@ msgstr "À suivre"
 msgid "Next up"
 msgstr "Ensuite"
 
-#: src/ui/queue.rs:628 src/ui/queue.rs:661 src/ui/widgets.rs:3625
-#: src/ui/collection.rs:2589 src/ui/prerelease.rs:283
+#: src/ui/queue.rs:628 src/ui/queue.rs:661 src/ui/widgets.rs:3724
+#: src/ui/collection.rs:2637 src/ui/prerelease.rs:283
 msgid "Retry"
 msgstr "Réessayer"
 
@@ -635,20 +635,20 @@ msgid "Play a song to see its lyrics."
 msgstr "Lancez un titre pour voir ses paroles."
 
 #: src/ui/lyrics.rs:1138 src/ui/lyrics.rs:1155 src/ui/artist.rs:323
-#: src/ui/artist.rs:351 src/ui/collection.rs:779 src/ui/collection.rs:3113
-#: src/ui/collection.rs:3249 src/ui/collection.rs:3275
-#: src/ui/collection.rs:3346 src/ui/collection.rs:3463
-#: src/ui/collection.rs:3489 src/ui/collection.rs:3761 src/ui/home.rs:25
+#: src/ui/artist.rs:351 src/ui/collection.rs:779 src/ui/collection.rs:3161
+#: src/ui/collection.rs:3297 src/ui/collection.rs:3323
+#: src/ui/collection.rs:3394 src/ui/collection.rs:3511
+#: src/ui/collection.rs:3537 src/ui/collection.rs:3809 src/ui/home.rs:25
 #: src/ui/library.rs:260 src/ui/search.rs:101 src/ui/show.rs:66
 #: src/ui/show.rs:112 src/ui/show.rs:142
 msgid "You're offline"
 msgstr "Vous êtes hors ligne"
 
 #: src/ui/lyrics.rs:1141 src/ui/lyrics.rs:1158 src/ui/artist.rs:326
-#: src/ui/artist.rs:354 src/ui/collection.rs:782 src/ui/collection.rs:3116
-#: src/ui/collection.rs:3252 src/ui/collection.rs:3278
-#: src/ui/collection.rs:3349 src/ui/collection.rs:3466
-#: src/ui/collection.rs:3492 src/ui/collection.rs:3764 src/ui/home.rs:34
+#: src/ui/artist.rs:354 src/ui/collection.rs:782 src/ui/collection.rs:3164
+#: src/ui/collection.rs:3300 src/ui/collection.rs:3326
+#: src/ui/collection.rs:3397 src/ui/collection.rs:3514
+#: src/ui/collection.rs:3540 src/ui/collection.rs:3812 src/ui/home.rs:34
 #: src/ui/library.rs:263 src/ui/show.rs:69 src/ui/show.rs:115
 #: src/ui/show.rs:145
 msgid "fastify++ will reconnect automatically when your connection returns."
@@ -703,247 +703,255 @@ msgstr "Lire {song}"
 msgid "Listening now"
 msgstr "En train d'écouter"
 
-#: src/ui/widgets.rs:675 src/ui/widgets.rs:1425 src/ui/collection.rs:2136
+#: src/ui/widgets.rs:675 src/ui/widgets.rs:1519 src/ui/collection.rs:2138
 msgid "Play next"
 msgstr "Lire ensuite"
 
-#: src/ui/widgets.rs:686 src/ui/widgets.rs:1436 src/ui/widgets.rs:1735
-#: src/ui/collection.rs:2154
+#: src/ui/widgets.rs:686 src/ui/widgets.rs:1530 src/ui/widgets.rs:1834
+#: src/ui/collection.rs:2156
 msgid "Add to queue"
 msgstr "Ajouter à la file d’attente"
 
-#: src/ui/widgets.rs:701 src/ui/widgets.rs:1464 src/ui/collection.rs:2181
+#: src/ui/widgets.rs:701 src/ui/widgets.rs:1558 src/ui/collection.rs:2183
 #: src/mac_notch.rs:348 src/ui/palette.rs:385
 msgid "Remove from Liked Songs"
 msgstr "Retirer des Titres likés"
 
-#: src/ui/widgets.rs:731 src/ui/widgets.rs:1544 src/ui/collection.rs:2238
+#: src/ui/widgets.rs:731 src/ui/widgets.rs:1638 src/ui/collection.rs:2286
 #: src/ui/keys.rs:404
 msgid "Remove from this playlist"
 msgstr "Retirer de cette playlist"
 
-#: src/ui/widgets.rs:780
+#: src/ui/widgets.rs:788
 msgid "Add to several playlists"
 msgstr "Ajouter à plusieurs playlists"
 
-#: src/ui/widgets.rs:1038
+#: src/ui/widgets.rs:859 src/ui/collection.rs:2246
+msgid "Move to playlist"
+msgstr "Déplacer vers une playlist"
+
+#: src/ui/widgets.rs:1108
 msgid "Filter playlists"
 msgstr "Filtrer les playlists"
 
-#: src/ui/widgets.rs:1047 src/ui/dialogs.rs:432
+#: src/ui/widgets.rs:1119 src/ui/dialogs.rs:561
 msgid "New playlist"
 msgstr "Nouvelle playlist"
 
-#: src/ui/widgets.rs:1126 src/ui/widgets.rs:1871
+#: src/ui/widgets.rs:1196
+msgid "No other playlists"
+msgstr "Aucune autre playlist"
+
+#: src/ui/widgets.rs:1198 src/ui/widgets.rs:1970
 msgid "No editable playlists"
 msgstr "Aucune playlist modifiable"
 
-#: src/ui/widgets.rs:1128
+#: src/ui/widgets.rs:1201
 msgid "No matching playlists"
 msgstr "Aucune playlist correspondante"
 
-#: src/ui/widgets.rs:1452
+#: src/ui/widgets.rs:1546
 msgid "Remove from queue"
 msgstr "Retirer de la file d’attente"
 
-#: src/ui/widgets.rs:1493
+#: src/ui/widgets.rs:1587
 msgid "Save episode"
 msgstr "Enregistrer l’épisode"
 
-#: src/ui/widgets.rs:1518 src/ui/keys.rs:486
+#: src/ui/widgets.rs:1612 src/ui/keys.rs:486
 msgid "Move up"
 msgstr "Monter"
 
-#: src/ui/widgets.rs:1531 src/ui/keys.rs:485
+#: src/ui/widgets.rs:1625 src/ui/keys.rs:485
 msgid "Move down"
 msgstr "Descendre"
 
-#: src/ui/widgets.rs:1565
+#: src/ui/widgets.rs:1664
 msgid "Show in this playlist"
 msgstr "Afficher dans cette playlist"
 
-#: src/ui/widgets.rs:1567
+#: src/ui/widgets.rs:1666
 msgid "Hide in this playlist"
 msgstr "Masquer dans cette playlist"
 
-#: src/ui/widgets.rs:1584
+#: src/ui/widgets.rs:1683
 msgid "Go to song radio"
 msgstr "Accéder à la radio du titre"
 
-#: src/ui/widgets.rs:1601 src/ui/widgets.rs:1608
+#: src/ui/widgets.rs:1700 src/ui/widgets.rs:1707
 msgid "Go to artist"
 msgstr "Accéder à l’artiste"
 
-#: src/ui/widgets.rs:1626
+#: src/ui/widgets.rs:1725
 msgid "Go to album"
 msgstr "Accéder à l’album"
 
-#: src/ui/widgets.rs:1639
+#: src/ui/widgets.rs:1738
 msgid "Go to podcast"
 msgstr "Accéder au podcast"
 
-#: src/ui/widgets.rs:1651 src/ui/widgets.rs:1905 src/ui/prerelease.rs:267
+#: src/ui/widgets.rs:1750 src/ui/widgets.rs:2004 src/ui/prerelease.rs:267
 msgid "Copy link"
 msgstr "Copier le lien"
 
-#: src/ui/widgets.rs:1664
+#: src/ui/widgets.rs:1763
 msgid "Copy details"
 msgstr "Copier les détails"
 
-#: src/ui/widgets.rs:1668
+#: src/ui/widgets.rs:1767
 msgid "Song title"
 msgstr "Titre"
 
-#: src/ui/widgets.rs:1680
+#: src/ui/widgets.rs:1779
 msgid "Artist and song title"
 msgstr "Artiste et titre"
 
-#: src/ui/widgets.rs:1694 src/ui/widgets.rs:1913 src/ui/prerelease.rs:271
+#: src/ui/widgets.rs:1793 src/ui/widgets.rs:2012 src/ui/prerelease.rs:271
 #: src/discord.rs:494
 msgid "Open in Spotify"
 msgstr "Ouvrir dans Spotify"
 
-#: src/ui/widgets.rs:1725
+#: src/ui/widgets.rs:1824
 msgid "Shuffle play"
 msgstr "Lecture aléatoire"
 
-#: src/ui/widgets.rs:1745
+#: src/ui/widgets.rs:1844
 msgctxt "artist"
 msgid "Unfollow"
 msgstr "Se désabonner"
 
-#: src/ui/widgets.rs:1746 src/ui/artist.rs:558
+#: src/ui/widgets.rs:1845 src/ui/artist.rs:558
 msgctxt "artist"
 msgid "Follow"
 msgstr "S’abonner"
 
-#: src/ui/widgets.rs:1747 src/ui/collection.rs:3609 src/ui/collection.rs:3632
+#: src/ui/widgets.rs:1846 src/ui/collection.rs:3657 src/ui/collection.rs:3680
 #: src/ui/show.rs:242
 msgid "Remove from Your Library"
 msgstr "Retirer de votre bibliothèque"
 
-#: src/ui/widgets.rs:1748 src/ui/collection.rs:3608
+#: src/ui/widgets.rs:1847 src/ui/collection.rs:3656
 msgid "Add to Your Library"
 msgstr "Ajouter à votre bibliothèque"
 
-#: src/ui/widgets.rs:1776 src/ui/dialogs.rs:531
+#: src/ui/widgets.rs:1875 src/ui/dialogs.rs:660
 msgid "Edit details"
 msgstr "Modifier les détails"
 
-#: src/ui/widgets.rs:1790 src/ui/dialogs.rs:98
+#: src/ui/widgets.rs:1889 src/ui/dialogs.rs:98
 msgid "Delete"
 msgstr "Supprimer"
 
-#: src/ui/widgets.rs:1803
+#: src/ui/widgets.rs:1902
 msgid "Playlist tools"
 msgstr "Outils de playlist"
 
-#: src/ui/widgets.rs:1809
+#: src/ui/widgets.rs:1908
 msgid "Sort by title"
 msgstr "Trier par titre"
 
-#: src/ui/widgets.rs:1813
+#: src/ui/widgets.rs:1912
 msgid "Sort by artist"
 msgstr "Trier par artiste"
 
-#: src/ui/widgets.rs:1817
+#: src/ui/widgets.rs:1916
 msgid "Sort by album"
 msgstr "Trier par album"
 
-#: src/ui/widgets.rs:1821 src/ui/collection.rs:988
+#: src/ui/widgets.rs:1920 src/ui/collection.rs:988
 msgid "Sort by duration"
 msgstr "Trier par durée"
 
-#: src/ui/widgets.rs:1837
+#: src/ui/widgets.rs:1936
 msgid "Remove duplicates"
 msgstr "Supprimer les doublons"
 
-#: src/ui/widgets.rs:1846
+#: src/ui/widgets.rs:1945
 msgid "Duplicate playlist"
 msgstr "Dupliquer la playlist"
 
-#: src/ui/widgets.rs:1848
+#: src/ui/widgets.rs:1947
 #, rust-format
 msgid "Copy of {name}"
 msgstr "Copie de {name}"
 
-#: src/ui/widgets.rs:1863
+#: src/ui/widgets.rs:1962
 msgid "Merge into another playlist"
 msgstr "Fusionner avec une autre playlist"
 
-#: src/ui/widgets.rs:1890
+#: src/ui/widgets.rs:1989
 msgid "Go to playlist radio"
 msgstr "Accéder à la radio de la playlist"
 
-#: src/ui/widgets.rs:1891
+#: src/ui/widgets.rs:1990
 msgid "Go to album radio"
 msgstr "Accéder à la radio de l’album"
 
-#: src/ui/widgets.rs:1892
+#: src/ui/widgets.rs:1991
 msgid "Go to artist radio"
 msgstr "Accéder à la radio de l’artiste"
 
 #. Translators: {title} is a song or episode name, {subtitle} its artists or podcast.
-#: src/ui/widgets.rs:2346
+#: src/ui/widgets.rs:2445
 #, rust-format
 msgid "Play {title}, {subtitle}"
 msgstr "Lire {title}, {subtitle}"
 
 #. Translators: The label beside the pointer while songs are dragged. {name} is the first song's name and {count} how many more songs are dragged with it.
-#: src/ui/widgets.rs:3125
+#: src/ui/widgets.rs:3224
 #, rust-format
 msgid "{name} + {count} more"
 msgid_plural "{name} + {count} more"
 msgstr[0] "{name} + {count} autre"
 msgstr[1] "{name} + {count} autres"
 
-#: src/ui/widgets.rs:3602 src/app.rs:17588 src/app.rs:17602
+#: src/ui/widgets.rs:3701 src/app.rs:17797 src/app.rs:17811
 msgid "Network connection error. Check your connection."
 msgstr "Erreur de connexion réseau. Vérifiez votre connexion."
 
-#: src/ui/widgets.rs:4204 src/mac_menu.rs:566
+#: src/ui/widgets.rs:4303 src/mac_menu.rs:566
 msgid "Cut"
 msgstr "Couper"
 
-#: src/ui/widgets.rs:4209 src/ui/widgets.rs:4655 src/mac_menu.rs:575
+#: src/ui/widgets.rs:4308 src/ui/widgets.rs:4754 src/mac_menu.rs:575
 msgid "Copy"
 msgstr "Copier"
 
-#: src/ui/widgets.rs:4214 src/mac_menu.rs:584
+#: src/ui/widgets.rs:4313 src/mac_menu.rs:584
 msgid "Paste"
 msgstr "Coller"
 
-#: src/ui/widgets.rs:4231
+#: src/ui/widgets.rs:4330
 msgid "Select all"
 msgstr "Tout sélectionner"
 
-#: src/ui/widgets.rs:4341
+#: src/ui/widgets.rs:4440
 msgid "Clear"
 msgstr "Effacer"
 
 #. Translators: {name} is replaced by the author's name, shown as a link.
-#: src/ui/widgets.rs:4370
+#: src/ui/widgets.rs:4469
 #, rust-format
 msgid "Built with love by {name}"
 msgstr "Fait avec amour par {name}"
 
-#: src/ui/widgets.rs:4506
+#: src/ui/widgets.rs:4605
 msgid "Host"
 msgstr "Hôte"
 
-#: src/ui/widgets.rs:4523
+#: src/ui/widgets.rs:4622
 msgid "Port"
 msgstr "Port"
 
-#: src/ui/widgets.rs:4541
+#: src/ui/widgets.rs:4640
 msgid "Username"
 msgstr "Nom d’utilisateur"
 
-#: src/ui/widgets.rs:4552
+#: src/ui/widgets.rs:4651
 msgid "Password"
 msgstr "Mot de passe"
 
-#: src/ui/widgets.rs:4570
+#: src/ui/widgets.rs:4669
 msgid ""
 "Proxy login applies to Web requests. Local playback uses this proxy only "
 "without a login."
@@ -951,7 +959,7 @@ msgstr ""
 "L’identifiant du proxy s’applique aux requêtes Web. La lecture locale "
 "n’utilise ce proxy que sans identifiant."
 
-#: src/ui/widgets.rs:4574
+#: src/ui/widgets.rs:4673
 msgid ""
 "Spotify hostnames are resolved by the proxy. Local playback connects "
 "directly."
@@ -960,19 +968,19 @@ msgstr ""
 "directement."
 
 #. Translators: shown on the Copy button for a moment after it copied.
-#: src/ui/widgets.rs:4657 src/app.rs:14945
+#: src/ui/widgets.rs:4756 src/app.rs:15154
 msgid "Copied"
 msgstr "Copié"
 
-#: src/app.rs:1259 src/app.rs:15378
+#: src/app.rs:1259 src/app.rs:15587
 msgid "Show or hide fastify++"
 msgstr "Afficher ou masquer fastify++"
 
-#: src/app.rs:1263 src/app.rs:15382
+#: src/app.rs:1263 src/app.rs:15591
 msgid "Open main window"
 msgstr "Ouvrir la fenêtre principale"
 
-#: src/app.rs:1270 src/app.rs:15387 src/ui/keys.rs:484 src/ui/winamp/mod.rs:855
+#: src/app.rs:1270 src/app.rs:15596 src/ui/keys.rs:484 src/ui/winamp/mod.rs:855
 msgid "Quit"
 msgstr "Quitter"
 
@@ -1153,45 +1161,45 @@ msgstr "Ouverture de votre navigateur pour connecter Spotify"
 msgid "Opening your browser to set up local playback"
 msgstr "Ouverture de votre navigateur pour configurer la lecture locale"
 
-#: src/app.rs:4536
+#: src/app.rs:4542
 msgid "Spotify audio disconnected. Reconnecting local playback"
 msgstr "Audio Spotify déconnecté. Reconnexion de la lecture locale"
 
-#: src/app.rs:4656 src/app/radio.rs:191 src/ui/radio.rs:35 src/ui/radio.rs:77
+#: src/app.rs:4662 src/app/radio.rs:191 src/ui/radio.rs:35 src/ui/radio.rs:77
 msgid "Radio"
 msgstr "Radio"
 
-#: src/app.rs:4694 src/api/models.rs:299 src/ui/artist.rs:377
+#: src/app.rs:4700 src/api/models.rs:299 src/ui/artist.rs:377
 #: src/ui/listen_later.rs:244 src/ui/prerelease.rs:78
 msgid "Album"
 msgstr "Album"
 
-#: src/app.rs:4732 src/ui/show.rs:189
+#: src/app.rs:4738 src/ui/show.rs:189
 msgid "Podcast"
 msgstr "Podcast"
 
 #. Translators: {folder} is a folder path and {error} is an error message.
-#: src/app.rs:5511
+#: src/app.rs:5517
 #, rust-format
 msgid "Couldn't open {folder}: {error}"
 msgstr "Impossible d’ouvrir {folder} : {error}"
 
 #. Translators: {skin} is the name of a Winamp skin.
-#: src/app.rs:5794
+#: src/app.rs:5800
 #, rust-format
 msgid "Added {skin} skin"
 msgstr "Skin {skin} ajoutée"
 
-#: src/app.rs:5898
+#: src/app.rs:5904
 msgid "Proxy applied. Restarting local playback."
 msgstr "Proxy appliqué. Redémarrage de la lecture locale."
 
-#: src/app.rs:5900
+#: src/app.rs:5906
 msgid "Proxy settings applied"
 msgstr "Paramètres du proxy appliqués"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:5907
+#: src/app.rs:5913
 #, rust-format
 msgid ""
 "Proxy could not be applied: {error}. Previous connection settings are still "
@@ -1200,236 +1208,242 @@ msgstr ""
 "Impossible d’appliquer le proxy : {error}. Les paramètres de connexion "
 "précédents restent utilisés."
 
-#: src/app.rs:7786
+#: src/app.rs:7792
 msgid ""
 "Spotify hasn't confirmed your playlist changes yet. Try refreshing again."
 msgstr ""
 "Spotify n’a pas encore confirmé les modifications de votre playlist. "
 "Actualisez à nouveau."
 
-#: src/app.rs:8288
+#: src/app.rs:8294
 msgid "Queue cleared"
 msgstr "File d’attente vidée"
 
 #. Translators: Keep {date} unchanged. It is a date in YYYY-MM-DD form.
-#: src/app.rs:8318 src/app.rs:29672
+#: src/app.rs:8324 src/app.rs:29881
 #, rust-format
 msgid "Queue {date}"
 msgstr "File d’attente {date}"
 
-#: src/app.rs:8996 src/ui/login.rs:185
+#: src/app.rs:9002 src/ui/login.rs:185
 msgid "Your Spotify sign-in expired. Please sign in again."
 msgstr "Votre connexion à Spotify a expiré. Veuillez vous reconnecter."
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9003
+#: src/app.rs:9009
 #, rust-format
 msgid "Couldn't load your profile: {error}"
 msgstr "Impossible de charger votre profil : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9068
+#: src/app.rs:9074
 #, rust-format
 msgid "Couldn't list devices: {error}"
 msgstr "Impossible de lister les appareils : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9561
+#: src/app.rs:9567
 #, rust-format
 msgid "Couldn't load more playlists: {error}"
 msgstr "Impossible de charger plus de playlists : {error}"
 
 #. Translators: {name} is a playlist name.
-#: src/app.rs:9809
+#: src/app.rs:9815
 #, rust-format
 msgid "Created {name}"
 msgstr "Playlist {name} créée"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9835
+#: src/app.rs:9841
 #, rust-format
 msgid "Couldn't create the playlist: {error}"
 msgstr "Impossible de créer la playlist : {error}"
 
-#: src/app.rs:9889
+#: src/app.rs:9895
 msgid "Playlist cover updated"
 msgstr "Couverture de la playlist mise à jour"
 
-#: src/app.rs:9898
+#: src/app.rs:9904
 msgid "Playlist updated"
 msgstr "Playlist mise à jour"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9908 src/app.rs:10027
+#: src/app.rs:9914 src/app.rs:10108
 #, rust-format
 msgid "Couldn't update the playlist: {error}"
 msgstr "Impossible de mettre à jour la playlist : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9983
+#: src/app.rs:9989
 #, rust-format
 msgid "Playlist change failed: {error}"
 msgstr "Échec de la modification de la playlist : {error}"
 
-#: src/app.rs:10011
+#. Translators: {error} is an error message.
+#: src/app.rs:10059
+#, rust-format
+msgid "Couldn't move the songs: {error}"
+msgstr "Impossible de déplacer les titres : {error}"
+
+#: src/app.rs:10092
 msgid "Added to Your Library"
 msgstr "Ajouté à votre bibliothèque"
 
-#: src/app.rs:10013 src/app.rs:13817
+#: src/app.rs:10094 src/app.rs:13996
 msgid "Removed from Your Library"
 msgstr "Retiré de votre bibliothèque"
 
-#: src/app.rs:10036
+#: src/app.rs:10117
 msgid "Playlist sorted"
 msgstr "Playlist triée"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10042
+#: src/app.rs:10123
 #, rust-format
 msgid "Couldn't sort the playlist: {error}"
 msgstr "Impossible de trier la playlist : {error}"
 
-#: src/app.rs:10051
+#: src/app.rs:10132
 msgid "No duplicate songs in this playlist"
 msgstr "Aucun doublon dans cette playlist"
 
-#: src/app.rs:10054
+#: src/app.rs:10135
 msgid "Duplicate songs removed"
 msgstr "Doublons supprimés"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10060
+#: src/app.rs:10141
 #, rust-format
 msgid "Couldn't remove duplicates: {error}"
 msgstr "Impossible de supprimer les doublons : {error}"
 
-#: src/app.rs:10069
+#: src/app.rs:10150
 msgid "Playlist duplicated"
 msgstr "Playlist dupliquée"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10077
+#: src/app.rs:10158
 #, rust-format
 msgid "Couldn't duplicate the playlist: {error}"
 msgstr "Impossible de dupliquer la playlist : {error}"
 
-#: src/app.rs:10093
+#: src/app.rs:10174
 msgid "The playlist has no songs"
 msgstr "Cette playlist ne contient aucune chanson"
 
-#: src/app.rs:10097
+#: src/app.rs:10178
 #, rust-format
 msgid "Songs added to {playlist}"
 msgstr "Chansons ajoutées à {playlist}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10104
+#: src/app.rs:10185
 #, rust-format
 msgid "Couldn't merge the playlists: {error}"
 msgstr "Impossible de fusionner les playlists : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10301
+#: src/app.rs:10382
 #, rust-format
 msgid "Couldn't update your library: {error}"
 msgstr "Impossible de mettre à jour votre bibliothèque : {error}"
 
 #. Translators: {query} is the words someone searched for.
-#: src/app.rs:10353
+#: src/app.rs:10434
 #, rust-format
 msgid "Nothing on Spotify matches “{query}”"
 msgstr "Rien sur Spotify ne correspond à « {query} »"
 
 #. Translators: {query} is the words someone searched for; {error} is an error message.
-#: src/app.rs:10361
+#: src/app.rs:10442
 #, rust-format
 msgid "Couldn't search for “{query}”: {error}"
 msgstr "Impossible de rechercher « {query} » : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10673
+#: src/app.rs:10754
 #, rust-format
 msgid "Cannot open this song: {error}"
 msgstr "Impossible d’ouvrir ce titre : {error}"
 
-#: src/app.rs:10687
+#: src/app.rs:10768
 msgid "This episode's podcast is not on Spotify"
 msgstr "Le podcast de cet épisode n’est pas sur Spotify"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10692
+#: src/app.rs:10773
 #, rust-format
 msgid "Cannot open this episode: {error}"
 msgstr "Impossible d’ouvrir cet épisode : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10765
+#: src/app.rs:10846
 #, rust-format
 msgid "Couldn't switch device: {error}"
 msgstr "Impossible de changer d’appareil : {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10776 src/app.rs:10800
+#: src/app.rs:10857 src/app.rs:10881
 #, rust-format
 msgid "Couldn't add to queue: {error}"
 msgstr "Impossible d’ajouter à la file d’attente : {error}"
 
-#: src/app.rs:10971
+#: src/app.rs:11052
 msgid "This song's album is not on Spotify"
 msgstr "L’album de ce titre n’est pas sur Spotify"
 
-#: src/app.rs:10988
+#: src/app.rs:11069
 msgid "fastify++ cannot open this kind of Spotify link"
 msgstr "fastify++ ne peut pas ouvrir ce type de lien Spotify"
 
-#: src/app.rs:11322
+#: src/app.rs:11403
 msgid "Nothing is playing. Pick something first"
 msgstr "Aucune lecture en cours. Choisissez d’abord quelque chose"
 
-#: src/app.rs:11763
+#: src/app.rs:11844
 msgid "Choose a device, or enable playback on this computer"
 msgstr "Choisissez un appareil ou activez la lecture sur cet ordinateur"
 
-#: src/app.rs:11795 src/ui/collection.rs:1261
+#: src/app.rs:11876 src/ui/collection.rs:1261
 msgid "You're offline. Reconnect to load more songs."
 msgstr ""
 "Vous êtes hors ligne. Reconnectez-vous pour charger davantage de titres."
 
-#: src/app.rs:12202 src/app.rs:12207
+#: src/app.rs:12283 src/app.rs:12288
 msgid "Pick something to play"
 msgstr "Choisissez quelque chose à écouter"
 
-#: src/app.rs:12389
+#: src/app.rs:12470
 msgid "Sleep timer ended. Playback paused."
 msgstr "Minuteur de sommeil terminé. Lecture mise en pause."
 
 #. Translators: {name} is an album name.
-#: src/app.rs:12777
+#: src/app.rs:12858
 #, rust-format
 msgid "Loading {name} to queue…"
 msgstr "Ajout de {name} à la file d’attente…"
 
-#: src/app.rs:12796
+#: src/app.rs:12877
 msgid "Playback device changed. Add the album to queue again"
 msgstr ""
 "L’appareil de lecture a changé. Ajoutez à nouveau l’album à la file d’attente"
 
-#: src/app.rs:12805 src/app.rs:12823 src/app.rs:12832
+#: src/app.rs:12886 src/app.rs:12904 src/app.rs:12913
 msgid "Couldn't load the album's songs in order. Try again"
 msgstr "Impossible de charger les titres de l’album dans l’ordre. Réessayez"
 
 #. Translators: {name} is an album name and {error} is an error message.
-#: src/app.rs:12812
+#: src/app.rs:12893
 #, rust-format
 msgid "Couldn't add {name} to queue: {error}"
 msgstr "Impossible d’ajouter {name} à la file d’attente : {error}"
 
-#: src/app.rs:12870
+#: src/app.rs:12951
 msgid "This album has no playable songs to queue"
 msgstr "Cet album n’a aucun titre lisible à ajouter à la file d’attente"
 
 #. Translators: {count} is a number of songs and {name} is an album name.
-#: src/app.rs:12879
+#: src/app.rs:12960
 #, rust-format
 msgid "{count} song from {name} added to queue"
 msgid_plural "{count} songs from {name} added to queue"
@@ -1437,7 +1451,7 @@ msgstr[0] "{count} titre de {name} ajouté à la file d’attente"
 msgstr[1] "{count} titres de {name} ajoutés à la file d’attente"
 
 #. Translators: {count} is a number of songs.
-#: src/app.rs:12927
+#: src/app.rs:13008
 #, rust-format
 msgid "{count} song added to queue"
 msgid_plural "{count} songs added to queue"
@@ -1445,110 +1459,110 @@ msgstr[0] "{count} titre ajouté à la file d’attente"
 msgstr[1] "{count} titres ajoutés à la file d’attente"
 
 #. Translators: {name} is a song, episode, album, or playlist name.
-#: src/app.rs:12967
+#: src/app.rs:13048
 #, rust-format
 msgid "{name} added to queue"
 msgstr "Ajouté à la file d’attente : {name}"
 
-#: src/app.rs:13615
+#: src/app.rs:13794
 msgid "The clipboard has no Spotify song links"
 msgstr "Le presse-papiers ne contient aucun lien de titre Spotify"
 
 #. Translators: {count} is the number of pasted links that failed.
-#: src/app.rs:13696
+#: src/app.rs:13875
 #, rust-format
 msgid "{count} pasted link could not be added"
 msgid_plural "{count} pasted links could not be added"
 msgstr[0] "Impossible d’ajouter {count} lien collé"
 msgstr[1] "Impossible d’ajouter {count} liens collés"
 
-#: src/app.rs:13812
+#: src/app.rs:13991
 msgid "Added to Liked Songs"
 msgstr "Ajouté aux Titres likés"
 
-#: src/app.rs:13813
+#: src/app.rs:13992
 msgid "Removed from Liked Songs"
 msgstr "Retiré des Titres likés"
 
-#: src/app.rs:13814
+#: src/app.rs:13993
 msgid "Following artist"
 msgstr "Abonné à l’artiste"
 
-#: src/app.rs:13815
+#: src/app.rs:13994
 msgid "Unfollowed artist"
 msgstr "Désabonné de l’artiste"
 
-#: src/app.rs:13816
+#: src/app.rs:13995
 msgid "Saved to Your Library"
 msgstr "Enregistré dans votre bibliothèque"
 
 #. Translators: {count} is a number of saved items.
-#: src/app.rs:14746
+#: src/app.rs:14955
 #, rust-format
 msgid "{count} item saved to Listen Later"
 msgid_plural "{count} items saved to Listen Later"
 msgstr[0] "{count} élément ajouté à Écouter plus tard"
 msgstr[1] "{count} éléments ajoutés à Écouter plus tard"
 
-#: src/app.rs:14754 src/app.rs:14791 src/app.rs:14802 src/app.rs:16157
+#: src/app.rs:14963 src/app.rs:15000 src/app.rs:15011 src/app.rs:16366
 msgid "Undo"
 msgstr "Annuler"
 
-#: src/app.rs:14758
+#: src/app.rs:14967
 msgid "Already in Listen Later"
 msgstr "Déjà dans Écouter plus tard"
 
-#: src/app.rs:14785
+#: src/app.rs:14994
 msgid "Moved to Inbox"
 msgstr "Déplacé vers la boîte de réception"
 
-#: src/app.rs:14786
+#: src/app.rs:14995
 msgid "Moved to Up next"
 msgstr "Déplacé vers À suivre"
 
-#: src/app.rs:14787
+#: src/app.rs:14996
 msgid "Marked as done"
 msgstr "Marqué comme terminé"
 
-#: src/app.rs:14801
+#: src/app.rs:15010
 msgid "Removed from Listen Later"
 msgstr "Retiré d’Écouter plus tard"
 
-#: src/app.rs:14810
+#: src/app.rs:15019
 msgid "Listen Later restored"
 msgstr "Écouter plus tard restauré"
 
-#: src/app.rs:14830
+#: src/app.rs:15039
 msgid "View saved"
 msgstr "Vue enregistrée"
 
-#: src/app.rs:14832
+#: src/app.rs:15041
 msgid "Couldn't save the view"
 msgstr "Impossible d’enregistrer la vue"
 
-#: src/app.rs:14841
+#: src/app.rs:15050
 msgid "View deleted"
 msgstr "Vue supprimée"
 
-#: src/app.rs:14877
+#: src/app.rs:15086
 msgid "Spotify doesn't let apps remove a playlist description, so it was kept"
 msgstr ""
 "Spotify ne permet pas aux applications de supprimer la description d’une "
 "playlist, elle a donc été conservée"
 
-#: src/app.rs:14939 src/app.rs:14958
+#: src/app.rs:15148 src/app.rs:15167
 msgid "Link copied"
 msgstr "Lien copié"
 
 #. Translators: {count} is a number of song links, always more than one.
-#: src/app.rs:14962
+#: src/app.rs:15171
 #, rust-format
 msgid "{count} link copied"
 msgid_plural "{count} links copied"
 msgstr[0] "{count} lien copié"
 msgstr[1] "{count} liens copiés"
 
-#: src/app.rs:15349
+#: src/app.rs:15558
 msgid ""
 "Spotify doesn't let apps reorder your playlists, so this order is saved on "
 "this computer"
@@ -1556,123 +1570,123 @@ msgstr ""
 "Spotify ne permet pas aux applications de réordonner vos playlists, cet "
 "ordre est donc enregistré sur cet ordinateur"
 
-#: src/app.rs:15556
+#: src/app.rs:15765
 msgid "Restarting local playback"
 msgstr "Redémarrage de la lecture locale"
 
-#: src/app.rs:15592
+#: src/app.rs:15801
 msgid "Local playback needs Spotify Premium"
 msgstr "La lecture locale nécessite Spotify Premium"
 
-#: src/app.rs:15647
+#: src/app.rs:15856
 msgid "Play history cleared"
 msgstr "Historique d’écoute effacé"
 
-#: src/app.rs:15661
+#: src/app.rs:15870
 msgid "Lyrics cache cleared"
 msgstr "Cache des paroles effacé"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15664
+#: src/app.rs:15873
 #, rust-format
 msgid "Couldn't clear the lyrics cache: {error}"
 msgstr "Impossible d’effacer le cache des paroles : {error}"
 
-#: src/app.rs:15674
+#: src/app.rs:15883
 msgid "Skin previews cleared"
 msgstr "Aperçus de skins effacés"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15678
+#: src/app.rs:15887
 #, rust-format
 msgid "Couldn't clear skin previews: {error}"
 msgstr "Impossible d’effacer les aperçus de skins : {error}"
 
 #. Translators: {size} is a size in megabytes, such as 12.5.
-#: src/app.rs:15694
+#: src/app.rs:15903
 #, rust-format
 msgid "Cleared {size} MB of artwork"
 msgstr "{size} Mo de pochettes effacés"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15700
+#: src/app.rs:15909
 #, rust-format
 msgid "Couldn't clear artwork: {error}"
 msgstr "Impossible d’effacer les pochettes : {error}"
 
-#: src/app.rs:15973
+#: src/app.rs:16182
 msgid "Export play history as CSV"
 msgstr "Exporter l’historique d’écoute en CSV"
 
-#: src/app.rs:15975
+#: src/app.rs:16184
 msgid "Export play history as JSON"
 msgstr "Exporter l’historique d’écoute en JSON"
 
-#: src/app.rs:15979
+#: src/app.rs:16188
 msgid "CSV table"
 msgstr "Tableau CSV"
 
-#: src/app.rs:15980
+#: src/app.rs:16189
 msgid "JSON"
 msgstr "JSON"
 
-#: src/app.rs:16133 src/mac_menu.rs:704
+#: src/app.rs:16342 src/mac_menu.rs:704
 msgid "View"
 msgstr "Présentation"
 
-#: src/app.rs:16190
+#: src/app.rs:16399
 msgid "The update is installed. Restart your computer to finish it."
 msgstr ""
 "La mise à jour est installée. Redémarrez votre ordinateur pour la terminer."
 
-#: src/app.rs:17469
+#: src/app.rs:17678
 msgid "Couldn't start playback"
 msgstr "Impossible de lancer la lecture"
 
-#: src/app.rs:17470
+#: src/app.rs:17679
 msgid "Couldn't pause"
 msgstr "Impossible de mettre en pause"
 
-#: src/app.rs:17471
+#: src/app.rs:17680
 msgid "Couldn't skip"
 msgstr "Impossible de passer au suivant"
 
-#: src/app.rs:17472
+#: src/app.rs:17681
 msgid "Couldn't go back"
 msgstr "Impossible de revenir en arrière"
 
-#: src/app.rs:17473
+#: src/app.rs:17682
 msgid "Couldn't seek"
 msgstr "Impossible de changer la position"
 
-#: src/app.rs:17474
+#: src/app.rs:17683
 msgid "Couldn't change the volume"
 msgstr "Impossible de changer le volume"
 
-#: src/app.rs:17475
+#: src/app.rs:17684
 msgid "Couldn't change shuffle"
 msgstr "Impossible de changer la lecture aléatoire"
 
-#: src/app.rs:17476
+#: src/app.rs:17685
 msgid "Couldn't change repeat"
 msgstr "Impossible de changer la répétition"
 
-#: src/app.rs:17525
+#: src/app.rs:17734
 msgid ""
 "Spotify is rate limiting requests or having an outage; try again in a moment."
 msgstr ""
 "Spotify limite les requêtes ou rencontre une panne. Réessayez dans un "
 "instant."
 
-#: src/app.rs:17528
+#: src/app.rs:17737
 msgid "Choose a device from the devices menu first."
 msgstr "Choisissez d’abord un appareil dans le menu des appareils."
 
-#: src/app.rs:17572 src/ui/mod.rs:492
+#: src/app.rs:17781 src/ui/mod.rs:492
 msgid "Spotify won't let this computer play this song right now."
 msgstr "Spotify ne laisse pas cet ordinateur lire ce titre pour le moment."
 
-#: src/app.rs:17579
+#: src/app.rs:17788
 msgid ""
 "No audio output device was found. Connect or enable one, then press play "
 "again."
@@ -1680,20 +1694,20 @@ msgstr ""
 "Aucun périphérique de sortie audio n’a été trouvé. Branchez-en ou activez-en "
 "un, puis appuyez de nouveau sur Lire."
 
-#: src/app.rs:17593
+#: src/app.rs:17802
 msgid ""
 "Spotify doesn't make this playlist's songs available to third-party apps."
 msgstr ""
 "Spotify ne rend pas les titres de cette playlist disponibles pour les "
 "applications tierces."
 
-#: src/app.rs:17804
+#: src/app.rs:18013
 msgid "Spotify sign-in expired. Sign in again, then retry the cover upload."
 msgstr ""
 "Votre connexion à Spotify a expiré. Reconnectez-vous, puis réessayez "
 "d’envoyer la couverture."
 
-#: src/app.rs:17809
+#: src/app.rs:18018
 msgid ""
 "Spotify refused this cover. Check that you own the playlist, then sign in "
 "again to grant image upload permission. If you use your own Client ID, "
@@ -1703,20 +1717,20 @@ msgstr ""
 "puis reconnectez-vous pour autoriser l’envoi d’images. Si vous utilisez "
 "votre propre Client ID, autorisez-le aussi à nouveau dans les Paramètres."
 
-#: src/app.rs:17813
+#: src/app.rs:18022
 msgid "Spotify rejected the image size. Choose a smaller image."
 msgstr ""
 "Spotify a refusé la taille de l’image. Choisissez une image plus petite."
 
 #. Translators: {error} is an error message.
-#: src/app.rs:17816
+#: src/app.rs:18025
 #, rust-format
 msgid "Couldn't upload the cover: {error}. Try again."
 msgstr "Impossible d’envoyer la couverture : {error}. Réessayez."
 
 #. Translators: Keep {track} unchanged. It is the name of the song,
 #. playlist, album, or artist the radio is based on, not translated.
-#: src/app.rs:29692 src/app/radio.rs:38
+#: src/app.rs:29901 src/app/radio.rs:38
 #, rust-format
 msgid "{track} Radio"
 msgstr "Radio de {track}"
@@ -2109,7 +2123,7 @@ msgstr "Retirer"
 msgid "Playback settings applied."
 msgstr "Paramètres de lecture appliqués."
 
-#: src/ui/settings.rs:1240 src/ui/dialogs.rs:242
+#: src/ui/settings.rs:1240 src/ui/dialogs.rs:299
 msgid "Global shortcuts"
 msgstr "Raccourcis globaux"
 
@@ -2564,7 +2578,7 @@ msgstr "Effacer les paroles"
 msgid "Clear previews"
 msgstr "Effacer les aperçus"
 
-#: src/ui/settings.rs:2432 src/ui/dialogs.rs:186 src/ui/history.rs:65
+#: src/ui/settings.rs:2432 src/ui/dialogs.rs:243 src/ui/history.rs:65
 #: src/ui/stats.rs:61
 msgid "Clear history"
 msgstr "Effacer l’historique"
@@ -2628,7 +2642,7 @@ msgstr "Conçu avec Rust, egui, fastframe et librespot. Non affilié à Spotify.
 msgid "Check for updates"
 msgstr "Rechercher des mises à jour"
 
-#: src/ui/settings.rs:2520 src/ui/dialogs.rs:199 src/ui/keys.rs:478
+#: src/ui/settings.rs:2520 src/ui/dialogs.rs:256 src/ui/keys.rs:478
 #: src/ui/topbar.rs:515
 msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
@@ -3331,34 +3345,34 @@ msgid "Added songs appear here."
 msgstr "Les titres ajoutés s’affichent ici."
 
 #. Translators: Keep {count} exactly as written. It becomes the number of selected songs.
-#: src/ui/collection.rs:2116
+#: src/ui/collection.rs:2118
 #, rust-format
 msgid "{count} song selected"
 msgid_plural "{count} songs selected"
 msgstr[0] "{count} titre sélectionné"
 msgstr[1] "{count} titres sélectionnés"
 
-#: src/ui/collection.rs:2256
+#: src/ui/collection.rs:2304
 msgid "Copy links"
 msgstr "Copier les liens"
 
-#: src/ui/collection.rs:2269
+#: src/ui/collection.rs:2317
 msgid "Clear selection"
 msgstr "Effacer la sélection"
 
-#: src/ui/collection.rs:2995 src/ui/home.rs:900 src/ui/stats.rs:729
+#: src/ui/collection.rs:3043 src/ui/home.rs:900 src/ui/stats.rs:729
 msgid "Your top songs"
 msgstr "Vos titres préférés"
 
-#: src/ui/collection.rs:3545
+#: src/ui/collection.rs:3593
 msgid "Collaborative Playlist"
 msgstr "Playlist collaborative"
 
-#: src/ui/collection.rs:3547
+#: src/ui/collection.rs:3595
 msgid "Public Playlist"
 msgstr "Playlist publique"
 
-#: src/ui/collection.rs:3556
+#: src/ui/collection.rs:3604
 msgid ""
 "A continuous mix from Spotify with music picked for you and spoken "
 "commentary."
@@ -3366,12 +3380,12 @@ msgstr ""
 "Un mix continu de Spotify avec de la musique choisie pour vous et des "
 "commentaires parlés."
 
-#: src/ui/collection.rs:3631
+#: src/ui/collection.rs:3679
 msgid "Save to Your Library"
 msgstr "Enregistrer dans votre bibliothèque"
 
 #. Translators: {count} is the number of people who saved a playlist.
-#: src/ui/collection.rs:3895
+#: src/ui/collection.rs:3943
 #, rust-format
 msgid "{count} save"
 msgid_plural "{count} saves"
@@ -3380,7 +3394,7 @@ msgstr[1] "{count} sauvegardes"
 
 #. Translators: {count} is a number of songs and {duration} their total
 #. length, such as "2 hr 13 min".
-#: src/ui/collection.rs:3908
+#: src/ui/collection.rs:3956
 #, rust-format
 msgid "{count} song, {duration}"
 msgid_plural "{count} songs, {duration}"
@@ -3388,19 +3402,19 @@ msgstr[0] "{count} titre, {duration}"
 msgstr[1] "{count} titres, {duration}"
 
 #. Translators: {name} is the name of someone who added songs to the playlist.
-#: src/ui/collection.rs:3978
+#: src/ui/collection.rs:4026
 #, rust-format
 msgid "with {name}"
 msgstr "avec {name}"
 
 #. Translators: {first} and {second} are names of people who added songs.
-#: src/ui/collection.rs:3982
+#: src/ui/collection.rs:4030
 #, rust-format
 msgid "with {first} and {second}"
 msgstr "avec {first} et {second}"
 
 #. Translators: {count} is how many other people added songs to the playlist.
-#: src/ui/collection.rs:3989
+#: src/ui/collection.rs:4037
 #, rust-format
 msgid "and {count} other"
 msgid_plural "and {count} others"
@@ -3503,29 +3517,34 @@ msgstr ""
 msgid "“{name}” will no longer appear in Your Library."
 msgstr "« {name} » n’apparaîtra plus dans votre bibliothèque."
 
-#: src/ui/dialogs.rs:108 src/ui/dialogs.rs:151 src/ui/dialogs.rs:193
-#: src/ui/dialogs.rs:498 src/ui/dialogs.rs:679 src/ui/login.rs:264
+#: src/ui/dialogs.rs:108 src/ui/dialogs.rs:157 src/ui/dialogs.rs:208
+#: src/ui/dialogs.rs:250 src/ui/dialogs.rs:627 src/ui/dialogs.rs:808
+#: src/ui/login.rs:264
 msgid "Cancel"
 msgstr "Annuler"
 
-#: src/ui/dialogs.rs:124
+#: src/ui/dialogs.rs:124 src/ui/dialogs.rs:173
 msgid "Songs already in this playlist"
 msgstr "Titres déjà dans cette playlist"
 
-#: src/ui/dialogs.rs:126
+#: src/ui/dialogs.rs:126 src/ui/dialogs.rs:175
 msgid "Song already in this playlist"
 msgstr "Titre déjà dans cette playlist"
 
-#: src/ui/dialogs.rs:143
+#: src/ui/dialogs.rs:149
 msgid "Add anyway"
 msgstr "Ajouter quand même"
 
-#: src/ui/dialogs.rs:160
+#: src/ui/dialogs.rs:198
+msgid "Move anyway"
+msgstr "Déplacer quand même"
+
+#: src/ui/dialogs.rs:217
 msgid "Clear play history?"
 msgstr "Effacer l’historique d’écoute ?"
 
 #. Translators: {count} is a formatted number of plays.
-#: src/ui/dialogs.rs:168
+#: src/ui/dialogs.rs:225
 #, rust-format
 msgid ""
 "This removes the {count} play recorded on this computer. Statistics, streaks "
@@ -3542,15 +3561,15 @@ msgstr[1] ""
 "Les statistiques, les séries et la page Historique repartent de zéro. Les "
 "fichiers exportés ne sont pas modifiés."
 
-#: src/ui/dialogs.rs:249
+#: src/ui/dialogs.rs:306
 msgid "These work while fastify++ is in the background."
 msgstr "Ils fonctionnent pendant que fastify++ est en arrière-plan."
 
-#: src/ui/dialogs.rs:275
+#: src/ui/dialogs.rs:332
 msgid "This account cannot play music here"
 msgstr "Ce compte ne peut pas lire de musique ici"
 
-#: src/ui/dialogs.rs:284
+#: src/ui/dialogs.rs:341
 msgid ""
 "Playback needs Spotify Premium. Free accounts can browse and search, but "
 "cannot play music through fastify++."
@@ -3558,40 +3577,67 @@ msgstr ""
 "La lecture nécessite Spotify Premium. Les comptes Free peuvent parcourir et "
 "rechercher, mais pas lire de musique avec fastify++."
 
-#: src/ui/dialogs.rs:293
+#: src/ui/dialogs.rs:350
 msgid "OK"
 msgstr "OK"
 
-#: src/ui/dialogs.rs:336
+#: src/ui/dialogs.rs:401
 #, rust-format
 msgid "This song is already in “{playlist}”. Add it again?"
 msgstr "Ce titre est déjà dans « {playlist} ». L’ajouter à nouveau ?"
 
-#: src/ui/dialogs.rs:343
+#: src/ui/dialogs.rs:408
+#, rust-format
+msgid "This song is already in “{playlist}”. Move it anyway?"
+msgstr "Ce titre est déjà dans « {playlist} ». Le déplacer quand même ?"
+
+#: src/ui/dialogs.rs:417
 #, rust-format
 msgid "This song is already in “{playlist}”. Add them anyway?"
 msgstr "Ce titre est déjà dans « {playlist} ». Les ajouter quand même ?"
 
+#: src/ui/dialogs.rs:424
+#, rust-format
+msgid "This song is already in “{playlist}”. Move them anyway?"
+msgstr "Ce titre est déjà dans « {playlist} ». Les déplacer quand même ?"
+
 #. Translators: {name} is a song name and {playlist} a playlist name.
-#: src/ui/dialogs.rs:348
+#: src/ui/dialogs.rs:431
 #, rust-format
 msgid "“{name}” is already in “{playlist}”. Add it again?"
 msgstr "« {name} » est déjà dans « {playlist} ». L’ajouter à nouveau ?"
 
-#: src/ui/dialogs.rs:356
+#: src/ui/dialogs.rs:439
+#, rust-format
+msgid "“{name}” is already in “{playlist}”. Move it anyway?"
+msgstr "« {name} » est déjà dans « {playlist} ». Le déplacer quand même ?"
+
+#: src/ui/dialogs.rs:450
 #, rust-format
 msgid "“{name}” is already in “{playlist}”. Add them anyway?"
 msgstr "« {name} » est déjà dans « {playlist} ». Les ajouter quand même ?"
 
-#: src/ui/dialogs.rs:365
+#: src/ui/dialogs.rs:459
+#, rust-format
+msgid "“{name}” is already in “{playlist}”. Move them anyway?"
+msgstr "« {name} » est déjà dans « {playlist} ». Les déplacer quand même ?"
+
+#: src/ui/dialogs.rs:470
 #, rust-format
 msgid "“{first}” and “{second}” are already in “{playlist}”. Add them anyway?"
 msgstr ""
 "« {first} » et « {second} » sont déjà dans « {playlist} ». Les ajouter quand "
 "même ?"
 
+#: src/ui/dialogs.rs:480
+#, rust-format
+msgid "“{first}” and “{second}” are already in “{playlist}”. Move them anyway?"
+msgstr ""
+"« {first} » et « {second} » sont déjà dans « {playlist} ». Les déplacer "
+"quand même ?"
+
 #. Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
-#: src/ui/dialogs.rs:374
+#: src/ui/dialogs.rs:491
 #, rust-format
 msgid ""
 "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add "
@@ -3606,64 +3652,80 @@ msgstr[1] ""
 "« {first} », « {second} » et {count} autres titres sont déjà dans "
 "« {playlist} ». Les ajouter quand même ?"
 
-#: src/ui/dialogs.rs:449
+#. Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
+#: src/ui/dialogs.rs:502
+#, rust-format
+msgid ""
+"“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move "
+"them anyway?"
+msgid_plural ""
+"“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move "
+"them anyway?"
+msgstr[0] ""
+"« {first} », « {second} » et {count} autre titre sont déjà dans « "
+"{playlist} ». Les déplacer quand même ?"
+msgstr[1] ""
+"« {first} », « {second} » et {count} autres titres sont déjà dans « "
+"{playlist} ». Les déplacer quand même ?"
+
+#: src/ui/dialogs.rs:578
 msgid "My playlist"
 msgstr "Ma playlist"
 
-#: src/ui/dialogs.rs:454 src/ui/dialogs.rs:457 src/ui/dialogs.rs:644
-#: src/ui/dialogs.rs:653
+#: src/ui/dialogs.rs:583 src/ui/dialogs.rs:586 src/ui/dialogs.rs:773
+#: src/ui/dialogs.rs:782
 msgid "Public playlist"
 msgstr "Playlist publique"
 
 #. Translators: {count} is the number of songs.
-#: src/ui/dialogs.rs:470
+#: src/ui/dialogs.rs:599
 #, rust-format
 msgid "{count} song will be added."
 msgid_plural "{count} songs will be added."
 msgstr[0] "{count} titre sera ajouté."
 msgstr[1] "{count} titres seront ajoutés."
 
-#: src/ui/dialogs.rs:488
+#: src/ui/dialogs.rs:617
 msgid "Create"
 msgstr "Créer"
 
-#: src/ui/dialogs.rs:547
+#: src/ui/dialogs.rs:676
 msgid "Selected playlist cover"
 msgstr "Couverture de playlist sélectionnée"
 
-#: src/ui/dialogs.rs:554
+#: src/ui/dialogs.rs:683
 msgid "Current playlist cover"
 msgstr "Couverture actuelle de la playlist"
 
-#: src/ui/dialogs.rs:563
+#: src/ui/dialogs.rs:692
 msgid "Uploading cover…"
 msgstr "Envoi de la couverture…"
 
-#: src/ui/dialogs.rs:565
+#: src/ui/dialogs.rs:694
 msgid "Choosing cover…"
 msgstr "Choix de la couverture…"
 
-#: src/ui/dialogs.rs:571
+#: src/ui/dialogs.rs:700
 msgid "Change cover"
 msgstr "Changer la couverture"
 
-#: src/ui/dialogs.rs:580
+#: src/ui/dialogs.rs:709
 msgid "Upload cover"
 msgstr "Envoyer une couverture"
 
-#: src/ui/dialogs.rs:606
+#: src/ui/dialogs.rs:735
 msgid "Playlist name"
 msgstr "Nom de la playlist"
 
-#: src/ui/dialogs.rs:612
+#: src/ui/dialogs.rs:741
 msgid "Description"
 msgstr "Description"
 
-#: src/ui/dialogs.rs:627
+#: src/ui/dialogs.rs:756
 msgid "Optional description"
 msgstr "Description facultative"
 
-#: src/ui/dialogs.rs:669
+#: src/ui/dialogs.rs:798
 msgid "Save"
 msgstr "Enregistrer"
 

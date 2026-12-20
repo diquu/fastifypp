@@ -177,6 +177,14 @@ pub enum RemoteAction {
     Repeat,
 }
 
+/// How a playlist move ended: the songs went across, or the target already
+/// held some and nothing changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveOutcome {
+    Moved,
+    Duplicates(Vec<String>),
+}
+
 /// Which of the two readers of the recently-played endpoint an answer
 /// belongs to: the shelf on Home, or the Recents tab in the queue panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,6 +312,19 @@ pub enum ApiRequest {
         playlist_name: String,
         uris: Vec<String>,
         position: Option<u32>,
+    },
+    /// Move songs between two editable playlists: add them to the target,
+    /// then take them out of the source. When the target already holds a
+    /// song and `force` is false, nothing changes and the duplicates come
+    /// back instead; `optimistic` tells the answer whether the app has
+    /// already shown the move.
+    MoveToPlaylist {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        items: Vec<PlayableItem>,
+        force: bool,
+        optimistic: bool,
     },
     RemoveFromPlaylist {
         playlist_id: String,
@@ -591,6 +612,14 @@ pub enum ApiResponse {
         id: String,
         message: String,
         result: ApiResult<Option<String>>,
+    },
+    PlaylistMoved {
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        items: Vec<PlayableItem>,
+        optimistic: bool,
+        result: ApiResult<MoveOutcome>,
     },
     PlaylistFollowChanged {
         id: String,
@@ -1639,6 +1668,7 @@ impl Backend {
         if matches!(
             request,
             ApiRequest::AddToPlaylist { .. }
+                | ApiRequest::MoveToPlaylist { .. }
                 | ApiRequest::CheckPlaylistDuplicates { .. }
                 | ApiRequest::UpdatePlaylist { .. }
                 | ApiRequest::SortPlaylist { .. }
@@ -5580,6 +5610,10 @@ fn operation_for(api: &ApiGateway, request: &ApiRequest) -> Operation {
             Operation::PlaylistMutation(api.playlist_access(id))
         }
         ApiRequest::AddToPlaylist { playlist_id, .. }
+        | ApiRequest::MoveToPlaylist {
+            target_id: playlist_id,
+            ..
+        }
         | ApiRequest::RemoveFromPlaylist { playlist_id, .. }
         | ApiRequest::ReorderPlaylist { playlist_id, .. } => {
             Operation::PlaylistMutation(api.playlist_access(playlist_id))
@@ -6259,6 +6293,43 @@ async fn handle(
             id: playlist_id,
             message: format!("Added to {playlist_name}"),
         },
+        ApiRequest::MoveToPlaylist {
+            source_id,
+            target_id,
+            target_name,
+            items,
+            force,
+            optimistic,
+        } => {
+            let uris: Vec<String> = items.iter().map(|item| item.uri().to_string()).collect();
+            let result = if force {
+                match routed!(add_playlist_items(&target_id, &uris, None)) {
+                    Ok(_) => routed!(remove_playlist_items(&source_id, &uris, None))
+                        .map(|_| MoveOutcome::Moved),
+                    Err(error) => Err(error),
+                }
+            } else {
+                match routed!(playlist_duplicates(&target_id, &uris)) {
+                    Ok(duplicates) if !duplicates.is_empty() => {
+                        Ok(MoveOutcome::Duplicates(duplicates))
+                    }
+                    Ok(_) => match routed!(add_playlist_items(&target_id, &uris, None)) {
+                        Ok(_) => routed!(remove_playlist_items(&source_id, &uris, None))
+                            .map(|_| MoveOutcome::Moved),
+                        Err(error) => Err(error),
+                    },
+                    Err(error) => Err(error),
+                }
+            };
+            ApiResponse::PlaylistMoved {
+                source_id,
+                target_id,
+                target_name,
+                items,
+                optimistic,
+                result,
+            }
+        }
         ApiRequest::RemoveFromPlaylist {
             playlist_id,
             uris,
@@ -10459,6 +10530,38 @@ mod cover_routing_tests {
         assert_eq!(
             operation_for(&api, &request),
             Operation::PlaylistMutation(PlaylistAccess::Collaborative)
+        );
+    }
+
+    #[test]
+    fn moving_songs_routes_through_the_target_playlist() {
+        let api = ApiGateway::new(
+            crate::http::plain_client(),
+            std::sync::Arc::new(NetActivity::default()),
+        );
+        api.install(ApiSource::Shared, AccountId::new("me"))
+            .unwrap();
+        let request = ApiRequest::MoveToPlaylist {
+            source_id: "source".into(),
+            target_id: "target".into(),
+            target_name: "Night drive".into(),
+            items: Vec::new(),
+            force: false,
+            optimistic: false,
+        };
+        assert_eq!(
+            operation_for(&api, &request),
+            Operation::PlaylistMutation(PlaylistAccess::Unknown)
+        );
+        let mut target = Playlist {
+            id: "target".into(),
+            ..Default::default()
+        };
+        target.owner.id = Some("me".into());
+        api.observe_playlist(&target);
+        assert_eq!(
+            operation_for(&api, &request),
+            Operation::PlaylistMutation(PlaylistAccess::Owned)
         );
     }
 }

@@ -60,7 +60,9 @@
   with a timer bar that pauses while hovered, and a repeated confirmation refreshes the same
   card instead of stacking another. A playlist edit shows the playlist's cover and a **View**
   button that opens it. Removing songs confirms the same way and adds an **Undo** button that
-  puts them back where they were. The add-to-playlist picker filters as you type, shows each playlist's
+  puts them back where they were. **Move to playlist** sends songs to another playlist you can
+  edit through the same picker, without the current one, and asks first when the destination
+  already holds one of them. The add-to-playlist picker filters as you type, shows each playlist's
   cover, name and song count, counts multi-select checks beside **Done**, and creates a new
   playlist with the songs already attached.
 - **Discord Rich Presence, off by default.** Turn it on under **Settings → Discord Rich

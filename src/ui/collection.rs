@@ -2090,6 +2090,8 @@ pub(super) fn selection_bar(app: &mut App, ui: &mut egui::Ui, panel: Rect) {
     let all_saved = uris.iter().all(|uri| app.is_saved(uri).unwrap_or(false));
     let menu_id = egui::Id::unique("selection-bar-add-to-playlist");
     let query_id = menu_id.with("query");
+    let move_menu_id = egui::Id::unique("selection-bar-move-to-playlist");
+    let move_query_id = move_menu_id.with("query");
     let position = pos2(panel.center().x, panel.bottom() - 16.0);
     egui::Area::new(egui::Id::unique("selection-action-bar"))
         .order(egui::Order::Foreground)
@@ -2233,6 +2235,52 @@ pub(super) fn selection_bar(app: &mut App, ui: &mut egui::Ui, panel: Rect) {
                             ui.ctx().request_repaint();
                         } else {
                             ui.ctx().data_mut(|data| data.remove::<String>(query_id));
+                        }
+                        if let Some((playlist_id, _)) = &state.editable_playlist
+                            && state
+                                .songs
+                                .iter()
+                                .all(|song| song.uri().starts_with("spotify:track:"))
+                            && app.can_move_from_playlist(playlist_id, &uris)
+                        {
+                            let move_label = gettext(locale, "Move to playlist");
+                            let move_button = theme::icon_button(
+                                ui,
+                                Icon::ArrowRight,
+                                16.0,
+                                palette.secondary,
+                                palette.text,
+                                &move_label,
+                            );
+                            let shown = fastframe_ui::Menu::new()
+                                .id(move_menu_id)
+                                .placement(fastframe_ui::PopoverPlacement::TopEnd)
+                                .min_width(230.0)
+                                .max_width(300.0)
+                                .show(&move_button, |menu| {
+                                    let ui = menu.ui();
+                                    let stored =
+                                        ui.data(|data| data.get_temp::<String>(move_query_id));
+                                    let fresh = stored.is_none();
+                                    let mut query = stored.unwrap_or_default();
+                                    let field = widgets::move_playlist_picker(
+                                        ui,
+                                        app,
+                                        playlist_id,
+                                        &state.songs,
+                                        &mut query,
+                                    );
+                                    if fresh {
+                                        field.request_focus();
+                                    }
+                                    ui.data_mut(|data| data.insert_temp(move_query_id, query));
+                                });
+                            if shown.is_some() {
+                                ui.ctx().request_repaint();
+                            } else {
+                                ui.ctx()
+                                    .data_mut(|data| data.remove::<String>(move_query_id));
+                            }
                         }
                         if let Some((playlist_id, _)) = &state.editable_playlist {
                             let remove_label = gettext(locale, "Remove from this playlist");

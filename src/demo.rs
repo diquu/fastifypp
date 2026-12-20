@@ -5903,6 +5903,167 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// Moving songs offers every editable playlist except the current one
+    /// and has no new-playlist row: moving goes to an existing playlist.
+    /// Picking one asks to move the songs there.
+    #[test]
+    fn the_move_picker_leaves_out_the_current_playlist_and_asks_to_move() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+
+        let (ctx, mut app) = accessible_app("move-playlist-picker");
+        app.backend.set_offline(true);
+        let owner = app.user_id().unwrap().to_string();
+        let make = |id: &str, name: &str| Playlist {
+            id: id.into(),
+            uri: format!("spotify:playlist:{id}"),
+            name: name.into(),
+            owner: crate::api::models::Owner {
+                id: Some(owner.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        app.library.playlists = Loadable::Loaded(vec![
+            make("source", "Night drive"),
+            make("target", "Sunday morning"),
+        ]);
+        let items = vec![PlayableItem::Track(track(0))];
+        let mut query = String::new();
+        let draw = |app: &mut App, query: &mut String, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(760.0, 620.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    crate::ui::widgets::move_playlist_picker(ui, app, "source", &items, query);
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        draw(&mut app, &mut query, vec![]);
+        let output = draw(&mut app, &mut query, vec![]);
+        let tree = output.platform_output.accesskit_update.unwrap();
+        for absent in ["Night drive", "New playlist"] {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .all(|(_, node)| node.label() != Some(absent)),
+                "{absent} must not be offered"
+            );
+        }
+        let target = accessible_node(&tree, "Sunday morning", Role::Button);
+        draw(
+            &mut app,
+            &mut query,
+            vec![accessible_action(target, AccessibleAction::Click, None)],
+        );
+        assert!(matches!(
+            app.actions.as_slice(),
+            [crate::model::Action::MoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items: moved,
+            }] if source_id == "source"
+                && target_id == "target"
+                && target_name == "Sunday morning"
+                && moved == &items
+        ));
+
+        // A playlist that is the only editable one says there is nowhere to move.
+        app.library.playlists = Loadable::Loaded(vec![make("source", "Night drive")]);
+        let mut query = String::new();
+        let output = draw(&mut app, &mut query, vec![]);
+        assert!(output.shapes.iter().any(|shape| matches!(
+            &shape.shape,
+            egui::epaint::Shape::Text(text) if text.galley.job.text == "No other playlists"
+        )));
+        app.backend.shutdown();
+    }
+
+    /// The row menu offers moving to another playlist for songs held once,
+    /// in the plain and sorted views alike, and leaves it out when the
+    /// playlist holds the song more than once.
+    #[test]
+    fn the_row_menu_offers_moving_a_song_held_once() {
+        let (ctx, mut app) = accessible_app("row-move-menu");
+        app.backend.set_offline(true);
+        let item = PlayableItem::Track(track(0));
+        let uri = item.uri().to_string();
+        let row = PlaylistItem {
+            item: Some(item.clone()),
+            ..Default::default()
+        };
+        app.playlist_pages.insert(
+            "pl1".into(),
+            PlaylistPage {
+                items: PagedList {
+                    items: vec![row.clone()],
+                    total: Some(1),
+                    next_offset: None,
+                    loaded_once: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let editable = Some(("pl1".to_string(), None));
+        let unsorted = RowContext::Context {
+            uri: "spotify:playlist:pl1".into(),
+            editable_playlist: editable.clone(),
+        };
+        let sorted = RowContext::View {
+            uris: Arc::from([uri.clone()]),
+            context_uri: "spotify:playlist:pl1".into(),
+            editable_playlist: editable.clone(),
+        };
+        let painted = |ctx: &egui::Context, app: &mut App, context: &RowContext| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(760.0, 620.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    crate::ui::widgets::open_menu(ui, |ui| {
+                        crate::ui::widgets::item_menu(ui, app, &item, Some(context), Some(0))
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            menu_text(&output)
+        };
+        for context in [&unsorted, &sorted] {
+            let _ = painted(&ctx, &mut app, context);
+            let text = painted(&ctx, &mut app, context);
+            assert!(
+                text.iter().any(|(label, _)| label == "Move to playlist"),
+                "the menu offers moving the song"
+            );
+        }
+        app.playlist_pages
+            .get_mut("pl1")
+            .unwrap()
+            .items
+            .items
+            .push(row);
+        let _ = painted(&ctx, &mut app, &unsorted);
+        let text = painted(&ctx, &mut app, &unsorted);
+        assert!(
+            !text.iter().any(|(label, _)| label == "Move to playlist"),
+            "a repeated copy cannot be moved by URI"
+        );
+        app.backend.shutdown();
+    }
+
     /// In the heart's checklist a click checks a playlist instead of adding
     /// to it, a playlist holding the song starts checked, one not read in
     /// full is marked as unknown rather than lacking it, and Done adds to
@@ -10435,6 +10596,13 @@ mod tests {
                 position: None,
                 playlist_id: "pl1".into(),
                 playlist_name: "x".into(),
+                items: vec![PlayableItem::Track(track(1))],
+                duplicate_uris: vec!["spotify:track:trk1".into()],
+            },
+            Dialog::ConfirmMovePlaylistDuplicates {
+                source_id: "pl1".into(),
+                target_id: "pl2".into(),
+                target_name: "x".into(),
                 items: vec![PlayableItem::Track(track(1))],
                 duplicate_uris: vec!["spotify:track:trk1".into()],
             },

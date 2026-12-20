@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: fastify++\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-20 14:59-0300\n"
+"POT-Creation-Date: 2026-12-20 15:21-0300\n"
 "PO-Revision-Date: 2026-09-23 20:00+0000\n"
 "Last-Translator: fastify++ contributors\n"
 "Language-Team: Russian\n"
@@ -29,14 +29,14 @@ msgstr "Приостановить {name}"
 msgid "Play {name}"
 msgstr "Воспроизвести {name}"
 
-#: src/ui/sidebar.rs:311 src/app.rs:4678 src/app.rs:29682
-#: src/ui/collection.rs:3549 src/ui/collection.rs:3788
+#: src/ui/sidebar.rs:311 src/app.rs:4684 src/app.rs:29891
+#: src/ui/collection.rs:3597 src/ui/collection.rs:3836
 #: src/ui/listen_later.rs:245
 msgid "Playlist"
 msgstr "Плейлист"
 
-#: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1103
-#: src/app.rs:4648 src/app.rs:29687 src/ui/collection.rs:3781 src/ui/home.rs:93
+#: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1172
+#: src/app.rs:4654 src/app.rs:29896 src/ui/collection.rs:3829 src/ui/home.rs:93
 #: src/ui/keys.rs:454 src/ui/keys.rs:493 src/ui/winamp/playlist.rs:658
 #: src/mac_menu.rs:745 src/ui/palette.rs:153
 msgid "Liked Songs"
@@ -51,8 +51,8 @@ msgstr "Порядок медиатеки"
 msgid "Recently played"
 msgstr "Недавно прослушанные"
 
-#: src/ui/sidebar.rs:369 src/ui/sidebar.rs:1256 src/ui/dialogs.rs:439
-#: src/ui/dialogs.rs:596
+#: src/ui/sidebar.rs:369 src/ui/sidebar.rs:1256 src/ui/dialogs.rs:568
+#: src/ui/dialogs.rs:725
 msgid "Name"
 msgstr "Название"
 
@@ -72,8 +72,8 @@ msgstr "Свой порядок Spotify"
 msgid "Folder"
 msgstr "Папка"
 
-#: src/ui/sidebar.rs:1017 src/ui/sidebar.rs:1022 src/app.rs:4664
-#: src/ui/collection.rs:3543
+#: src/ui/sidebar.rs:1017 src/ui/sidebar.rs:1022 src/app.rs:4670
+#: src/ui/collection.rs:3591
 msgid "Spotify DJ"
 msgstr "Spotify DJ"
 
@@ -143,7 +143,7 @@ msgstr "Сохранить вид"
 msgid "Home"
 msgstr "Главная"
 
-#: src/ui/sidebar.rs:1315 src/app.rs:10419 src/app.rs:10445 src/ui/keys.rs:433
+#: src/ui/sidebar.rs:1315 src/app.rs:10500 src/app.rs:10526 src/ui/keys.rs:433
 #: src/ui/keys.rs:492 src/mac_menu.rs:736 src/ui/palette.rs:144
 msgid "Search"
 msgstr "Поиск"
@@ -190,7 +190,7 @@ msgstr "Поиск в медиатеке"
 msgid "Library"
 msgstr "Медиатека"
 
-#: src/ui/sidebar.rs:1468 src/app.rs:10383 src/model.rs:892
+#: src/ui/sidebar.rs:1468 src/app.rs:10464 src/model.rs:892
 #: src/ui/search.rs:673 src/ui/palette.rs:35 src/ui/palette.rs:324
 msgid "Playlists"
 msgstr "Плейлисты"
@@ -224,7 +224,7 @@ msgstr "Сбросить вид"
 msgid "Search in Your Library"
 msgstr "Искать в медиатеке"
 
-#: src/ui/sidebar.rs:1696 src/ui/widgets.rs:1671 src/app.rs:4713
+#: src/ui/sidebar.rs:1696 src/ui/widgets.rs:1770 src/app.rs:4719
 #: src/ui/artist.rs:266 src/ui/artist.rs:460 src/ui/home.rs:787
 #: src/ui/library.rs:102 src/ui/search.rs:169 src/ui/search.rs:499
 #: src/ui/winamp/playlist.rs:751
@@ -237,7 +237,7 @@ msgstr "Исполнитель"
 msgid "Podcast • {publisher}"
 msgstr "Подкаст • {publisher}"
 
-#: src/ui/sidebar.rs:1800 src/app.rs:11798
+#: src/ui/sidebar.rs:1800 src/app.rs:11879
 msgid "Nothing here yet."
 msgstr "Здесь пока ничего нет."
 
@@ -249,9 +249,9 @@ msgstr "Ничего не найдено."
 msgid "Sort by recently played"
 msgstr "Сортировать по недавно прослушанным"
 
-#: src/ui/sidebar.rs:2459 src/ui/player_bar.rs:590 src/ui/widgets.rs:1713
+#: src/ui/sidebar.rs:2459 src/ui/player_bar.rs:590 src/ui/widgets.rs:1812
 #: src/app.rs:1218 src/ui/artist.rs:542 src/ui/collection.rs:376
-#: src/ui/collection.rs:2127 src/ui/new_releases.rs:117
+#: src/ui/collection.rs:2129 src/ui/new_releases.rs:117
 #: src/ui/prerelease.rs:365 src/ui/search.rs:418 src/ui/show.rs:384
 #: src/mac_menu.rs:40 src/mac_notch.rs:334 src/thumbbar.rs:116
 #: src/ui/palette.rs:200
@@ -279,8 +279,8 @@ msgstr[2] "Плейлист • {count} треков"
 #. Translators: Keep {count} exactly as written. It becomes the number of selected songs.
 #. Translators: Keep {count} exactly as written. It becomes the number of songs in the playlist.
 #. Translators: {count} is a number of songs.
-#: src/i18n.rs:201 src/ui/widgets.rs:661 src/ui/widgets.rs:1168
-#: src/ui/collection.rs:3883
+#: src/i18n.rs:201 src/ui/widgets.rs:661 src/ui/widgets.rs:1241
+#: src/ui/collection.rs:3931
 #, rust-format
 msgid "{count} song"
 msgid_plural "{count} songs"
@@ -321,31 +321,31 @@ msgstr "{name}, папка, развёрнута"
 msgid "Nothing playing"
 msgstr "Ничего не играет"
 
-#: src/ui/player_bar.rs:144 src/app.rs:12219
+#: src/ui/player_bar.rs:144 src/app.rs:12300
 msgid "Pick a song, album, or playlist"
 msgstr "Выбери трек, альбом или плейлист"
 
-#: src/ui/player_bar.rs:310 src/ui/widgets.rs:751 src/ui/collection.rs:2201
+#: src/ui/player_bar.rs:310 src/ui/widgets.rs:759 src/ui/collection.rs:2203
 #: src/ui/mod.rs:901
 msgid "Add to playlist"
 msgstr "Добавить в плейлист"
 
-#: src/ui/player_bar.rs:317 src/ui/widgets.rs:704 src/ui/widgets.rs:1467
-#: src/ui/collection.rs:2184 src/mac_notch.rs:354 src/ui/palette.rs:389
+#: src/ui/player_bar.rs:317 src/ui/widgets.rs:704 src/ui/widgets.rs:1561
+#: src/ui/collection.rs:2186 src/mac_notch.rs:354 src/ui/palette.rs:389
 msgid "Save to Liked Songs"
 msgstr "Сохранить в Любимые треки"
 
-#: src/ui/player_bar.rs:337 src/ui/widgets.rs:1476 src/ui/widgets.rs:1758
+#: src/ui/player_bar.rs:337 src/ui/widgets.rs:1570 src/ui/widgets.rs:1857
 #: src/ui/palette.rs:402
 msgid "Remove from Listen Later"
 msgstr "Удалить из «Послушать позже»"
 
-#: src/ui/player_bar.rs:344 src/ui/widgets.rs:718 src/ui/widgets.rs:1479
-#: src/ui/widgets.rs:1761 src/ui/palette.rs:408
+#: src/ui/player_bar.rs:344 src/ui/widgets.rs:718 src/ui/widgets.rs:1573
+#: src/ui/widgets.rs:1860 src/ui/palette.rs:408
 msgid "Save to Listen Later"
 msgstr "Сохранить в «Послушать позже»"
 
-#: src/ui/player_bar.rs:421 src/ui/widgets.rs:800 src/ui/dialogs.rs:36
+#: src/ui/player_bar.rs:421 src/ui/widgets.rs:808 src/ui/dialogs.rs:36
 #: src/ui/listen_later.rs:237
 msgid "Done"
 msgstr "Готово"
@@ -356,14 +356,14 @@ msgstr "Готово"
 msgid "Shuffle"
 msgstr "Перемешать"
 
-#: src/ui/player_bar.rs:553 src/app.rs:1268 src/app.rs:15386
+#: src/ui/player_bar.rs:553 src/app.rs:1268 src/app.rs:15595
 #: src/mac_menu.rs:365 src/mac_notch.rs:429 src/mac_notch.rs:1048
 #: src/thumbbar.rs:103 src/thumbbar.rs:241 src/ui/history.rs:150
 msgid "Previous"
 msgstr "Предыдущий"
 
-#: src/ui/player_bar.rs:568 src/ui/lyrics.rs:1538 src/ui/widgets.rs:3493
-#: src/ui/widgets.rs:3564 src/ui/widgets.rs:3591 src/app.rs:17316
+#: src/ui/player_bar.rs:568 src/ui/lyrics.rs:1538 src/ui/widgets.rs:3592
+#: src/ui/widgets.rs:3663 src/ui/widgets.rs:3690 src/app.rs:17525
 #: src/ui/collection.rs:1263
 msgid "Loading…"
 msgstr "Загрузка…"
@@ -374,7 +374,7 @@ msgstr "Загрузка…"
 msgid "Pause"
 msgstr "Пауза"
 
-#: src/ui/player_bar.rs:609 src/app.rs:1267 src/app.rs:15385
+#: src/ui/player_bar.rs:609 src/app.rs:1267 src/app.rs:15594
 #: src/mac_menu.rs:357 src/mac_notch.rs:430 src/mac_notch.rs:1080
 #: src/thumbbar.rs:123 src/thumbbar.rs:243 src/ui/history.rs:168
 msgid "Next"
@@ -554,8 +554,8 @@ msgstr "Добавлено в очередь"
 msgid "Next up"
 msgstr "Далее"
 
-#: src/ui/queue.rs:628 src/ui/queue.rs:661 src/ui/widgets.rs:3625
-#: src/ui/collection.rs:2589 src/ui/prerelease.rs:283
+#: src/ui/queue.rs:628 src/ui/queue.rs:661 src/ui/widgets.rs:3724
+#: src/ui/collection.rs:2637 src/ui/prerelease.rs:283
 msgid "Retry"
 msgstr "Повторить"
 
@@ -640,20 +640,20 @@ msgid "Play a song to see its lyrics."
 msgstr "Включи трек, чтобы увидеть его текст."
 
 #: src/ui/lyrics.rs:1138 src/ui/lyrics.rs:1155 src/ui/artist.rs:323
-#: src/ui/artist.rs:351 src/ui/collection.rs:779 src/ui/collection.rs:3113
-#: src/ui/collection.rs:3249 src/ui/collection.rs:3275
-#: src/ui/collection.rs:3346 src/ui/collection.rs:3463
-#: src/ui/collection.rs:3489 src/ui/collection.rs:3761 src/ui/home.rs:25
+#: src/ui/artist.rs:351 src/ui/collection.rs:779 src/ui/collection.rs:3161
+#: src/ui/collection.rs:3297 src/ui/collection.rs:3323
+#: src/ui/collection.rs:3394 src/ui/collection.rs:3511
+#: src/ui/collection.rs:3537 src/ui/collection.rs:3809 src/ui/home.rs:25
 #: src/ui/library.rs:260 src/ui/search.rs:101 src/ui/show.rs:66
 #: src/ui/show.rs:112 src/ui/show.rs:142
 msgid "You're offline"
 msgstr "Нет подключения к сети"
 
 #: src/ui/lyrics.rs:1141 src/ui/lyrics.rs:1158 src/ui/artist.rs:326
-#: src/ui/artist.rs:354 src/ui/collection.rs:782 src/ui/collection.rs:3116
-#: src/ui/collection.rs:3252 src/ui/collection.rs:3278
-#: src/ui/collection.rs:3349 src/ui/collection.rs:3466
-#: src/ui/collection.rs:3492 src/ui/collection.rs:3764 src/ui/home.rs:34
+#: src/ui/artist.rs:354 src/ui/collection.rs:782 src/ui/collection.rs:3164
+#: src/ui/collection.rs:3300 src/ui/collection.rs:3326
+#: src/ui/collection.rs:3397 src/ui/collection.rs:3514
+#: src/ui/collection.rs:3540 src/ui/collection.rs:3812 src/ui/home.rs:34
 #: src/ui/library.rs:263 src/ui/show.rs:69 src/ui/show.rs:115
 #: src/ui/show.rs:145
 msgid "fastify++ will reconnect automatically when your connection returns."
@@ -706,194 +706,202 @@ msgstr "Слушать {song}"
 msgid "Listening now"
 msgstr "Слушает сейчас"
 
-#: src/ui/widgets.rs:675 src/ui/widgets.rs:1425 src/ui/collection.rs:2136
+#: src/ui/widgets.rs:675 src/ui/widgets.rs:1519 src/ui/collection.rs:2138
 msgid "Play next"
 msgstr "Воспроизвести следующим"
 
-#: src/ui/widgets.rs:686 src/ui/widgets.rs:1436 src/ui/widgets.rs:1735
-#: src/ui/collection.rs:2154
+#: src/ui/widgets.rs:686 src/ui/widgets.rs:1530 src/ui/widgets.rs:1834
+#: src/ui/collection.rs:2156
 msgid "Add to queue"
 msgstr "Добавить в очередь"
 
-#: src/ui/widgets.rs:701 src/ui/widgets.rs:1464 src/ui/collection.rs:2181
+#: src/ui/widgets.rs:701 src/ui/widgets.rs:1558 src/ui/collection.rs:2183
 #: src/mac_notch.rs:348 src/ui/palette.rs:385
 msgid "Remove from Liked Songs"
 msgstr "Удалить из Любимых треков"
 
-#: src/ui/widgets.rs:731 src/ui/widgets.rs:1544 src/ui/collection.rs:2238
+#: src/ui/widgets.rs:731 src/ui/widgets.rs:1638 src/ui/collection.rs:2286
 #: src/ui/keys.rs:404
 msgid "Remove from this playlist"
 msgstr "Удалить из этого плейлиста"
 
-#: src/ui/widgets.rs:780
+#: src/ui/widgets.rs:788
 msgid "Add to several playlists"
 msgstr "Добавить в несколько плейлистов"
 
-#: src/ui/widgets.rs:1038
+#: src/ui/widgets.rs:859 src/ui/collection.rs:2246
+msgid "Move to playlist"
+msgstr "Переместить в плейлист"
+
+#: src/ui/widgets.rs:1108
 msgid "Filter playlists"
 msgstr "Фильтр плейлистов"
 
-#: src/ui/widgets.rs:1047 src/ui/dialogs.rs:432
+#: src/ui/widgets.rs:1119 src/ui/dialogs.rs:561
 msgid "New playlist"
 msgstr "Новый плейлист"
 
-#: src/ui/widgets.rs:1126 src/ui/widgets.rs:1871
+#: src/ui/widgets.rs:1196
+msgid "No other playlists"
+msgstr "Других плейлистов нет"
+
+#: src/ui/widgets.rs:1198 src/ui/widgets.rs:1970
 msgid "No editable playlists"
 msgstr "Нет плейлистов, которые можно изменить"
 
-#: src/ui/widgets.rs:1128
+#: src/ui/widgets.rs:1201
 msgid "No matching playlists"
 msgstr "Подходящих плейлистов нет"
 
-#: src/ui/widgets.rs:1452
+#: src/ui/widgets.rs:1546
 msgid "Remove from queue"
 msgstr "Удалить из очереди"
 
-#: src/ui/widgets.rs:1493
+#: src/ui/widgets.rs:1587
 msgid "Save episode"
 msgstr "Сохранить выпуск"
 
-#: src/ui/widgets.rs:1518 src/ui/keys.rs:486
+#: src/ui/widgets.rs:1612 src/ui/keys.rs:486
 msgid "Move up"
 msgstr "Переместить вверх"
 
-#: src/ui/widgets.rs:1531 src/ui/keys.rs:485
+#: src/ui/widgets.rs:1625 src/ui/keys.rs:485
 msgid "Move down"
 msgstr "Переместить вниз"
 
-#: src/ui/widgets.rs:1565
+#: src/ui/widgets.rs:1664
 msgid "Show in this playlist"
 msgstr "Показать в этом плейлисте"
 
-#: src/ui/widgets.rs:1567
+#: src/ui/widgets.rs:1666
 msgid "Hide in this playlist"
 msgstr "Скрыть в этом плейлисте"
 
-#: src/ui/widgets.rs:1584
+#: src/ui/widgets.rs:1683
 msgid "Go to song radio"
 msgstr "Перейти к радио трека"
 
-#: src/ui/widgets.rs:1601 src/ui/widgets.rs:1608
+#: src/ui/widgets.rs:1700 src/ui/widgets.rs:1707
 msgid "Go to artist"
 msgstr "Перейти к исполнителю"
 
-#: src/ui/widgets.rs:1626
+#: src/ui/widgets.rs:1725
 msgid "Go to album"
 msgstr "Перейти к альбому"
 
-#: src/ui/widgets.rs:1639
+#: src/ui/widgets.rs:1738
 msgid "Go to podcast"
 msgstr "Перейти к подкасту"
 
-#: src/ui/widgets.rs:1651 src/ui/widgets.rs:1905 src/ui/prerelease.rs:267
+#: src/ui/widgets.rs:1750 src/ui/widgets.rs:2004 src/ui/prerelease.rs:267
 msgid "Copy link"
 msgstr "Скопировать ссылку"
 
-#: src/ui/widgets.rs:1664
+#: src/ui/widgets.rs:1763
 msgid "Copy details"
 msgstr "Скопировать сведения"
 
-#: src/ui/widgets.rs:1668
+#: src/ui/widgets.rs:1767
 msgid "Song title"
 msgstr "Название трека"
 
-#: src/ui/widgets.rs:1680
+#: src/ui/widgets.rs:1779
 msgid "Artist and song title"
 msgstr "Исполнитель и название трека"
 
-#: src/ui/widgets.rs:1694 src/ui/widgets.rs:1913 src/ui/prerelease.rs:271
+#: src/ui/widgets.rs:1793 src/ui/widgets.rs:2012 src/ui/prerelease.rs:271
 #: src/discord.rs:494
 msgid "Open in Spotify"
 msgstr "Открыть в Spotify"
 
-#: src/ui/widgets.rs:1725
+#: src/ui/widgets.rs:1824
 msgid "Shuffle play"
 msgstr "Перемешать и слушать"
 
-#: src/ui/widgets.rs:1745
+#: src/ui/widgets.rs:1844
 msgctxt "artist"
 msgid "Unfollow"
 msgstr "Отписаться"
 
-#: src/ui/widgets.rs:1746 src/ui/artist.rs:558
+#: src/ui/widgets.rs:1845 src/ui/artist.rs:558
 msgctxt "artist"
 msgid "Follow"
 msgstr "Подписаться"
 
-#: src/ui/widgets.rs:1747 src/ui/collection.rs:3609 src/ui/collection.rs:3632
+#: src/ui/widgets.rs:1846 src/ui/collection.rs:3657 src/ui/collection.rs:3680
 #: src/ui/show.rs:242
 msgid "Remove from Your Library"
 msgstr "Удалить из медиатеки"
 
-#: src/ui/widgets.rs:1748 src/ui/collection.rs:3608
+#: src/ui/widgets.rs:1847 src/ui/collection.rs:3656
 msgid "Add to Your Library"
 msgstr "Добавить в медиатеку"
 
-#: src/ui/widgets.rs:1776 src/ui/dialogs.rs:531
+#: src/ui/widgets.rs:1875 src/ui/dialogs.rs:660
 msgid "Edit details"
 msgstr "Изменить сведения"
 
-#: src/ui/widgets.rs:1790 src/ui/dialogs.rs:98
+#: src/ui/widgets.rs:1889 src/ui/dialogs.rs:98
 msgid "Delete"
 msgstr "Удалить"
 
-#: src/ui/widgets.rs:1803
+#: src/ui/widgets.rs:1902
 msgid "Playlist tools"
 msgstr "Инструменты плейлиста"
 
-#: src/ui/widgets.rs:1809
+#: src/ui/widgets.rs:1908
 msgid "Sort by title"
 msgstr "Сортировать по названию"
 
-#: src/ui/widgets.rs:1813
+#: src/ui/widgets.rs:1912
 msgid "Sort by artist"
 msgstr "Сортировать по исполнителю"
 
-#: src/ui/widgets.rs:1817
+#: src/ui/widgets.rs:1916
 msgid "Sort by album"
 msgstr "Сортировать по альбому"
 
-#: src/ui/widgets.rs:1821 src/ui/collection.rs:988
+#: src/ui/widgets.rs:1920 src/ui/collection.rs:988
 msgid "Sort by duration"
 msgstr "Сортировать по длительности"
 
-#: src/ui/widgets.rs:1837
+#: src/ui/widgets.rs:1936
 msgid "Remove duplicates"
 msgstr "Удалить дубликаты"
 
-#: src/ui/widgets.rs:1846
+#: src/ui/widgets.rs:1945
 msgid "Duplicate playlist"
 msgstr "Дублировать плейлист"
 
-#: src/ui/widgets.rs:1848
+#: src/ui/widgets.rs:1947
 #, rust-format
 msgid "Copy of {name}"
 msgstr "Копия {name}"
 
-#: src/ui/widgets.rs:1863
+#: src/ui/widgets.rs:1962
 msgid "Merge into another playlist"
 msgstr "Объединить с другим плейлистом"
 
-#: src/ui/widgets.rs:1890
+#: src/ui/widgets.rs:1989
 msgid "Go to playlist radio"
 msgstr "Перейти к радио плейлиста"
 
-#: src/ui/widgets.rs:1891
+#: src/ui/widgets.rs:1990
 msgid "Go to album radio"
 msgstr "Перейти к радио альбома"
 
-#: src/ui/widgets.rs:1892
+#: src/ui/widgets.rs:1991
 msgid "Go to artist radio"
 msgstr "Перейти к радио исполнителя"
 
 #. Translators: {title} is a song or episode name, {subtitle} its artists or podcast.
-#: src/ui/widgets.rs:2346
+#: src/ui/widgets.rs:2445
 #, rust-format
 msgid "Play {title}, {subtitle}"
 msgstr "Воспроизвести {title}, {subtitle}"
 
 #. Translators: The label beside the pointer while songs are dragged. {name} is the first song's name and {count} how many more songs are dragged with it.
-#: src/ui/widgets.rs:3125
+#: src/ui/widgets.rs:3224
 #, rust-format
 msgid "{name} + {count} more"
 msgid_plural "{name} + {count} more"
@@ -901,53 +909,53 @@ msgstr[0] "{name} + ещё {count}"
 msgstr[1] "{name} + ещё {count}"
 msgstr[2] "{name} + ещё {count}"
 
-#: src/ui/widgets.rs:3602 src/app.rs:17588 src/app.rs:17602
+#: src/ui/widgets.rs:3701 src/app.rs:17797 src/app.rs:17811
 msgid "Network connection error. Check your connection."
 msgstr "Ошибка сетевого подключения. Проверьте соединение."
 
-#: src/ui/widgets.rs:4204 src/mac_menu.rs:566
+#: src/ui/widgets.rs:4303 src/mac_menu.rs:566
 msgid "Cut"
 msgstr "Вырезать"
 
-#: src/ui/widgets.rs:4209 src/ui/widgets.rs:4655 src/mac_menu.rs:575
+#: src/ui/widgets.rs:4308 src/ui/widgets.rs:4754 src/mac_menu.rs:575
 msgid "Copy"
 msgstr "Копировать"
 
-#: src/ui/widgets.rs:4214 src/mac_menu.rs:584
+#: src/ui/widgets.rs:4313 src/mac_menu.rs:584
 msgid "Paste"
 msgstr "Вставить"
 
-#: src/ui/widgets.rs:4231
+#: src/ui/widgets.rs:4330
 msgid "Select all"
 msgstr "Выделить всё"
 
-#: src/ui/widgets.rs:4341
+#: src/ui/widgets.rs:4440
 msgid "Clear"
 msgstr "Очистить"
 
 #. Translators: {name} is replaced by the author's name, shown as a link.
-#: src/ui/widgets.rs:4370
+#: src/ui/widgets.rs:4469
 #, rust-format
 msgid "Built with love by {name}"
 msgstr "Сделано с любовью: {name}"
 
-#: src/ui/widgets.rs:4506
+#: src/ui/widgets.rs:4605
 msgid "Host"
 msgstr "Хост"
 
-#: src/ui/widgets.rs:4523
+#: src/ui/widgets.rs:4622
 msgid "Port"
 msgstr "Порт"
 
-#: src/ui/widgets.rs:4541
+#: src/ui/widgets.rs:4640
 msgid "Username"
 msgstr "Имя пользователя"
 
-#: src/ui/widgets.rs:4552
+#: src/ui/widgets.rs:4651
 msgid "Password"
 msgstr "Пароль"
 
-#: src/ui/widgets.rs:4570
+#: src/ui/widgets.rs:4669
 msgid ""
 "Proxy login applies to Web requests. Local playback uses this proxy only "
 "without a login."
@@ -955,7 +963,7 @@ msgstr ""
 "Логин прокси применяется к веб-запросам. Локальное воспроизведение "
 "использует этот прокси только без логина."
 
-#: src/ui/widgets.rs:4574
+#: src/ui/widgets.rs:4673
 msgid ""
 "Spotify hostnames are resolved by the proxy. Local playback connects "
 "directly."
@@ -964,19 +972,19 @@ msgstr ""
 "подключается напрямую."
 
 #. Translators: shown on the Copy button for a moment after it copied.
-#: src/ui/widgets.rs:4657 src/app.rs:14945
+#: src/ui/widgets.rs:4756 src/app.rs:15154
 msgid "Copied"
 msgstr "Скопировано"
 
-#: src/app.rs:1259 src/app.rs:15378
+#: src/app.rs:1259 src/app.rs:15587
 msgid "Show or hide fastify++"
 msgstr "Показать или скрыть fastify++"
 
-#: src/app.rs:1263 src/app.rs:15382
+#: src/app.rs:1263 src/app.rs:15591
 msgid "Open main window"
 msgstr "Открыть главное окно"
 
-#: src/app.rs:1270 src/app.rs:15387 src/ui/keys.rs:484 src/ui/winamp/mod.rs:855
+#: src/app.rs:1270 src/app.rs:15596 src/ui/keys.rs:484 src/ui/winamp/mod.rs:855
 msgid "Quit"
 msgstr "Выход"
 
@@ -1159,45 +1167,45 @@ msgstr "Открываем браузер для подключения Spotify"
 msgid "Opening your browser to set up local playback"
 msgstr "Открываем браузер для настройки локального воспроизведения"
 
-#: src/app.rs:4536
+#: src/app.rs:4542
 msgid "Spotify audio disconnected. Reconnecting local playback"
 msgstr "Звук Spotify отключился. Переподключаем локальное воспроизведение"
 
-#: src/app.rs:4656 src/app/radio.rs:191 src/ui/radio.rs:35 src/ui/radio.rs:77
+#: src/app.rs:4662 src/app/radio.rs:191 src/ui/radio.rs:35 src/ui/radio.rs:77
 msgid "Radio"
 msgstr "Радио"
 
-#: src/app.rs:4694 src/api/models.rs:299 src/ui/artist.rs:377
+#: src/app.rs:4700 src/api/models.rs:299 src/ui/artist.rs:377
 #: src/ui/listen_later.rs:244 src/ui/prerelease.rs:78
 msgid "Album"
 msgstr "Альбом"
 
-#: src/app.rs:4732 src/ui/show.rs:189
+#: src/app.rs:4738 src/ui/show.rs:189
 msgid "Podcast"
 msgstr "Подкаст"
 
 #. Translators: {folder} is a folder path and {error} is an error message.
-#: src/app.rs:5511
+#: src/app.rs:5517
 #, rust-format
 msgid "Couldn't open {folder}: {error}"
 msgstr "Не удалось открыть {folder}: {error}"
 
 #. Translators: {skin} is the name of a Winamp skin.
-#: src/app.rs:5794
+#: src/app.rs:5800
 #, rust-format
 msgid "Added {skin} skin"
 msgstr "Добавлен скин {skin}"
 
-#: src/app.rs:5898
+#: src/app.rs:5904
 msgid "Proxy applied. Restarting local playback."
 msgstr "Прокси применён. Перезапуск локального воспроизведения."
 
-#: src/app.rs:5900
+#: src/app.rs:5906
 msgid "Proxy settings applied"
 msgstr "Настройки прокси применены"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:5907
+#: src/app.rs:5913
 #, rust-format
 msgid ""
 "Proxy could not be applied: {error}. Previous connection settings are still "
@@ -1206,233 +1214,239 @@ msgstr ""
 "Не удалось применить прокси: {error}. Используются прежние настройки "
 "подключения."
 
-#: src/app.rs:7786
+#: src/app.rs:7792
 msgid ""
 "Spotify hasn't confirmed your playlist changes yet. Try refreshing again."
 msgstr ""
 "Spotify ещё не подтвердил изменения в плейлистах. Попробуй обновить ещё раз."
 
-#: src/app.rs:8288
+#: src/app.rs:8294
 msgid "Queue cleared"
 msgstr "Очередь очищена"
 
 #. Translators: Keep {date} unchanged. It is a date in YYYY-MM-DD form.
-#: src/app.rs:8318 src/app.rs:29672
+#: src/app.rs:8324 src/app.rs:29881
 #, rust-format
 msgid "Queue {date}"
 msgstr "Очередь {date}"
 
-#: src/app.rs:8996 src/ui/login.rs:185
+#: src/app.rs:9002 src/ui/login.rs:185
 msgid "Your Spotify sign-in expired. Please sign in again."
 msgstr "Срок входа в Spotify истёк. Войди снова."
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9003
+#: src/app.rs:9009
 #, rust-format
 msgid "Couldn't load your profile: {error}"
 msgstr "Не удалось загрузить профиль: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9068
+#: src/app.rs:9074
 #, rust-format
 msgid "Couldn't list devices: {error}"
 msgstr "Не удалось получить список устройств: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9561
+#: src/app.rs:9567
 #, rust-format
 msgid "Couldn't load more playlists: {error}"
 msgstr "Не удалось загрузить ещё плейлисты: {error}"
 
 #. Translators: {name} is a playlist name.
-#: src/app.rs:9809
+#: src/app.rs:9815
 #, rust-format
 msgid "Created {name}"
 msgstr "Плейлист «{name}» создан"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9835
+#: src/app.rs:9841
 #, rust-format
 msgid "Couldn't create the playlist: {error}"
 msgstr "Не удалось создать плейлист: {error}"
 
-#: src/app.rs:9889
+#: src/app.rs:9895
 msgid "Playlist cover updated"
 msgstr "Обложка плейлиста обновлена"
 
-#: src/app.rs:9898
+#: src/app.rs:9904
 msgid "Playlist updated"
 msgstr "Плейлист обновлён"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9908 src/app.rs:10027
+#: src/app.rs:9914 src/app.rs:10108
 #, rust-format
 msgid "Couldn't update the playlist: {error}"
 msgstr "Не удалось обновить плейлист: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:9983
+#: src/app.rs:9989
 #, rust-format
 msgid "Playlist change failed: {error}"
 msgstr "Не удалось изменить плейлист: {error}"
 
-#: src/app.rs:10011
+#. Translators: {error} is an error message.
+#: src/app.rs:10059
+#, rust-format
+msgid "Couldn't move the songs: {error}"
+msgstr "Не удалось переместить треки: {error}"
+
+#: src/app.rs:10092
 msgid "Added to Your Library"
 msgstr "Добавлено в медиатеку"
 
-#: src/app.rs:10013 src/app.rs:13817
+#: src/app.rs:10094 src/app.rs:13996
 msgid "Removed from Your Library"
 msgstr "Удалено из медиатеки"
 
-#: src/app.rs:10036
+#: src/app.rs:10117
 msgid "Playlist sorted"
 msgstr "Плейлист отсортирован"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10042
+#: src/app.rs:10123
 #, rust-format
 msgid "Couldn't sort the playlist: {error}"
 msgstr "Не удалось отсортировать плейлист: {error}"
 
-#: src/app.rs:10051
+#: src/app.rs:10132
 msgid "No duplicate songs in this playlist"
 msgstr "В этом плейлисте нет дубликатов"
 
-#: src/app.rs:10054
+#: src/app.rs:10135
 msgid "Duplicate songs removed"
 msgstr "Дубликаты удалены"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10060
+#: src/app.rs:10141
 #, rust-format
 msgid "Couldn't remove duplicates: {error}"
 msgstr "Не удалось удалить дубликаты: {error}"
 
-#: src/app.rs:10069
+#: src/app.rs:10150
 msgid "Playlist duplicated"
 msgstr "Плейлист дублирован"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10077
+#: src/app.rs:10158
 #, rust-format
 msgid "Couldn't duplicate the playlist: {error}"
 msgstr "Не удалось дублировать плейлист: {error}"
 
-#: src/app.rs:10093
+#: src/app.rs:10174
 msgid "The playlist has no songs"
 msgstr "В этом плейлисте нет треков"
 
-#: src/app.rs:10097
+#: src/app.rs:10178
 #, rust-format
 msgid "Songs added to {playlist}"
 msgstr "Треки добавлены в {playlist}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10104
+#: src/app.rs:10185
 #, rust-format
 msgid "Couldn't merge the playlists: {error}"
 msgstr "Не удалось объединить плейлисты: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10301
+#: src/app.rs:10382
 #, rust-format
 msgid "Couldn't update your library: {error}"
 msgstr "Не удалось обновить медиатеку: {error}"
 
 #. Translators: {query} is the words someone searched for.
-#: src/app.rs:10353
+#: src/app.rs:10434
 #, rust-format
 msgid "Nothing on Spotify matches “{query}”"
 msgstr "В Spotify ничего не найдено по запросу «{query}»"
 
 #. Translators: {query} is the words someone searched for; {error} is an error message.
-#: src/app.rs:10361
+#: src/app.rs:10442
 #, rust-format
 msgid "Couldn't search for “{query}”: {error}"
 msgstr "Не удалось найти «{query}»: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10673
+#: src/app.rs:10754
 #, rust-format
 msgid "Cannot open this song: {error}"
 msgstr "Не удаётся открыть этот трек: {error}"
 
-#: src/app.rs:10687
+#: src/app.rs:10768
 msgid "This episode's podcast is not on Spotify"
 msgstr "Подкаста этого выпуска нет в Spotify"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10692
+#: src/app.rs:10773
 #, rust-format
 msgid "Cannot open this episode: {error}"
 msgstr "Не удаётся открыть этот выпуск: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10765
+#: src/app.rs:10846
 #, rust-format
 msgid "Couldn't switch device: {error}"
 msgstr "Не удалось переключить устройство: {error}"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:10776 src/app.rs:10800
+#: src/app.rs:10857 src/app.rs:10881
 #, rust-format
 msgid "Couldn't add to queue: {error}"
 msgstr "Не удалось добавить в очередь: {error}"
 
-#: src/app.rs:10971
+#: src/app.rs:11052
 msgid "This song's album is not on Spotify"
 msgstr "Альбома этого трека нет в Spotify"
 
-#: src/app.rs:10988
+#: src/app.rs:11069
 msgid "fastify++ cannot open this kind of Spotify link"
 msgstr "fastify++ не умеет открывать такие ссылки Spotify"
 
-#: src/app.rs:11322
+#: src/app.rs:11403
 msgid "Nothing is playing. Pick something first"
 msgstr "Ничего не играет. Сначала выбери, что включить"
 
-#: src/app.rs:11763
+#: src/app.rs:11844
 msgid "Choose a device, or enable playback on this computer"
 msgstr "Выбери устройство или включи воспроизведение на этом компьютере"
 
-#: src/app.rs:11795 src/ui/collection.rs:1261
+#: src/app.rs:11876 src/ui/collection.rs:1261
 msgid "You're offline. Reconnect to load more songs."
 msgstr "Вы не в сети. Подключитесь, чтобы загрузить больше треков."
 
-#: src/app.rs:12202 src/app.rs:12207
+#: src/app.rs:12283 src/app.rs:12288
 msgid "Pick something to play"
 msgstr "Выбери, что включить"
 
-#: src/app.rs:12389
+#: src/app.rs:12470
 msgid "Sleep timer ended. Playback paused."
 msgstr "Таймер сна завершён. Воспроизведение приостановлено."
 
 #. Translators: {name} is an album name.
-#: src/app.rs:12777
+#: src/app.rs:12858
 #, rust-format
 msgid "Loading {name} to queue…"
 msgstr "Добавление «{name}» в очередь…"
 
-#: src/app.rs:12796
+#: src/app.rs:12877
 msgid "Playback device changed. Add the album to queue again"
 msgstr "Устройство воспроизведения сменилось. Добавь альбом в очередь ещё раз"
 
-#: src/app.rs:12805 src/app.rs:12823 src/app.rs:12832
+#: src/app.rs:12886 src/app.rs:12904 src/app.rs:12913
 msgid "Couldn't load the album's songs in order. Try again"
 msgstr "Не удалось загрузить треки альбома по порядку. Попробуй ещё раз"
 
 #. Translators: {name} is an album name and {error} is an error message.
-#: src/app.rs:12812
+#: src/app.rs:12893
 #, rust-format
 msgid "Couldn't add {name} to queue: {error}"
 msgstr "Не удалось добавить «{name}» в очередь: {error}"
 
-#: src/app.rs:12870
+#: src/app.rs:12951
 msgid "This album has no playable songs to queue"
 msgstr "В этом альбоме нет треков, которые можно добавить в очередь"
 
 #. Translators: {count} is a number of songs and {name} is an album name.
-#: src/app.rs:12879
+#: src/app.rs:12960
 #, rust-format
 msgid "{count} song from {name} added to queue"
 msgid_plural "{count} songs from {name} added to queue"
@@ -1441,7 +1455,7 @@ msgstr[1] "{count} трека из «{name}» добавлены в очеред
 msgstr[2] "{count} треков из «{name}» добавлено в очередь"
 
 #. Translators: {count} is a number of songs.
-#: src/app.rs:12927
+#: src/app.rs:13008
 #, rust-format
 msgid "{count} song added to queue"
 msgid_plural "{count} songs added to queue"
@@ -1450,17 +1464,17 @@ msgstr[1] "{count} трека добавлены в очередь"
 msgstr[2] "{count} треков добавлено в очередь"
 
 #. Translators: {name} is a song, episode, album, or playlist name.
-#: src/app.rs:12967
+#: src/app.rs:13048
 #, rust-format
 msgid "{name} added to queue"
 msgstr "Добавлено в очередь: {name}"
 
-#: src/app.rs:13615
+#: src/app.rs:13794
 msgid "The clipboard has no Spotify song links"
 msgstr "В буфере обмена нет ссылок на треки Spotify"
 
 #. Translators: {count} is the number of pasted links that failed.
-#: src/app.rs:13696
+#: src/app.rs:13875
 #, rust-format
 msgid "{count} pasted link could not be added"
 msgid_plural "{count} pasted links could not be added"
@@ -1468,28 +1482,28 @@ msgstr[0] "Не удалось добавить {count} вставленную �
 msgstr[1] "Не удалось добавить {count} вставленные ссылки"
 msgstr[2] "Не удалось добавить {count} вставленных ссылок"
 
-#: src/app.rs:13812
+#: src/app.rs:13991
 msgid "Added to Liked Songs"
 msgstr "Добавлено в Любимые треки"
 
-#: src/app.rs:13813
+#: src/app.rs:13992
 msgid "Removed from Liked Songs"
 msgstr "Удалено из Любимых треков"
 
-#: src/app.rs:13814
+#: src/app.rs:13993
 msgid "Following artist"
 msgstr "Подписка на исполнителя оформлена"
 
-#: src/app.rs:13815
+#: src/app.rs:13994
 msgid "Unfollowed artist"
 msgstr "Подписка на исполнителя отменена"
 
-#: src/app.rs:13816
+#: src/app.rs:13995
 msgid "Saved to Your Library"
 msgstr "Сохранено в медиатеке"
 
 #. Translators: {count} is a number of saved items.
-#: src/app.rs:14746
+#: src/app.rs:14955
 #, rust-format
 msgid "{count} item saved to Listen Later"
 msgid_plural "{count} items saved to Listen Later"
@@ -1497,58 +1511,58 @@ msgstr[0] "В «Послушать позже» сохранено {count} эл�
 msgstr[1] "В «Послушать позже» сохранено {count} элемента"
 msgstr[2] "В «Послушать позже» сохранено {count} элементов"
 
-#: src/app.rs:14754 src/app.rs:14791 src/app.rs:14802 src/app.rs:16157
+#: src/app.rs:14963 src/app.rs:15000 src/app.rs:15011 src/app.rs:16366
 msgid "Undo"
 msgstr "Отменить"
 
-#: src/app.rs:14758
+#: src/app.rs:14967
 msgid "Already in Listen Later"
 msgstr "Уже есть в «Послушать позже»"
 
-#: src/app.rs:14785
+#: src/app.rs:14994
 msgid "Moved to Inbox"
 msgstr "Перемещено во «Входящие»"
 
-#: src/app.rs:14786
+#: src/app.rs:14995
 msgid "Moved to Up next"
 msgstr "Перемещено в «Далее»"
 
-#: src/app.rs:14787
+#: src/app.rs:14996
 msgid "Marked as done"
 msgstr "Отмечено как готовое"
 
-#: src/app.rs:14801
+#: src/app.rs:15010
 msgid "Removed from Listen Later"
 msgstr "Удалено из «Послушать позже»"
 
-#: src/app.rs:14810
+#: src/app.rs:15019
 msgid "Listen Later restored"
 msgstr "Содержимое «Послушать позже» восстановлено"
 
-#: src/app.rs:14830
+#: src/app.rs:15039
 msgid "View saved"
 msgstr "Вид сохранён"
 
-#: src/app.rs:14832
+#: src/app.rs:15041
 msgid "Couldn't save the view"
 msgstr "Не удалось сохранить вид"
 
-#: src/app.rs:14841
+#: src/app.rs:15050
 msgid "View deleted"
 msgstr "Вид удалён"
 
-#: src/app.rs:14877
+#: src/app.rs:15086
 msgid "Spotify doesn't let apps remove a playlist description, so it was kept"
 msgstr ""
 "Spotify не позволяет приложениям удалять описание плейлиста, поэтому оно "
 "сохранено"
 
-#: src/app.rs:14939 src/app.rs:14958
+#: src/app.rs:15148 src/app.rs:15167
 msgid "Link copied"
 msgstr "Ссылка скопирована"
 
 #. Translators: {count} is a number of song links, always more than one.
-#: src/app.rs:14962
+#: src/app.rs:15171
 #, rust-format
 msgid "{count} link copied"
 msgid_plural "{count} links copied"
@@ -1556,7 +1570,7 @@ msgstr[0] "Скопирована {count} ссылка"
 msgstr[1] "Скопировано {count} ссылки"
 msgstr[2] "Скопировано {count} ссылок"
 
-#: src/app.rs:15349
+#: src/app.rs:15558
 msgid ""
 "Spotify doesn't let apps reorder your playlists, so this order is saved on "
 "this computer"
@@ -1564,122 +1578,122 @@ msgstr ""
 "Spotify не позволяет приложениям менять порядок плейлистов, поэтому этот "
 "порядок сохранён на этом компьютере"
 
-#: src/app.rs:15556
+#: src/app.rs:15765
 msgid "Restarting local playback"
 msgstr "Перезапуск локального воспроизведения"
 
-#: src/app.rs:15592
+#: src/app.rs:15801
 msgid "Local playback needs Spotify Premium"
 msgstr "Для локального воспроизведения нужен Spotify Premium"
 
-#: src/app.rs:15647
+#: src/app.rs:15856
 msgid "Play history cleared"
 msgstr "История прослушивания очищена"
 
-#: src/app.rs:15661
+#: src/app.rs:15870
 msgid "Lyrics cache cleared"
 msgstr "Кэш текстов песен очищен"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15664
+#: src/app.rs:15873
 #, rust-format
 msgid "Couldn't clear the lyrics cache: {error}"
 msgstr "Не удалось очистить кэш текстов песен: {error}"
 
-#: src/app.rs:15674
+#: src/app.rs:15883
 msgid "Skin previews cleared"
 msgstr "Превью скинов очищены"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15678
+#: src/app.rs:15887
 #, rust-format
 msgid "Couldn't clear skin previews: {error}"
 msgstr "Не удалось очистить превью скинов: {error}"
 
 #. Translators: {size} is a size in megabytes, such as 12.5.
-#: src/app.rs:15694
+#: src/app.rs:15903
 #, rust-format
 msgid "Cleared {size} MB of artwork"
 msgstr "Удалено {size} МБ обложек"
 
 #. Translators: {error} is an error message.
-#: src/app.rs:15700
+#: src/app.rs:15909
 #, rust-format
 msgid "Couldn't clear artwork: {error}"
 msgstr "Не удалось удалить обложки: {error}"
 
-#: src/app.rs:15973
+#: src/app.rs:16182
 msgid "Export play history as CSV"
 msgstr "Экспортировать историю прослушивания в CSV"
 
-#: src/app.rs:15975
+#: src/app.rs:16184
 msgid "Export play history as JSON"
 msgstr "Экспортировать историю прослушивания в JSON"
 
-#: src/app.rs:15979
+#: src/app.rs:16188
 msgid "CSV table"
 msgstr "Таблица CSV"
 
-#: src/app.rs:15980
+#: src/app.rs:16189
 msgid "JSON"
 msgstr "JSON"
 
-#: src/app.rs:16133 src/mac_menu.rs:704
+#: src/app.rs:16342 src/mac_menu.rs:704
 msgid "View"
 msgstr "Вид"
 
-#: src/app.rs:16190
+#: src/app.rs:16399
 msgid "The update is installed. Restart your computer to finish it."
 msgstr "Обновление установлено. Перезагрузите компьютер, чтобы завершить его."
 
-#: src/app.rs:17469
+#: src/app.rs:17678
 msgid "Couldn't start playback"
 msgstr "Не удалось начать воспроизведение"
 
-#: src/app.rs:17470
+#: src/app.rs:17679
 msgid "Couldn't pause"
 msgstr "Не удалось поставить на паузу"
 
-#: src/app.rs:17471
+#: src/app.rs:17680
 msgid "Couldn't skip"
 msgstr "Не удалось переключить трек"
 
-#: src/app.rs:17472
+#: src/app.rs:17681
 msgid "Couldn't go back"
 msgstr "Не удалось вернуться назад"
 
-#: src/app.rs:17473
+#: src/app.rs:17682
 msgid "Couldn't seek"
 msgstr "Не удалось перемотать"
 
-#: src/app.rs:17474
+#: src/app.rs:17683
 msgid "Couldn't change the volume"
 msgstr "Не удалось изменить громкость"
 
-#: src/app.rs:17475
+#: src/app.rs:17684
 msgid "Couldn't change shuffle"
 msgstr "Не удалось изменить режим перемешивания"
 
-#: src/app.rs:17476
+#: src/app.rs:17685
 msgid "Couldn't change repeat"
 msgstr "Не удалось изменить режим повтора"
 
-#: src/app.rs:17525
+#: src/app.rs:17734
 msgid ""
 "Spotify is rate limiting requests or having an outage; try again in a moment."
 msgstr ""
 "Spotify ограничивает количество запросов или произошёл сбой. Попробуй ещё "
 "раз чуть позже."
 
-#: src/app.rs:17528
+#: src/app.rs:17737
 msgid "Choose a device from the devices menu first."
 msgstr "Сначала выбери устройство в меню устройств."
 
-#: src/app.rs:17572 src/ui/mod.rs:492
+#: src/app.rs:17781 src/ui/mod.rs:492
 msgid "Spotify won't let this computer play this song right now."
 msgstr "Spotify сейчас не даёт этому компьютеру воспроизвести эту песню."
 
-#: src/app.rs:17579
+#: src/app.rs:17788
 msgid ""
 "No audio output device was found. Connect or enable one, then press play "
 "again."
@@ -1687,16 +1701,16 @@ msgstr ""
 "Устройство вывода звука не найдено. Подключи или включи его, затем снова "
 "нажми «Воспроизвести»."
 
-#: src/app.rs:17593
+#: src/app.rs:17802
 msgid ""
 "Spotify doesn't make this playlist's songs available to third-party apps."
 msgstr "Spotify не открывает треки этого плейлиста сторонним приложениям."
 
-#: src/app.rs:17804
+#: src/app.rs:18013
 msgid "Spotify sign-in expired. Sign in again, then retry the cover upload."
 msgstr "Срок входа в Spotify истёк. Войди снова и повтори загрузку обложки."
 
-#: src/app.rs:17809
+#: src/app.rs:18018
 msgid ""
 "Spotify refused this cover. Check that you own the playlist, then sign in "
 "again to grant image upload permission. If you use your own Client ID, "
@@ -1706,20 +1720,20 @@ msgstr ""
 "войди снова, чтобы разрешить загрузку изображений. Если используешь свой "
 "Client ID, авторизуй его заново и в настройках."
 
-#: src/app.rs:17813
+#: src/app.rs:18022
 msgid "Spotify rejected the image size. Choose a smaller image."
 msgstr ""
 "Spotify отклонил изображение из-за размера. Выбери изображение поменьше."
 
 #. Translators: {error} is an error message.
-#: src/app.rs:17816
+#: src/app.rs:18025
 #, rust-format
 msgid "Couldn't upload the cover: {error}. Try again."
 msgstr "Не удалось загрузить обложку: {error}. Попробуй ещё раз."
 
 #. Translators: Keep {track} unchanged. It is the name of the song,
 #. playlist, album, or artist the radio is based on, not translated.
-#: src/app.rs:29692 src/app/radio.rs:38
+#: src/app.rs:29901 src/app/radio.rs:38
 #, rust-format
 msgid "{track} Radio"
 msgstr "Радио по треку «{track}»"
@@ -2108,7 +2122,7 @@ msgstr "Удалить"
 msgid "Playback settings applied."
 msgstr "Настройки воспроизведения применены."
 
-#: src/ui/settings.rs:1240 src/ui/dialogs.rs:242
+#: src/ui/settings.rs:1240 src/ui/dialogs.rs:299
 msgid "Global shortcuts"
 msgstr "Глобальные сочетания клавиш"
 
@@ -2555,7 +2569,7 @@ msgstr "Очистить тексты"
 msgid "Clear previews"
 msgstr "Очистить превью"
 
-#: src/ui/settings.rs:2432 src/ui/dialogs.rs:186 src/ui/history.rs:65
+#: src/ui/settings.rs:2432 src/ui/dialogs.rs:243 src/ui/history.rs:65
 #: src/ui/stats.rs:61
 msgid "Clear history"
 msgstr "Очистить историю"
@@ -2618,7 +2632,7 @@ msgstr "Создано на Rust, egui, fastframe и librespot. Не связа�
 msgid "Check for updates"
 msgstr "Проверить обновления"
 
-#: src/ui/settings.rs:2520 src/ui/dialogs.rs:199 src/ui/keys.rs:478
+#: src/ui/settings.rs:2520 src/ui/dialogs.rs:256 src/ui/keys.rs:478
 #: src/ui/topbar.rs:515
 msgid "Keyboard shortcuts"
 msgstr "Сочетания клавиш"
@@ -3313,7 +3327,7 @@ msgid "Added songs appear here."
 msgstr "Здесь появятся добавленные треки."
 
 #. Translators: Keep {count} exactly as written. It becomes the number of selected songs.
-#: src/ui/collection.rs:2116
+#: src/ui/collection.rs:2118
 #, rust-format
 msgid "{count} song selected"
 msgid_plural "{count} songs selected"
@@ -3321,27 +3335,27 @@ msgstr[0] "Выбран {count} трек"
 msgstr[1] "Выбрано {count} трека"
 msgstr[2] "Выбрано {count} треков"
 
-#: src/ui/collection.rs:2256
+#: src/ui/collection.rs:2304
 msgid "Copy links"
 msgstr "Скопировать ссылки"
 
-#: src/ui/collection.rs:2269
+#: src/ui/collection.rs:2317
 msgid "Clear selection"
 msgstr "Снять выделение"
 
-#: src/ui/collection.rs:2995 src/ui/home.rs:900 src/ui/stats.rs:729
+#: src/ui/collection.rs:3043 src/ui/home.rs:900 src/ui/stats.rs:729
 msgid "Your top songs"
 msgstr "Твои топ-треки"
 
-#: src/ui/collection.rs:3545
+#: src/ui/collection.rs:3593
 msgid "Collaborative Playlist"
 msgstr "Совместный плейлист"
 
-#: src/ui/collection.rs:3547
+#: src/ui/collection.rs:3595
 msgid "Public Playlist"
 msgstr "Открытый плейлист"
 
-#: src/ui/collection.rs:3556
+#: src/ui/collection.rs:3604
 msgid ""
 "A continuous mix from Spotify with music picked for you and spoken "
 "commentary."
@@ -3349,12 +3363,12 @@ msgstr ""
 "Непрерывный микс от Spotify с подобранной для вас музыкой и голосовыми "
 "комментариями."
 
-#: src/ui/collection.rs:3631
+#: src/ui/collection.rs:3679
 msgid "Save to Your Library"
 msgstr "Сохранить в медиатеке"
 
 #. Translators: {count} is the number of people who saved a playlist.
-#: src/ui/collection.rs:3895
+#: src/ui/collection.rs:3943
 #, rust-format
 msgid "{count} save"
 msgid_plural "{count} saves"
@@ -3364,7 +3378,7 @@ msgstr[2] "{count} сохранений"
 
 #. Translators: {count} is a number of songs and {duration} their total
 #. length, such as "2 hr 13 min".
-#: src/ui/collection.rs:3908
+#: src/ui/collection.rs:3956
 #, rust-format
 msgid "{count} song, {duration}"
 msgid_plural "{count} songs, {duration}"
@@ -3373,19 +3387,19 @@ msgstr[1] "{count} трека, {duration}"
 msgstr[2] "{count} треков, {duration}"
 
 #. Translators: {name} is the name of someone who added songs to the playlist.
-#: src/ui/collection.rs:3978
+#: src/ui/collection.rs:4026
 #, rust-format
 msgid "with {name}"
 msgstr "с {name}"
 
 #. Translators: {first} and {second} are names of people who added songs.
-#: src/ui/collection.rs:3982
+#: src/ui/collection.rs:4030
 #, rust-format
 msgid "with {first} and {second}"
 msgstr "с {first} и {second}"
 
 #. Translators: {count} is how many other people added songs to the playlist.
-#: src/ui/collection.rs:3989
+#: src/ui/collection.rs:4037
 #, rust-format
 msgid "and {count} other"
 msgid_plural "and {count} others"
@@ -3487,29 +3501,34 @@ msgstr "Удалить «{name}»? В течение 90 дней его можн
 msgid "“{name}” will no longer appear in Your Library."
 msgstr "«{name}» больше не будет отображаться в медиатеке."
 
-#: src/ui/dialogs.rs:108 src/ui/dialogs.rs:151 src/ui/dialogs.rs:193
-#: src/ui/dialogs.rs:498 src/ui/dialogs.rs:679 src/ui/login.rs:264
+#: src/ui/dialogs.rs:108 src/ui/dialogs.rs:157 src/ui/dialogs.rs:208
+#: src/ui/dialogs.rs:250 src/ui/dialogs.rs:627 src/ui/dialogs.rs:808
+#: src/ui/login.rs:264
 msgid "Cancel"
 msgstr "Отмена"
 
-#: src/ui/dialogs.rs:124
+#: src/ui/dialogs.rs:124 src/ui/dialogs.rs:173
 msgid "Songs already in this playlist"
 msgstr "Треки уже есть в этом плейлисте"
 
-#: src/ui/dialogs.rs:126
+#: src/ui/dialogs.rs:126 src/ui/dialogs.rs:175
 msgid "Song already in this playlist"
 msgstr "Трек уже есть в этом плейлисте"
 
-#: src/ui/dialogs.rs:143
+#: src/ui/dialogs.rs:149
 msgid "Add anyway"
 msgstr "Всё равно добавить"
 
-#: src/ui/dialogs.rs:160
+#: src/ui/dialogs.rs:198
+msgid "Move anyway"
+msgstr "Всё равно переместить"
+
+#: src/ui/dialogs.rs:217
 msgid "Clear play history?"
 msgstr "Очистить историю прослушивания?"
 
 #. Translators: {count} is a formatted number of plays.
-#: src/ui/dialogs.rs:168
+#: src/ui/dialogs.rs:225
 #, rust-format
 msgid ""
 "This removes the {count} play recorded on this computer. Statistics, streaks "
@@ -3530,15 +3549,15 @@ msgstr[2] ""
 "Статистика, серии и страница «История» начнутся заново. Экспортированные "
 "файлы не изменятся."
 
-#: src/ui/dialogs.rs:249
+#: src/ui/dialogs.rs:306
 msgid "These work while fastify++ is in the background."
 msgstr "Они работают, пока fastify++ в фоне."
 
-#: src/ui/dialogs.rs:275
+#: src/ui/dialogs.rs:332
 msgid "This account cannot play music here"
 msgstr "С этим аккаунтом здесь нельзя слушать музыку"
 
-#: src/ui/dialogs.rs:284
+#: src/ui/dialogs.rs:341
 msgid ""
 "Playback needs Spotify Premium. Free accounts can browse and search, but "
 "cannot play music through fastify++."
@@ -3546,38 +3565,64 @@ msgstr ""
 "Для воспроизведения нужен Spotify Premium. С бесплатным аккаунтом можно "
 "просматривать и искать, но не слушать музыку в fastify++."
 
-#: src/ui/dialogs.rs:293
+#: src/ui/dialogs.rs:350
 msgid "OK"
 msgstr "ОК"
 
-#: src/ui/dialogs.rs:336
+#: src/ui/dialogs.rs:401
 #, rust-format
 msgid "This song is already in “{playlist}”. Add it again?"
 msgstr "Этот трек уже есть в «{playlist}». Добавить ещё раз?"
 
-#: src/ui/dialogs.rs:343
+#: src/ui/dialogs.rs:408
+#, rust-format
+msgid "This song is already in “{playlist}”. Move it anyway?"
+msgstr "Этот трек уже есть в «{playlist}». Всё равно переместить?"
+
+#: src/ui/dialogs.rs:417
 #, rust-format
 msgid "This song is already in “{playlist}”. Add them anyway?"
 msgstr "Этот трек уже есть в «{playlist}». Всё равно добавить их?"
 
+#: src/ui/dialogs.rs:424
+#, rust-format
+msgid "This song is already in “{playlist}”. Move them anyway?"
+msgstr "Этот трек уже есть в «{playlist}». Всё равно переместить их?"
+
 #. Translators: {name} is a song name and {playlist} a playlist name.
-#: src/ui/dialogs.rs:348
+#: src/ui/dialogs.rs:431
 #, rust-format
 msgid "“{name}” is already in “{playlist}”. Add it again?"
 msgstr "«{name}» уже есть в «{playlist}». Добавить ещё раз?"
 
-#: src/ui/dialogs.rs:356
+#: src/ui/dialogs.rs:439
+#, rust-format
+msgid "“{name}” is already in “{playlist}”. Move it anyway?"
+msgstr "«{name}» уже есть в «{playlist}». Всё равно переместить?"
+
+#: src/ui/dialogs.rs:450
 #, rust-format
 msgid "“{name}” is already in “{playlist}”. Add them anyway?"
 msgstr "«{name}» уже есть в «{playlist}». Всё равно добавить их?"
 
-#: src/ui/dialogs.rs:365
+#: src/ui/dialogs.rs:459
+#, rust-format
+msgid "“{name}” is already in “{playlist}”. Move them anyway?"
+msgstr "«{name}» уже есть в «{playlist}». Всё равно переместить их?"
+
+#: src/ui/dialogs.rs:470
 #, rust-format
 msgid "“{first}” and “{second}” are already in “{playlist}”. Add them anyway?"
 msgstr "«{first}» и «{second}» уже есть в «{playlist}». Всё равно добавить их?"
 
+#: src/ui/dialogs.rs:480
+#, rust-format
+msgid "“{first}” and “{second}” are already in “{playlist}”. Move them anyway?"
+msgstr ""
+"«{first}» и «{second}» уже есть в «{playlist}». Всё равно переместить их?"
+
 #. Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
-#: src/ui/dialogs.rs:374
+#: src/ui/dialogs.rs:491
 #, rust-format
 msgid ""
 "“{first}”, “{second}”, and {count} more are already in “{playlist}”. Add "
@@ -3595,17 +3640,36 @@ msgstr[2] ""
 "«{first}», «{second}» и ещё {count} треков уже есть в «{playlist}». Всё "
 "равно добавить их?"
 
-#: src/ui/dialogs.rs:449
+#. Translators: {first} and {second} are song names, {count} is how many more songs are already in the playlist, and {playlist} is a playlist name.
+#: src/ui/dialogs.rs:502
+#, rust-format
+msgid ""
+"“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move "
+"them anyway?"
+msgid_plural ""
+"“{first}”, “{second}”, and {count} more are already in “{playlist}”. Move "
+"them anyway?"
+msgstr[0] ""
+"«{first}», «{second}» и ещё {count} трек уже есть в «{playlist}». Всё "
+"равно переместить их?"
+msgstr[1] ""
+"«{first}», «{second}» и ещё {count} трека уже есть в «{playlist}». Всё "
+"равно переместить их?"
+msgstr[2] ""
+"«{first}», «{second}» и ещё {count} треков уже есть в «{playlist}». Всё "
+"равно переместить их?"
+
+#: src/ui/dialogs.rs:578
 msgid "My playlist"
 msgstr "Мой плейлист"
 
-#: src/ui/dialogs.rs:454 src/ui/dialogs.rs:457 src/ui/dialogs.rs:644
-#: src/ui/dialogs.rs:653
+#: src/ui/dialogs.rs:583 src/ui/dialogs.rs:586 src/ui/dialogs.rs:773
+#: src/ui/dialogs.rs:782
 msgid "Public playlist"
 msgstr "Открытый плейлист"
 
 #. Translators: {count} is the number of songs.
-#: src/ui/dialogs.rs:470
+#: src/ui/dialogs.rs:599
 #, rust-format
 msgid "{count} song will be added."
 msgid_plural "{count} songs will be added."
@@ -3613,47 +3677,47 @@ msgstr[0] "Будет добавлен {count} трек."
 msgstr[1] "Будут добавлены {count} трека."
 msgstr[2] "Будет добавлено {count} треков."
 
-#: src/ui/dialogs.rs:488
+#: src/ui/dialogs.rs:617
 msgid "Create"
 msgstr "Создать"
 
-#: src/ui/dialogs.rs:547
+#: src/ui/dialogs.rs:676
 msgid "Selected playlist cover"
 msgstr "Выбранная обложка плейлиста"
 
-#: src/ui/dialogs.rs:554
+#: src/ui/dialogs.rs:683
 msgid "Current playlist cover"
 msgstr "Текущая обложка плейлиста"
 
-#: src/ui/dialogs.rs:563
+#: src/ui/dialogs.rs:692
 msgid "Uploading cover…"
 msgstr "Загрузка обложки…"
 
-#: src/ui/dialogs.rs:565
+#: src/ui/dialogs.rs:694
 msgid "Choosing cover…"
 msgstr "Выбор обложки…"
 
-#: src/ui/dialogs.rs:571
+#: src/ui/dialogs.rs:700
 msgid "Change cover"
 msgstr "Изменить обложку"
 
-#: src/ui/dialogs.rs:580
+#: src/ui/dialogs.rs:709
 msgid "Upload cover"
 msgstr "Загрузить обложку"
 
-#: src/ui/dialogs.rs:606
+#: src/ui/dialogs.rs:735
 msgid "Playlist name"
 msgstr "Название плейлиста"
 
-#: src/ui/dialogs.rs:612
+#: src/ui/dialogs.rs:741
 msgid "Description"
 msgstr "Описание"
 
-#: src/ui/dialogs.rs:627
+#: src/ui/dialogs.rs:756
 msgid "Optional description"
 msgstr "Описание (необязательно)"
 
-#: src/ui/dialogs.rs:669
+#: src/ui/dialogs.rs:798
 msgid "Save"
 msgstr "Сохранить"
 

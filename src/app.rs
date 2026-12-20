@@ -15,7 +15,7 @@ use crate::api::models::{
 };
 use crate::backend::{
     ApiRequest, ApiResponse, AuthStatus, Backend, Command, Event, LocalPlayback, LyricsRequest,
-    PLAYLIST_PAGE_SIZE, PlaylistCacheRows, RecentsFor, RemoteAction, Waker,
+    MoveOutcome, PLAYLIST_PAGE_SIZE, PlaylistCacheRows, RecentsFor, RemoteAction, Waker,
 };
 use crate::i18n::{Locale, gettext, ngettext};
 use crate::model::QueueTab;
@@ -4292,7 +4292,13 @@ impl App {
         self.uploaded_covers.clear();
         // Questions about the signed-out account's playlists go with it.
         self.duplicate_prompts.clear();
-        if matches!(self.dialog, Some(Dialog::ConfirmPlaylistDuplicates { .. })) {
+        if matches!(
+            self.dialog,
+            Some(
+                Dialog::ConfirmPlaylistDuplicates { .. }
+                    | Dialog::ConfirmMovePlaylistDuplicates { .. }
+            )
+        ) {
             self.dialog = None;
         }
         // Pages still on their way belong to the signed-out account's load.
@@ -9998,6 +10004,81 @@ impl App {
                     }
                 }
             }
+            ApiResponse::PlaylistMoved {
+                source_id,
+                target_id,
+                target_name,
+                items,
+                optimistic,
+                result,
+            } => {
+                self.playlist_busy = false;
+                if optimistic {
+                    for id in [&source_id, &target_id] {
+                        if let Some(page) = self.playlist_pages.get_mut(id) {
+                            page.pending_writes = page.pending_writes.saturating_sub(1);
+                        }
+                    }
+                }
+                match result {
+                    Ok(MoveOutcome::Moved) => {
+                        if !optimistic {
+                            for item in &items {
+                                if let PlayableItem::Track(track) = item {
+                                    self.remember_track_recording(track);
+                                }
+                            }
+                            let uris: Vec<String> =
+                                items.iter().map(|item| item.uri().to_string()).collect();
+                            self.apply_playlist_add_locally(&target_id, &items, None);
+                            self.apply_playlist_removal_locally(&source_id, &uris);
+                        }
+                        self.toast_playlist_change(&target_id, format!("Moved to {target_name}"));
+                        // Reconcile each page's metadata in the background, as a
+                        // regular playlist edit answer does.
+                        for id in [source_id, target_id] {
+                            self.checkpoint_playlist_cache(&id);
+                            if let Some(page) = self.playlist_pages.get(&id) {
+                                let generation = page.generation;
+                                self.backend.api(ApiRequest::Playlist { id, generation });
+                            }
+                        }
+                    }
+                    Ok(MoveOutcome::Duplicates(duplicate_uris)) => {
+                        self.confirm_duplicates(Dialog::ConfirmMovePlaylistDuplicates {
+                            source_id,
+                            target_id,
+                            target_name,
+                            items,
+                            duplicate_uris,
+                        });
+                    }
+                    Err(error) => {
+                        self.toast_error(
+                            // Translators: {error} is an error message.
+                            gettext(self.locale, "Couldn't move the songs: {error}")
+                                .replace("{error}", &error.to_string()),
+                        );
+                        for id in [&source_id, &target_id] {
+                            if let Some(page) = self.playlist_pages.get_mut(id) {
+                                page.optimistic_snapshot = None;
+                                page.snapshot_rechecks = 0;
+                                page.snapshot_recheck_at = None;
+                            }
+                            if optimistic {
+                                self.load_playlist_items_at(id, 0);
+                            }
+                            if let Some(page) = self.playlist_pages.get(id) {
+                                let generation = page.generation;
+                                self.backend.api(ApiRequest::Playlist {
+                                    id: id.clone(),
+                                    generation,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
             ApiResponse::PlaylistFollowChanged {
                 id,
                 followed,
@@ -13406,6 +13487,26 @@ impl App {
             .collect()
     }
 
+    /// Whether `Move to playlist` can take these songs out of a playlist by
+    /// URI: no moved song is held more than once among the rows loaded from
+    /// the start, since a URI removal would take its other copies too.
+    pub fn can_move_from_playlist(&self, playlist_id: &str, uris: &[String]) -> bool {
+        let Some(page) = self.playlist_pages.get(playlist_id) else {
+            return false;
+        };
+        if page.items.base_offset != 0 {
+            return false;
+        }
+        !uris.iter().any(|uri| {
+            page.items
+                .items
+                .iter()
+                .filter(|row| row.playable().is_some_and(|item| item.uri() == uri))
+                .count()
+                > 1
+        })
+    }
+
     /// Removes exactly `rows` from the screen now and from Spotify through
     /// the session; the answer is the usual playlist change.
     fn remove_playlist_rows(
@@ -13499,6 +13600,46 @@ impl App {
         }
     }
 
+    /// Moves `items` from one editable playlist to another. An optimistic
+    /// move shows the rows in the target and takes them out of the source at
+    /// once; a move waiting for Spotify's duplicate check only sends the
+    /// request, and its answer applies the same change.
+    fn start_playlist_move(
+        &mut self,
+        source_id: String,
+        target_id: String,
+        target_name: String,
+        items: Vec<PlayableItem>,
+        force: bool,
+        optimistic: bool,
+    ) {
+        if source_id == target_id || items.is_empty() {
+            return;
+        }
+        if optimistic {
+            for item in &items {
+                if let PlayableItem::Track(track) = item {
+                    self.remember_track_recording(track);
+                }
+            }
+            let uris: Vec<String> = items.iter().map(|item| item.uri().to_string()).collect();
+            self.prepare_playlist_mutation(&target_id);
+            self.apply_playlist_add_locally(&target_id, &items, None);
+            self.prepare_playlist_mutation(&source_id);
+            self.apply_playlist_removal_locally(&source_id, &uris);
+            self.toast_playlist_change(&target_id, format!("Moved to {target_name}"));
+        }
+        self.playlist_busy = true;
+        self.backend.api(ApiRequest::MoveToPlaylist {
+            source_id,
+            target_id,
+            target_name,
+            items,
+            force,
+            optimistic,
+        });
+    }
+
     /// Asks before adding songs a playlist already holds. A dialog still
     /// open, such as an earlier question or New playlist, is finished first;
     /// this one follows it.
@@ -13528,12 +13669,33 @@ impl App {
         }
 
         self.prepare_playlist_mutation(&playlist_id);
+        self.apply_playlist_add_locally(&playlist_id, &items, position);
+        self.toast_playlist_change(&playlist_id, format!("Added to {playlist_name}"));
+        self.backend.api(ApiRequest::AddToPlaylist {
+            playlist_id,
+            playlist_name,
+            uris: items.iter().map(|item| item.uri().to_string()).collect(),
+            position,
+        });
+    }
+
+    /// Shows `items` at the end (or at `position`) of a playlist's loaded
+    /// rows and raises its counts, without sending or announcing the write.
+    fn apply_playlist_add_locally(
+        &mut self,
+        playlist_id: &str,
+        items: &[PlayableItem],
+        position: Option<u32>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
         let added = items.len().try_into().unwrap_or(u32::MAX);
         let added_by = self.user_id().map(|id| UserRef {
             id: Some(id.to_string()),
         });
         let added_at = Some(jiff::Timestamp::now().to_string());
-        if let Some(page) = self.playlist_pages.get_mut(&playlist_id) {
+        if let Some(page) = self.playlist_pages.get_mut(playlist_id) {
             let current_total = page.items.total.unwrap_or_else(|| {
                 page.items
                     .base_offset
@@ -13542,7 +13704,7 @@ impl App {
             let at = position.unwrap_or(current_total);
             let start = page.items.base_offset;
             let end = start.saturating_add(page.items.items.len() as u32);
-            for item in &items {
+            for item in items {
                 page.local_additions.insert(item.uri().to_string());
             }
             if page.items.loaded_once && (start..=end).contains(&at) {
@@ -13581,14 +13743,31 @@ impl App {
         {
             increase_playlist_total(playlist, added);
         }
+    }
 
-        self.toast_playlist_change(&playlist_id, format!("Added to {playlist_name}"));
-        self.backend.api(ApiRequest::AddToPlaylist {
-            playlist_id,
-            playlist_name,
-            uris: items.iter().map(|item| item.uri().to_string()).collect(),
-            position,
-        });
+    /// Takes rows with these URIs out of a playlist's loaded page and lowers
+    /// its counts, without sending or announcing the write.
+    fn apply_playlist_removal_locally(&mut self, playlist_id: &str, uris: &[String]) {
+        if let Some(page) = self.playlist_pages.get_mut(playlist_id) {
+            page.local_additions
+                .retain(|uri| !uris.iter().any(|removed| removed == uri));
+            let before = page.items.items.len();
+            page.items.retain(|item| {
+                item.playable()
+                    .is_none_or(|playable| !uris.iter().any(|uri| uri == playable.uri()))
+            });
+            let removed = (before - page.items.items.len()) as u32;
+            page.items.total = page.items.total.map(|total| total.saturating_sub(removed));
+            page.items.next_offset = page
+                .items
+                .next_offset
+                .map(|offset| offset.saturating_sub(removed));
+            if let Loadable::Loaded(playlist) = &mut page.playlist
+                && let Some(count) = playlist.items_count.as_mut().or(playlist.tracks.as_mut())
+            {
+                count.total = count.total.saturating_sub(removed);
+            }
+        }
     }
 
     /// Appends the songs linked in pasted text to an editable playlist.
@@ -14528,6 +14707,56 @@ impl App {
                 self.dialog = self.duplicate_prompts.pop_front();
                 self.add_to_playlist_now(playlist_id, playlist_name, items, position);
             }
+            Action::MoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items,
+            } => {
+                if source_id == target_id || items.is_empty() {
+                    return;
+                }
+                match self.local_playlist_duplicates(&target_id, &items) {
+                    Some(duplicates) if duplicates.is_empty() => {
+                        self.start_playlist_move(
+                            source_id,
+                            target_id,
+                            target_name,
+                            items,
+                            true,
+                            true,
+                        );
+                    }
+                    Some(duplicate_uris) => {
+                        self.confirm_duplicates(Dialog::ConfirmMovePlaylistDuplicates {
+                            source_id,
+                            target_id,
+                            target_name,
+                            items,
+                            duplicate_uris,
+                        });
+                    }
+                    None => {
+                        self.start_playlist_move(
+                            source_id,
+                            target_id,
+                            target_name,
+                            items,
+                            false,
+                            false,
+                        );
+                    }
+                }
+            }
+            Action::ConfirmMoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items,
+            } => {
+                self.dialog = self.duplicate_prompts.pop_front();
+                self.start_playlist_move(source_id, target_id, target_name, items, true, true);
+            }
             Action::UpdatePlaylists { item, add, remove } => {
                 let item = *item;
                 let uris = vec![item.uri().to_string()];
@@ -14563,27 +14792,7 @@ impl App {
                     .and_then(|page| page.playlist.get())
                     .and_then(|playlist| playlist.snapshot_id.clone());
                 self.prepare_playlist_mutation(&playlist_id);
-                if let Some(page) = self.playlist_pages.get_mut(&playlist_id) {
-                    page.local_additions
-                        .retain(|uri| !uris.iter().any(|removed| removed == uri));
-                    let before = page.items.items.len();
-                    page.items.retain(|item| {
-                        item.playable()
-                            .is_none_or(|playable| !uris.iter().any(|uri| uri == playable.uri()))
-                    });
-                    let removed = (before - page.items.items.len()) as u32;
-                    page.items.total = page.items.total.map(|total| total.saturating_sub(removed));
-                    page.items.next_offset = page
-                        .items
-                        .next_offset
-                        .map(|offset| offset.saturating_sub(removed));
-                    if let Loadable::Loaded(playlist) = &mut page.playlist
-                        && let Some(count) =
-                            playlist.items_count.as_mut().or(playlist.tracks.as_mut())
-                    {
-                        count.total = count.total.saturating_sub(removed);
-                    }
-                }
+                self.apply_playlist_removal_locally(&playlist_id, &uris);
                 self.toast_playlist_removal(&playlist_id, name, kept);
                 self.playlist_busy = true;
                 self.backend.api(ApiRequest::RemoveFromPlaylist {
@@ -34540,6 +34749,427 @@ mod tests {
     }
 
     #[test]
+    fn moving_a_song_between_loaded_playlists_shows_the_move_and_sends_it() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        playlist_page_with_rows(
+            &mut app,
+            "from",
+            "Road trip",
+            &["spotify:track:keep", "spotify:track:a"],
+        );
+        playlist_page_with_rows(&mut app, "to", "Night drive", &["spotify:track:c"]);
+        app.library.playlists = Loadable::Loaded(vec![
+            Playlist {
+                id: "from".into(),
+                name: "Road trip".into(),
+                items_count: Some(TrackCount { total: 2 }),
+                ..Default::default()
+            },
+            Playlist {
+                id: "to".into(),
+                name: "Night drive".into(),
+                items_count: Some(TrackCount { total: 1 }),
+                ..Default::default()
+            },
+        ]);
+        let item = cached_playlist_row("spotify:track:a")
+            .playable()
+            .unwrap()
+            .clone();
+
+        app.apply(
+            Action::MoveToPlaylist {
+                source_id: "from".into(),
+                target_id: "to".into(),
+                target_name: "Night drive".into(),
+                items: vec![item.clone()],
+            },
+            &ctx,
+        );
+
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:keep"]);
+        assert_eq!(
+            page_row_uris(&app, "to"),
+            ["spotify:track:c", "spotify:track:a"]
+        );
+        assert_eq!(app.playlist_pages["from"].items.total, Some(1));
+        assert_eq!(app.playlist_pages["to"].items.total, Some(2));
+        assert_eq!(
+            app.playlist_pages["from"]
+                .playlist
+                .get()
+                .unwrap()
+                .items_count
+                .as_ref()
+                .unwrap()
+                .total,
+            1
+        );
+        assert_eq!(
+            app.playlist_pages["to"]
+                .playlist
+                .get()
+                .unwrap()
+                .items_count
+                .as_ref()
+                .unwrap()
+                .total,
+            2
+        );
+        assert_eq!(app.playlist_pages["from"].pending_writes, 1);
+        assert_eq!(app.playlist_pages["to"].pending_writes, 1);
+        assert!(app.playlist_busy);
+
+        let toast = app.toasts.last().expect("a move confirmation");
+        assert_eq!(toast.message, "Moved to Night drive");
+        assert_eq!(toast.image.as_deref(), Some("https://img/to"));
+        let action = toast.action.as_ref().expect("a View button");
+        assert_eq!(action.label, "View");
+        assert!(matches!(
+            action.action,
+            Action::Open(Page::Playlist(ref id)) if id == "to"
+        ));
+
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            sent.as_slice(),
+            [ApiRequest::MoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items: moved,
+                force: true,
+                optimistic: true,
+            }] if source_id == "from"
+                && target_id == "to"
+                && target_name == "Night drive"
+                && moved == &vec![item.clone()]
+        ));
+
+        app.handle_api(ApiResponse::PlaylistMoved {
+            source_id: "from".into(),
+            target_id: "to".into(),
+            target_name: "Night drive".into(),
+            items: vec![item],
+            optimistic: true,
+            result: Ok(MoveOutcome::Moved),
+        });
+        assert!(!app.playlist_busy);
+        assert_eq!(app.playlist_pages["from"].pending_writes, 0);
+        assert_eq!(app.playlist_pages["to"].pending_writes, 0);
+        assert_eq!(app.toasts.len(), 1, "the answer refreshes the same card");
+        assert_eq!(app.toasts[0].message, "Moved to Night drive");
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:keep"]);
+        assert_eq!(
+            page_row_uris(&app, "to"),
+            ["spotify:track:c", "spotify:track:a"]
+        );
+    }
+
+    #[test]
+    fn moving_a_song_to_a_playlist_that_holds_it_asks_first() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_page_with_rows(
+            &mut app,
+            "from",
+            "Road trip",
+            &["spotify:track:honey", "spotify:track:other"],
+        );
+        playlist_page_with_rows(&mut app, "to", "Night drive", &["spotify:track:honey"]);
+        let honey = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+
+        app.apply(
+            Action::MoveToPlaylist {
+                source_id: "from".into(),
+                target_id: "to".into(),
+                target_name: "Night drive".into(),
+                items: vec![honey.clone()],
+            },
+            &ctx,
+        );
+
+        assert!(!app.playlist_busy, "there is no Spotify scan to wait for");
+        assert!(app.backend.take_playlist_add_requests().is_empty());
+        assert_eq!(page_row_uris(&app, "from").len(), 2);
+        assert_eq!(page_row_uris(&app, "to"), ["spotify:track:honey"]);
+        let Some(Dialog::ConfirmMovePlaylistDuplicates {
+            source_id,
+            target_id,
+            target_name,
+            items,
+            duplicate_uris,
+        }) = app.dialog.take()
+        else {
+            panic!("moving a song the target holds asks first");
+        };
+        assert_eq!(source_id, "from");
+        assert_eq!(target_id, "to");
+        assert_eq!(target_name, "Night drive");
+        assert_eq!(items, vec![honey.clone()]);
+        assert_eq!(duplicate_uris, ["spotify:track:honey"]);
+
+        app.apply(
+            Action::ConfirmMoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items,
+            },
+            &ctx,
+        );
+        assert!(app.dialog.is_none());
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:other"]);
+        assert_eq!(
+            page_row_uris(&app, "to"),
+            ["spotify:track:honey", "spotify:track:honey"]
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            sent.as_slice(),
+            [ApiRequest::MoveToPlaylist {
+                force: true,
+                optimistic: true,
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn moving_to_an_unloaded_playlist_waits_for_the_duplicate_check() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_page_with_rows(&mut app, "from", "Road trip", &["spotify:track:honey"]);
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "to".into(),
+            name: "Night drive".into(),
+            images: vec![Image {
+                url: "https://img/to".into(),
+                width: Some(300),
+                height: Some(300),
+            }],
+            items_count: Some(TrackCount { total: 0 }),
+            ..Default::default()
+        }]);
+        let honey = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+
+        app.apply(
+            Action::MoveToPlaylist {
+                source_id: "from".into(),
+                target_id: "to".into(),
+                target_name: "Night drive".into(),
+                items: vec![honey.clone()],
+            },
+            &ctx,
+        );
+
+        assert!(app.playlist_busy);
+        assert!(app.dialog.is_none());
+        assert!(app.toasts.is_empty());
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:honey"]);
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            sent.as_slice(),
+            [ApiRequest::MoveToPlaylist {
+                source_id,
+                target_id,
+                force: false,
+                optimistic: false,
+                ..
+            }] if source_id == "from" && target_id == "to"
+        ));
+
+        app.handle_api(ApiResponse::PlaylistMoved {
+            source_id: "from".into(),
+            target_id: "to".into(),
+            target_name: "Night drive".into(),
+            items: vec![honey.clone()],
+            optimistic: false,
+            result: Ok(MoveOutcome::Duplicates(vec!["spotify:track:honey".into()])),
+        });
+        assert!(!app.playlist_busy);
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:honey"]);
+        let Some(Dialog::ConfirmMovePlaylistDuplicates {
+            source_id,
+            target_id,
+            target_name,
+            items,
+            duplicate_uris,
+        }) = app.dialog.take()
+        else {
+            panic!("the target already holds the song");
+        };
+        assert_eq!(duplicate_uris, ["spotify:track:honey"]);
+
+        app.apply(
+            Action::ConfirmMoveToPlaylist {
+                source_id,
+                target_id,
+                target_name,
+                items,
+            },
+            &ctx,
+        );
+        assert!(page_row_uris(&app, "from").is_empty());
+        assert_eq!(
+            app.library.playlists.get().unwrap()[0].items_count,
+            Some(TrackCount { total: 1 }),
+            "the target count follows the optimistic move"
+        );
+        let sent = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            sent.as_slice(),
+            [ApiRequest::MoveToPlaylist {
+                force: true,
+                optimistic: true,
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn a_checked_move_applies_when_spotify_confirms_it() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_page_with_rows(&mut app, "from", "Road trip", &["spotify:track:honey"]);
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "to".into(),
+            name: "Night drive".into(),
+            images: vec![Image {
+                url: "https://img/to".into(),
+                width: Some(300),
+                height: Some(300),
+            }],
+            items_count: Some(TrackCount { total: 0 }),
+            ..Default::default()
+        }]);
+        let honey = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+
+        app.apply(
+            Action::MoveToPlaylist {
+                source_id: "from".into(),
+                target_id: "to".into(),
+                target_name: "Night drive".into(),
+                items: vec![honey.clone()],
+            },
+            &ctx,
+        );
+        assert_eq!(page_row_uris(&app, "from"), ["spotify:track:honey"]);
+
+        app.handle_api(ApiResponse::PlaylistMoved {
+            source_id: "from".into(),
+            target_id: "to".into(),
+            target_name: "Night drive".into(),
+            items: vec![honey],
+            optimistic: false,
+            result: Ok(MoveOutcome::Moved),
+        });
+        assert!(!app.playlist_busy);
+        assert!(page_row_uris(&app, "from").is_empty());
+        assert_eq!(
+            app.library.playlists.get().unwrap()[0].items_count,
+            Some(TrackCount { total: 1 })
+        );
+        let toast = app.toasts.last().expect("the confirmed move");
+        assert_eq!(toast.message, "Moved to Night drive");
+        assert_eq!(toast.image.as_deref(), Some("https://img/to"));
+    }
+
+    #[test]
+    fn a_failed_move_reloads_both_playlists() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_page_with_rows(&mut app, "from", "Road trip", &["spotify:track:a"]);
+        playlist_page_with_rows(&mut app, "to", "Night drive", &["spotify:track:c"]);
+        let item = cached_playlist_row("spotify:track:a")
+            .playable()
+            .unwrap()
+            .clone();
+        app.apply(
+            Action::MoveToPlaylist {
+                source_id: "from".into(),
+                target_id: "to".into(),
+                target_name: "Night drive".into(),
+                items: vec![item.clone()],
+            },
+            &ctx,
+        );
+        assert!(page_row_uris(&app, "from").is_empty());
+
+        app.handle_api(ApiResponse::PlaylistMoved {
+            source_id: "from".into(),
+            target_id: "to".into(),
+            target_name: "Night drive".into(),
+            items: vec![item],
+            optimistic: true,
+            result: Err(crate::api::ApiError::Status {
+                status: 500,
+                message: "boom".into(),
+            }),
+        });
+
+        assert!(!app.playlist_busy);
+        assert_eq!(app.playlist_pages["from"].pending_writes, 0);
+        assert_eq!(app.playlist_pages["to"].pending_writes, 0);
+        let toast = app.toasts.last().expect("an error toast");
+        assert_eq!(toast.kind, ToastKind::Error);
+        assert_eq!(toast.message, "Couldn't move the songs: boom");
+        assert!(app.playlist_pages["from"].items.loading);
+        assert!(app.playlist_pages["to"].items.loading);
+        let reloads = app.backend.take_playlist_item_requests();
+        assert_eq!(
+            reloads
+                .iter()
+                .map(|(id, offset, _)| (id.as_str(), *offset))
+                .collect::<Vec<_>>(),
+            [("from", 0), ("to", 0)]
+        );
+    }
+
+    #[test]
+    fn a_song_with_repeated_copies_stays_out_of_move_to_playlist() {
+        let mut app = headless_app();
+        playlist_page_with_rows(
+            &mut app,
+            "edit",
+            "Night drive",
+            &[
+                "spotify:track:twice",
+                "spotify:track:once",
+                "spotify:track:twice",
+            ],
+        );
+        assert!(!app.can_move_from_playlist("edit", &["spotify:track:twice".into()]));
+        assert!(app.can_move_from_playlist("edit", &["spotify:track:once".into()]));
+        assert!(!app.can_move_from_playlist("missing", &["spotify:track:once".into()]));
+        app.playlist_pages
+            .get_mut("edit")
+            .unwrap()
+            .items
+            .base_offset = 10;
+        assert!(!app.can_move_from_playlist("edit", &["spotify:track:once".into()]));
+    }
+
+    #[test]
     fn listen_later_capture_triage_and_undo_restore() {
         let ctx = egui::Context::default();
         let mut app = headless_app();
@@ -35530,12 +36160,45 @@ mod tests {
     }
 
     fn row_uris(app: &App) -> Vec<String> {
-        app.playlist_pages["edit"]
+        page_row_uris(app, "edit")
+    }
+
+    fn page_row_uris(app: &App, playlist_id: &str) -> Vec<String> {
+        app.playlist_pages[playlist_id]
             .items
             .items
             .iter()
             .map(|row| row.playable().unwrap().uri().to_string())
             .collect()
+    }
+
+    fn playlist_page_with_rows(app: &mut App, id: &str, name: &str, uris: &[&str]) {
+        let mut items = PagedList::default();
+        items.restore_cached(
+            uris.iter().map(|uri| cached_playlist_row(uri)).collect(),
+            uris.len() as u32,
+            None,
+        );
+        app.playlist_pages.insert(
+            id.into(),
+            PlaylistPage {
+                items,
+                playlist: Loadable::Loaded(Playlist {
+                    id: id.into(),
+                    name: name.into(),
+                    images: vec![Image {
+                        url: format!("https://img/{id}"),
+                        width: Some(300),
+                        height: Some(300),
+                    }],
+                    items_count: Some(TrackCount {
+                        total: uris.len() as u32,
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
     }
 
     fn local_track(uri: &str) -> PlayableItem {

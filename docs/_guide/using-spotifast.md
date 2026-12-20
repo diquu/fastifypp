@@ -149,8 +149,9 @@ playlist or reorder its entries. Only the list under the pointer scrolls.
 While songs are selected in a playlist, album or Liked Songs, an action bar
 floats at the bottom of the list and names how many songs are selected. It
 offers **Play**, **Play next**, **Add to queue**, **Save to Liked Songs** or
-**Remove from Liked Songs**, **Add to playlist**, **Remove from this
-playlist** in a playlist you can edit, **Copy links**, and **Clear
+**Remove from Liked Songs**, **Add to playlist**, **Move to playlist** in a
+playlist you can edit, **Remove from this playlist** in a playlist you can
+edit, **Copy links**, and **Clear
 selection**. Hover an icon to see its name. **Play next** is available only
 while playback on this computer can reorder the queue, and **Add to queue**
 needs at least one song Spotify can queue. `Esc` also clears the selection.
@@ -174,6 +175,9 @@ playlist edit confirms with the playlist's cover and a **View** button that
 opens it. Removing songs from a playlist confirms with its cover and an
 **Undo** button that puts the rows back at their old positions; reordering,
 sorting and removing duplicates confirm with the cover and **View** too.
+**Move to playlist** reuses the picker without the current playlist: picking
+one moves the songs there and confirms with its cover and **View**. Songs
+already in the destination ask before being moved anyway.
 
 ## Listen Later
 
@@ -233,11 +237,13 @@ songs; it never falls back to the unfiltered playlist in that case. Clearing
 the filter restores the original view. Existing Shuffle behavior is unchanged.
 
 Right-clicking a song in an editable playlist offers **Remove from this
-playlist** even when the list is sorted or filtered, since removal does not
-depend on position. **Move up**, **Move down**, and drag-reorder stay on the
-default order, where the rows on screen match the order saved on Spotify.
-Right-clicking the playing song in the player bar offers the same removal
-while it plays from a playlist you can edit.
+playlist** and **Move to playlist** even when the list is sorted or filtered,
+since neither depends on position. **Move up**, **Move down**, and
+drag-reorder stay on the default order, where the rows on screen match the
+order saved on Spotify. A song the playlist already shows twice stays out of
+moving, so the source copy stays unambiguous. Right-clicking the playing song
+in the player bar offers the same removal and move options while it plays
+from a playlist you can edit.
 
 ## Viewing cover artwork
 
