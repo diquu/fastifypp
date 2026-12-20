@@ -714,6 +714,9 @@ pub fn populate(app: &mut App) {
         episodes: Some(page((0..4).map(|index| episode(index, 1)).collect())),
     });
     app.settings.search_history = vec!["Khruangbin".into(), "ambient".into(), "Rework".into()];
+    // Keep the palette's Recent searches in step with the history above.
+    app.prefs
+        .set_recent_searches(app.settings.search_history.iter().cloned());
 
     // Playback: a remote speaker is playing the second playlist.
     app.queue = Loadable::Loaded(Queue {
@@ -1663,16 +1666,33 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
                 app.open(Page::Settings);
                 app.winamp.demo_settings_filter = Some("Discord".into());
             }
-            // The command palette, empty and with a query typed.
+            // The command palette with recent commands and searches, with
+            // a query typed, browsing the playlists, and with no matches.
             "palette" => {
                 app.palette_open = true;
                 app.palette_query.clear();
                 app.palette_selected = 0;
+                app.palette_path.clear();
+                app.prefs.remember_command("play.toggle");
+                app.prefs.remember_command("go.liked");
             }
             "palette-filtered" => {
                 app.palette_open = true;
                 app.palette_query = "lyrics".into();
                 app.palette_selected = 0;
+                app.palette_path.clear();
+            }
+            "palette-playlists" => {
+                app.palette_open = true;
+                app.palette_query.clear();
+                app.palette_selected = 0;
+                app.palette_path = vec![crate::ui::palette::PalettePage::Playlists];
+            }
+            "palette-empty" => {
+                app.palette_open = true;
+                app.palette_query = "zzzz".into();
+                app.palette_selected = 0;
+                app.palette_path.clear();
             }
             // The update window of a copy that can't update itself, for
             // each way fastify++ is installed.
@@ -10077,7 +10097,22 @@ mod tests {
         }
         app.palette_open = true;
         frame(&ctx, &mut app);
+        for page in [
+            crate::ui::palette::PalettePage::Playlists,
+            crate::ui::palette::PalettePage::Albums,
+            crate::ui::palette::PalettePage::Artists,
+            crate::ui::palette::PalettePage::Podcasts,
+            crate::ui::palette::PalettePage::Episodes,
+        ] {
+            app.palette_path = vec![page];
+            app.palette_query.clear();
+            frame(&ctx, &mut app);
+        }
+        app.palette_path.clear();
+        app.palette_query = "zzzz".into();
+        frame(&ctx, &mut app);
         app.palette_open = false;
+        app.palette_query.clear();
         app.settings.sidebar_visible = false;
         frame(&ctx, &mut app);
         app.settings.sidebar_visible = true;

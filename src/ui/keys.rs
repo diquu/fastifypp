@@ -1,6 +1,7 @@
 //! Keyboard shortcuts.
 
 use std::borrow::Cow;
+use std::time::{Duration, Instant};
 
 use egui::{Key, Modifiers};
 
@@ -48,6 +49,7 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     // control playback; a text field uses those keys for typing and moving
     // its caret.
     let editing_text = ctx.text_edit_focused();
+    handle_chords(app, ctx, editing_text);
     let songs_picked = app.picked_rows(app.page()).is_some();
     let mut actions = Vec::new();
     ctx.input_mut(|input| {
@@ -213,6 +215,94 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         } else if app.lyrics_fullscreen.is_some() {
             app.actions.push(Action::SetLyricsFullscreen(false));
         }
+    }
+}
+
+/// How long a `g` waits for the second key of its chord.
+const CHORD_TIMEOUT: Duration = Duration::from_millis(1500);
+
+/// What a second key does after `g`.
+fn chord_action(key: Key) -> Option<Action> {
+    Some(match key {
+        Key::H => Action::Open(Page::Home),
+        Key::S => Action::FocusSearch,
+        Key::L => Action::Open(Page::LikedSongs),
+        Key::R => Action::Open(Page::History),
+        Key::T => Action::Open(Page::Stats),
+        Key::P => Action::Open(Page::Settings),
+        _ => return None,
+    })
+}
+
+/// Handles the `g` chords: g h Home, g s Search, g l Liked Songs, g r
+/// History, g t Statistics, g p Settings. A second key that is not one of
+/// them cancels the chord and still reaches the shortcut it belongs to;
+/// Escape only cancels it.
+fn handle_chords(app: &mut App, ctx: &egui::Context, editing_text: bool) {
+    if editing_text || app.dialog.is_some() {
+        app.chord_pending = None;
+        return;
+    }
+    if app
+        .chord_pending
+        .is_some_and(|started| started.elapsed() >= CHORD_TIMEOUT)
+    {
+        app.chord_pending = None;
+    }
+    let mut pending = app.chord_pending;
+    let mut started_at = None;
+    let mut actions = Vec::new();
+    ctx.input_mut(|input| {
+        input.events.retain(|event| {
+            let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            if pending.is_some() {
+                if modifiers.is_none() {
+                    if *key == Key::Escape {
+                        pending = None;
+                        return false;
+                    }
+                    if *key == Key::G {
+                        let now = Instant::now();
+                        pending = Some(now);
+                        started_at = Some(now);
+                        return false;
+                    }
+                    if let Some(action) = chord_action(*key) {
+                        actions.push(action);
+                        pending = None;
+                        return false;
+                    }
+                }
+                // Not a chord key: the pending `g` is dropped and the key
+                // keeps its ordinary shortcut.
+                pending = None;
+                return true;
+            }
+            if *key == Key::G && modifiers.is_none() {
+                let now = Instant::now();
+                pending = Some(now);
+                started_at = Some(now);
+                return false;
+            }
+            true
+        });
+    });
+    if !actions.is_empty() {
+        app.actions.extend(actions);
+        pending = None;
+    }
+    app.chord_pending = pending;
+    if let Some(started) = started_at {
+        let remaining = CHORD_TIMEOUT.saturating_sub(started.elapsed());
+        ctx.request_repaint_after(remaining.max(Duration::from_millis(1)));
     }
 }
 
@@ -388,6 +478,18 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             gettext(locale, "Close the window"),
         ),
         (keys(QUIT_SHORTCUT), gettext(locale, "Quit")),
+        (keys("J"), gettext(locale, "Move down")),
+        (keys("K"), gettext(locale, "Move up")),
+        (
+            keys("Shift+J  /  Shift+K"),
+            gettext(locale, "Song list: extend or shrink the selection"),
+        ),
+        (keys("g  h"), gettext(locale, "Home")),
+        (keys("g  s"), gettext(locale, "Search")),
+        (keys("g  l"), gettext(locale, "Liked Songs")),
+        (keys("g  r"), gettext(locale, "History")),
+        (keys("g  t"), gettext(locale, "Statistics")),
+        (keys("g  p"), gettext(locale, "Settings")),
     ]
 }
 
@@ -1127,5 +1229,134 @@ mod tests {
             )),
             "a disabled page must not swallow Page Down"
         );
+    }
+
+    #[test]
+    fn g_chords_reach_pages_and_unmatched_second_keys_fall_through() {
+        let root =
+            std::env::temp_dir().join(format!("spotifast-chord-test-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            state: root.join("state"),
+            cache: root.join("cache"),
+        };
+        let mut app = App::new(
+            &crate::backend::Waker::default(),
+            dirs,
+            Settings::default(),
+            AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        );
+        crate::demo::populate(&mut app);
+        let ctx = egui::Context::default();
+        let press = |app: &mut App, key: Key| {
+            app.actions.clear();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                },
+                |ui| handle(app, ui.ctx()),
+            );
+            output.textures_delta.clear();
+        };
+
+        for (second, expected) in [
+            (Key::H, Action::Open(Page::Home)),
+            (Key::S, Action::FocusSearch),
+            (Key::L, Action::Open(Page::LikedSongs)),
+            (Key::R, Action::Open(Page::History)),
+            (Key::T, Action::Open(Page::Stats)),
+            (Key::P, Action::Open(Page::Settings)),
+        ] {
+            press(&mut app, Key::G);
+            assert!(app.chord_pending.is_some(), "g waits for its second key");
+            assert!(app.actions.is_empty());
+            press(&mut app, second);
+            assert_eq!(
+                format!("{:?}", app.actions),
+                format!("{:?}", [expected]),
+                "g + {second:?}"
+            );
+            assert!(app.chord_pending.is_none());
+        }
+
+        // An unknown second key cancels the chord and keeps its own action.
+        press(&mut app, Key::G);
+        press(&mut app, Key::M);
+        assert!(app.chord_pending.is_none());
+        assert!(matches!(app.actions.as_slice(), [Action::ToggleMute]));
+
+        // Escape only cancels the pending chord.
+        press(&mut app, Key::G);
+        press(&mut app, Key::Escape);
+        assert!(app.chord_pending.is_none());
+        assert!(app.actions.is_empty());
+
+        // An expired chord no longer takes the next key.
+        app.chord_pending = Some(Instant::now() - CHORD_TIMEOUT);
+        press(&mut app, Key::H);
+        assert!(app.chord_pending.is_none());
+        assert!(app.actions.is_empty(), "an expired g is not a chord");
+
+        // A dialog or the open palette keeps g for itself.
+        app.dialog = Some(Dialog::Shortcuts);
+        press(&mut app, Key::G);
+        press(&mut app, Key::H);
+        assert!(app.chord_pending.is_none());
+        assert!(app.actions.is_empty());
+        app.dialog = None;
+        app.palette_open = true;
+        press(&mut app, Key::G);
+        press(&mut app, Key::H);
+        assert!(app.chord_pending.is_none());
+        assert!(app.actions.is_empty());
+        app.palette_open = false;
+
+        // A chord does not start while typing in a text field.
+        let field = egui::Id::unique("chord-test-field");
+        let mut text = String::new();
+        app.chord_pending = None;
+        app.actions.clear();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            handle(&mut app, ui.ctx());
+            let response = ui.add(egui::TextEdit::singleline(&mut text).id(field));
+            response.request_focus();
+        });
+        output.textures_delta.clear();
+        app.chord_pending = None;
+        app.actions.clear();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: Key::G,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                handle(&mut app, ui.ctx());
+                let response = ui.add(egui::TextEdit::singleline(&mut text).id(field));
+                response.request_focus();
+            },
+        );
+        output.textures_delta.clear();
+        assert!(app.chord_pending.is_none());
+        assert!(app.actions.is_empty(), "typing g is not a page shortcut");
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
     }
 }

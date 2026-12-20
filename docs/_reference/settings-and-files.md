@@ -13,6 +13,7 @@ Spotifast follows each platform's conventions. On Linux:
 | What | Where | Safe to delete? |
 | --- | --- | --- |
 | Settings | `~/.config/spotifast/settings.json` | Yes, you lose preferences |
+| Recent commands and searches | `~/.config/spotifast/prefs.json` | Yes, you lose recent commands and recent searches |
 | Winamp and Windows Media Player skins | `~/.config/spotifast/skins/` | Yes, you add them again |
 | Spotify grants (available since 0.8.0) | System credential store | Use Sign out in Settings |
 | Credential revocation markers (available since 0.8.0) | `~/.local/state/spotifast/credential-storage/` | Keep after a failed sign-out deletion |
@@ -322,7 +323,7 @@ it.
 
 | What | Where |
 | --- | --- |
-| Settings, skins, themes | `fastify++-data\config\` |
+| Settings, recent commands and searches, skins, themes | `fastify++-data\config\` |
 | State, history, logs, `app.ron`, credential markers and the encrypted grant copies | `fastify++-data\state\` |
 | Caches | `fastify++-data\cache\` |
 
@@ -448,6 +449,23 @@ main fields are:
 | `proxy_port` | none | Port of a manual HTTP or SOCKS5 proxy |
 | `proxy_username` | none | Optional proxy login for Web requests; authenticated local playback proxying is not supported |
 
+## prefs.json
+
+The command palette's memory sits beside `settings.json` in the app's config
+folder: on Linux `~/.config/spotifast/prefs.json`, on Windows
+`%APPDATA%\fastify++\config\prefs.json`, and beside `settings.json` in the
+macOS application support folder above. It is written atomically and is safe
+to delete; a missing, unreadable or corrupt file starts from an empty list,
+and a byte order mark is accepted.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `version` | `1` | Schema version; files with an unknown version are still read for the fields below |
+| `recent_commands` | `[]` | Executed palette commands, most recent first, by stable command ID rather than translated name. Blank, duplicate and control-only entries are dropped, and at most 8 are kept |
+| `recent_searches` | `[]` | Up to 12 recent searches, mirrored from `search_history` in `settings.json`. The Search page keeps that history authoritative |
+
+Demo mode never writes `prefs.json` or changes its contents.
+
 ## Command line
 
 ```
@@ -481,7 +499,7 @@ deleted when fastify++ starts. After a crash, attach `panic.log` too.
 
 Builds made with `cargo build --features demo` accept `--demo`, which loads
 sample data for screenshots and interface work. Demo mode never writes
-settings.
+settings or interface preferences.
 
 `--demo-page` opens a page, such as `home`, `playlist:pl1`, or `artist:art0`,
 and `--demo-show` adds surfaces on top of it: a comma separated list of
@@ -492,7 +510,12 @@ and `--demo-show` adds surfaces on top of it: a comma separated list of
 `library-grid-wide`, `eq-user-presets`, `start-in-tray`, `rtl`, `player-bar-spectrum`, `player-bar-waveform`,
 `lyrics-fullscreen-view`, `lyrics-fullscreen-instrumental`, `signed-out`, `connecting`,
 `waiting-for-browser`, `sign-in-returning`, `sign-in-malformed`, `sign-in-shared-retired`,
-`sign-in-unknown-client`, `sign-in-not-allowed`, `shared-grant`, and `own-app`. The Library variants show the list or cover grid with
+`sign-in-unknown-client`, `sign-in-not-allowed`, `shared-grant`, `own-app`,
+`palette`, `palette-filtered`, `palette-playlists`, and `palette-empty`.
+`palette` shows the command palette with sample recent commands and the demo
+search history, `palette-filtered` types `lyrics`, `palette-playlists` opens
+the Playlists library page, and `palette-empty` types a query with no
+matches. The Library variants show the list or cover grid with
 a normal, narrow, or wide sidebar and collapsed artwork for matching captures.
 `shuffle-selected` and `shuffle-started` capture the selected-mode and
 playback-started outcomes of a collection Shuffle click. `update` shows a sample

@@ -2233,15 +2233,17 @@ fn arrowed_row(ui: &egui::Ui, focused_row_id: egui::Id, count: usize) -> Option<
                 .count() as isize
         })
     };
-    let movement = presses(egui::Key::ArrowDown) - presses(egui::Key::ArrowUp);
+    let movement = presses(egui::Key::ArrowDown) + presses(egui::Key::J)
+        - presses(egui::Key::ArrowUp)
+        - presses(egui::Key::K);
     if movement == 0 {
         return None;
     }
     Some((row as isize + movement).clamp(0, count as isize - 1) as usize)
 }
 
-/// Arrow keys follow display order, independent of the positions of the
-/// artist links, Like buttons and other controls inside each song row.
+/// Arrow keys and `j`/`k` follow display order, independent of the positions
+/// of the artist links, Like buttons and other controls inside each song row.
 /// Answers the row the focus was on, the row it moves to, whether Shift
 /// extends the pick, and whether that row's widget is built: a key past
 /// the rows on screen moves to the next of all `count` rows, which the
@@ -2257,14 +2259,18 @@ fn navigate_song_rows(
     let current = rows.iter().position(|(_, response)| response.has_focus())?;
     let (down, up, extend) = ui.input_mut(|input| {
         // Consume Shift first: egui's plain-key matcher also accepts Shift.
-        let down = input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowDown);
-        let up = input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowUp);
-        let extend = down + up > 0;
-        (
-            down + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-            up + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-            extend,
-        )
+        let shift_down = input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowDown)
+            + input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::J);
+        let shift_up = input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::ArrowUp)
+            + input.count_and_consume_key(egui::Modifiers::SHIFT, egui::Key::K);
+        let extend = shift_down + shift_up > 0;
+        let down = shift_down
+            + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
+            + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::J);
+        let up = shift_up
+            + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+            + input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::K);
+        (down, up, extend)
     });
     if down + up > 0 {
         let movement = down as isize - up as isize;
@@ -5773,6 +5779,31 @@ mod tests {
         assert!(
             matches!(table.app.actions.as_slice(), [Action::PlayFromRow { uri, index: 2, .. }] if uri == "spotify:track:t_2")
         );
+    }
+
+    #[test]
+    fn j_and_k_move_and_extend_like_the_arrow_keys() {
+        let mut table = KeyboardTable::new();
+        table.focus_song("Bohemian Rhapsody");
+        table.key(egui::Key::K);
+        assert!(table.focused_label().starts_with("Play Bohemian Rhapsody,"));
+        table.key(egui::Key::J);
+        table.key(egui::Key::J);
+        assert!(table.focused_label().starts_with("Play Despacito,"));
+        table.key(egui::Key::J);
+        table.key(egui::Key::J);
+        assert!(table.focused_label().starts_with("Play Ubermensch,"));
+        table.key(egui::Key::K);
+        assert!(table.focused_label().starts_with("Play Despacito,"));
+
+        let page = Page::Playlist("test".into());
+        table.modified_key(egui::Key::J, egui::Modifiers::SHIFT);
+        assert!(
+            table.app.picked_rows(&page).is_some(),
+            "Shift+J extends the selection"
+        );
+        table.modified_key(egui::Key::K, egui::Modifiers::SHIFT);
+        assert!(table.focused_label().starts_with("Play Despacito,"));
     }
 
     #[test]

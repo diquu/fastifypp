@@ -78,9 +78,9 @@
 | **Queue** | Add songs to the queue, or choose **Play next** to put a song or selection first when playing on this computer. |
 | **Sleep timer** | Choose 5, 10, 15, 30, 45, 60, 90, or 120 minutes from the player bar, or type a custom length from 1 to 1,440 minutes. Volume fades out during the last few seconds and playback pauses when the timer ends. |
 | **History and statistics** | A History page lists every play recorded on this computer, newest first, with pages of 50 and CSV or JSON export. Statistics shows listening time, top artists, albums, and songs for the last 7 days, 30 days, 12 months, or all time, plus a 365-day activity heatmap and current and longest streaks. Clearing history asks first. |
-| **Command palette** | Press `Ctrl+K` (`Cmd+K` on macOS) to run a command by name: go to Home, History, Statistics, or Settings; play, pause, skip, shuffle, or repeat; and open the queue, lyrics, or mini player. |
+| **Command palette** | Press `Ctrl+K` (`Cmd+K` on macOS) to run a command by name: go to Home, History, Statistics, or Settings; play, pause, skip, shuffle, or repeat; open the queue, lyrics, or mini player; browse playlists, albums, artists, podcasts and episodes; or jump to the playing artist or album and like the playing song. Recent commands and recent searches lead the list when it opens. |
 | **Themes** | Choose light, dark, system appearance, or custom colours, with one theme for light mode and one for dark mode that switch with the system. |
-| **Desktop controls** | Use keyboard shortcuts and media keys. Keep music playing from the tray when supported by your desktop and settings, and start fastify++ with your computer, with its window or in the tray. |
+| **Desktop controls** | Use keyboard shortcuts and media keys, with `j`/`k` song-list movement and `g` chords for pages. Keep music playing from the tray when supported by your desktop and settings, and start fastify++ with your computer, with its window or in the tray. |
 | **Settings and credits** | Adjust playback, appearance, storage, proxy, and update preferences. About shows version information, links, and full project credits. |
 
 ## Install and build

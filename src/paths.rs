@@ -159,6 +159,12 @@ impl AppDirs {
         self.config.join("settings.json")
     }
 
+    /// Recent commands and searches remembered by the interface; safe to
+    /// delete, and separate from the person's settings.
+    pub fn prefs_file(&self) -> PathBuf {
+        self.config.join("prefs.json")
+    }
+
     /// Winamp skins the listener has added, as `.wsz` files or folders.
     pub fn skins_dir(&self) -> PathBuf {
         self.config.join("skins")

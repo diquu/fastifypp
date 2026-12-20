@@ -458,6 +458,11 @@ pub struct App {
     proxy_form_edited: bool,
     settings_dirty: bool,
     last_settings_save: Instant,
+    /// Recent commands and searches remembered by the interface, kept
+    /// apart from the person's settings in `prefs.json`.
+    pub prefs: crate::prefs::Prefs,
+    prefs_dirty: bool,
+    last_prefs_save: Instant,
     pub backend: Backend,
     media_controls: Option<MediaControls>,
     /// Discord's local Rich Presence, when the desktop app is available.
@@ -814,6 +819,12 @@ pub struct App {
     pub palette_open: bool,
     pub palette_query: String,
     pub palette_selected: usize,
+    /// The nested library page the palette shows, root first. Empty at the
+    /// top-level command list.
+    pub palette_path: Vec<crate::ui::palette::PalettePage>,
+    /// When the `g` of a `g` chord was pressed, until the next key or the
+    /// chord timeout.
+    pub chord_pending: Option<Instant>,
     pub toasts: Vec<Toast>,
     toast_serial: u64,
     pub actions: Vec<Action>,
@@ -1365,6 +1376,10 @@ impl App {
             .unwrap_or(Page::Home);
 
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
+        // `settings.search_history` stays the search page's source of truth;
+        // `prefs.json` mirrors it for the palette's recent searches.
+        let mut prefs = crate::prefs::Prefs::load(&dirs.prefs_file());
+        prefs.set_recent_searches(settings.search_history.iter().cloned());
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
             storage_usage: crate::storage::Usage::default(),
@@ -1379,6 +1394,9 @@ impl App {
             proxy_form_edited: false,
             settings_dirty: false,
             last_settings_save: Instant::now(),
+            prefs,
+            prefs_dirty: false,
+            last_prefs_save: Instant::now(),
             backend,
             media_controls,
             discord,
@@ -1584,6 +1602,8 @@ impl App {
             palette_open: false,
             palette_query: String::new(),
             palette_selected: 0,
+            palette_path: Vec::new(),
+            chord_pending: None,
             toasts: Vec::new(),
             toast_serial: 0,
             actions: Vec::new(),
@@ -5373,6 +5393,9 @@ impl App {
         if self.settings_dirty && self.last_settings_save.elapsed() > SAVE_SETTLE {
             self.save_settings();
         }
+        if self.prefs_dirty && self.last_prefs_save.elapsed() > SAVE_SETTLE {
+            self.save_prefs();
+        }
         // The resume point moves while music plays, and nothing else marks the
         // session for saving then. Refresh it now and again so a session that
         // ends without a goodbye (a shutdown, a crash) resumes close by.
@@ -5872,6 +5895,22 @@ impl App {
         if let Some(text) = saved.encode() {
             self.files.write(
                 &self.dirs.settings_file(),
+                text,
+                fastframe_file::Access::Default,
+            );
+        }
+    }
+
+    fn save_prefs(&mut self) {
+        self.prefs_dirty = false;
+        self.last_prefs_save = Instant::now();
+        if self.offline {
+            // Demo data must never overwrite the person's real preferences.
+            return;
+        }
+        if let Some(text) = self.prefs.encode() {
+            self.files.write(
+                &self.dirs.prefs_file(),
                 text,
                 fastframe_file::Access::Default,
             );
@@ -8471,6 +8510,21 @@ impl App {
         }
         self.settings.remember_search(query);
         self.settings_dirty = true;
+        self.mirror_search_history();
+    }
+
+    /// Keeps the palette's recent searches in step with the search history.
+    fn mirror_search_history(&mut self) {
+        self.prefs
+            .set_recent_searches(self.settings.search_history.iter().cloned());
+        self.prefs_dirty = true;
+    }
+
+    /// Records a palette command by its stable ID for the Recent section.
+    pub(crate) fn remember_command(&mut self, id: &str) {
+        if self.prefs.remember_command(id) {
+            self.prefs_dirty = true;
+        }
     }
 
     fn show_search_playlists(&mut self) {
@@ -14611,6 +14665,7 @@ impl App {
             Action::ForgetSearch(query) => {
                 self.settings.search_history.retain(|entry| entry != &query);
                 self.settings_dirty = true;
+                self.mirror_search_history();
             }
             Action::SetSearchFilter(filter) => self.search.filter = filter,
             Action::SetTopPeriod(period) => self.set_top_period(period),
@@ -14627,7 +14682,9 @@ impl App {
                     self.palette_open = true;
                     self.palette_query.clear();
                     self.palette_selected = 0;
+                    self.palette_path.clear();
                     self.show_devices = false;
+                    self.chord_pending = None;
                 }
             }
             Action::LoadMore(page) => self.load_more(page),
@@ -16187,6 +16244,9 @@ impl App {
         if self.settings_dirty {
             deadlines.push(self.last_settings_save + SAVE_SETTLE);
         }
+        if self.prefs_dirty {
+            deadlines.push(self.last_prefs_save + SAVE_SETTLE);
+        }
         if self.session_dirty {
             deadlines.push(self.last_session_save + SAVE_SETTLE);
         }
@@ -16531,6 +16591,7 @@ impl App {
     /// Persist state when a window closes (to the tray or for good).
     pub fn save_state(&mut self) {
         self.save_settings();
+        self.save_prefs();
         self.save_session();
     }
 
@@ -26682,6 +26743,36 @@ mod tests {
         );
         app.reveal_theme_changes = false;
         app
+    }
+
+    #[test]
+    fn prefs_remember_commands_and_mirror_searches_through_the_writer() {
+        let mut app = test_app("prefs-roundtrip");
+        let ctx = egui::Context::default();
+        app.settings.search_history = vec!["beat".into(), "ambient".into()];
+        app.actions.push(Action::ForgetSearch("ambient".into()));
+        app.apply_actions(&ctx);
+        assert_eq!(app.prefs.recent_searches, ["beat"]);
+        app.remember_command("go.settings");
+        assert_eq!(app.prefs.recent_commands, ["go.settings"]);
+        assert!(app.prefs_dirty);
+        assert!(app.tick_deadline().is_some(), "a change asks to be saved");
+        app.save_state();
+        assert!(app.flush_files());
+        let saved = crate::prefs::Prefs::load(&app.dirs.prefs_file());
+        assert_eq!(saved.recent_commands, ["go.settings"]);
+        assert_eq!(saved.recent_searches, ["beat"]);
+
+        // Demo or offline mode must never overwrite the person's preferences.
+        app.offline = true;
+        app.remember_command("go.history");
+        app.save_state();
+        assert!(app.flush_files());
+        let unchanged = crate::prefs::Prefs::load(&app.dirs.prefs_file());
+        assert_eq!(unchanged.recent_commands, ["go.settings"]);
+        let root = app.dirs.config.parent().unwrap().to_path_buf();
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #1233: pages are made sure of on every frame. A playlist whose songs

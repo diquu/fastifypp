@@ -266,11 +266,32 @@ field to see everything again.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a searchable list of commands. It
 covers navigation (Home, Search, Liked Songs, History, Statistics, Settings),
-playback (play or pause, next or previous, shuffle, repeat, mute, volume), and
-panels (queue, lyrics, full-screen lyrics, sidebar, mini player). Type to
-narrow the list by command name or group; the arrow keys move the selection,
-`Enter` runs it, and `Esc` closes the palette. Commands with a shortcut show it
-on the right. The palette yields to an open dialog and to text fields.
+playback (play or pause, next or previous, shuffle, repeat, mute, volume),
+panels (queue, lyrics, full-screen lyrics, sidebar, mini player), and
+**Library** entries for playlists, albums, artists, podcasts and episodes. A
+**Now playing** group follows the current song: go to the playing artist or
+album, and save it to or remove it from Liked Songs.
+
+With an empty query the palette leads with **Recent** commands you have run,
+then recent searches from the Search page, before the full command list. Each
+command has a stable identity, so recent commands stay valid after a language
+change. Type to narrow the list by any word of the command name, group or
+details; matches are ranked with the best first, and a command you ran
+recently rises among close matches. The arrow keys move the selection, `Enter`
+runs it, and `Esc` closes the palette. Commands with a shortcut show it on the
+right, and library entries show their artist, show or publisher beside the
+name.
+
+Choosing **Playlists**, **Albums**, **Artists**, **Podcasts** or **Episodes**
+opens a library page inside the palette. Type to filter that page; `Enter`
+opens the highlighted playlist, album, artist, show or episode and closes the
+palette. `Backspace` on an empty query, `Left` on an empty query, or the
+**Back** button returns to the previous page. A library page with nothing in
+it says so, and a query with no matches shows **No matching commands**.
+
+The palette yields to an open dialog and to text fields. Recent commands and
+recent searches are kept in `prefs.json`; the Search page's own history stays
+in `settings.json`.
 
 ## Keyboard and screen readers
 
@@ -288,14 +309,20 @@ focused control; on a song row, it plays that song. The row's **More** button
 opens its menu from the keyboard too.
 
 In a playlist, album or Liked Songs, focus a song row and use the up and down
-arrows to move between whole rows in the displayed order. Rows scroll into
-view as you move; Enter plays the focused song. Tab still reaches artist
-links and each row's Like and More controls.
-Arrow navigation selects only the destination song. Hold `Shift` with up or
-down to extend or shrink the selection from its anchor. Press `Delete` to
-remove selected songs from a playlist you can edit, just like **Remove from
-this playlist**. On macOS, both `Delete` and `Fn+Delete` work. Text fields,
-dialogs and open menus keep Delete from acting on the list.
+arrows, or `j` and `k`, to move between whole rows in the displayed order.
+Rows scroll into view as you move; Enter plays the focused song. Tab still
+reaches artist links and each row's Like and More controls.
+Arrow, `j` and `k` navigation selects only the destination song. Hold `Shift`
+with up or down, `j` or `k` to extend or shrink the selection from its anchor.
+Press `Delete` to remove selected songs from a playlist you can edit, just
+like **Remove from this playlist**. On macOS, both `Delete` and `Fn+Delete`
+work. Text fields, dialogs and open menus keep Delete from acting on the list.
+
+Away from text fields, dialogs and the palette, `g` starts a two-key chord:
+press `g` then `h` for Home, `s` for Search, `l` for Liked Songs, `r` for
+History, `t` for Statistics, or `p` for Settings. The second key is accepted
+for about a second and a half. `Esc` cancels the chord, and any other key
+cancels it while still doing its own shortcut.
 
 Press and hold the player bar's volume slider to update local volume without
 moving the pointer. Spotifast's own Soloist follows a drag as you go; other
@@ -338,7 +365,10 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `F` | Enter or leave full screen lyrics |
 | `L` | Lyrics panel |
 | `Ctrl+F` or `/` | Search |
-| `Ctrl+K` | Command palette |
+| `Ctrl+K` | Command palette (with recent commands, library pages and now-playing commands) |
+| `j` / `k` | Move down / up in a song list |
+| `Shift+J` / `Shift+K` | Extend or shrink the selected songs |
+| `g` then `h` / `s` / `l` / `r` / `t` / `p` | Home / Search / Liked Songs / History / Statistics / Settings |
 | `Ctrl+B` | Show or hide the sidebar |
 | `Alt+←` / `Alt+→` | Back or forward |
 | `Page Up` / `Page Down` | Scroll the main page one page |

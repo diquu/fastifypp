@@ -48,6 +48,7 @@ pub mod player;
 pub mod playlist_cover;
 pub mod playlist_tools;
 pub mod power;
+pub mod prefs;
 pub mod prerelease;
 pub mod resample;
 pub mod session_reads;
