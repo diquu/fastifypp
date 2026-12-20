@@ -9950,7 +9950,7 @@ impl App {
                 match result {
                     Ok(snapshot) => {
                         if !message.is_empty() {
-                            self.toast(message);
+                            self.toast_playlist_change(&id, message);
                         }
                         let mut generation = None;
                         if let Some(page) = self.playlist_pages.get_mut(&id) {
@@ -13530,6 +13530,7 @@ impl App {
             increase_playlist_total(playlist, added);
         }
 
+        self.toast_playlist_change(&playlist_id, format!("Added to {playlist_name}"));
         self.backend.api(ApiRequest::AddToPlaylist {
             playlist_id,
             playlist_name,
@@ -15953,22 +15954,92 @@ impl App {
         playlist_items: Vec<PlayableItem>,
         action: Option<ToastAction>,
     ) {
-        self.toast_serial = self.toast_serial.wrapping_add(1);
-        let created = Instant::now();
+        self.push_toast_with_image(message, kind, playlist_items, action, None);
+    }
+
+    fn push_toast_with_image(
+        &mut self,
+        message: String,
+        kind: ToastKind,
+        playlist_items: Vec<PlayableItem>,
+        action: Option<ToastAction>,
+        image: Option<String>,
+    ) {
+        let now = Instant::now();
         let lifetime = if playlist_items.is_empty() && action.is_none() {
             TOAST_LIFETIME
         } else {
             TOAST_ACTION_LIFETIME
         };
+        // Repeating a confirmation already on screen restarts its timer and
+        // progress bar instead of stacking a copy. Its entrance is not
+        // replayed, so a backend answer refreshing an optimistic confirmation
+        // holds the card still. Failures keep their own rule in `toast_error`.
+        if kind == ToastKind::Info
+            && let Some(existing) = self.toasts.iter_mut().rev().find(|toast| {
+                toast.kind == ToastKind::Info
+                    && toast.message == message
+                    && toast.image == image
+                    && toast.playlist_items.len() == playlist_items.len()
+                    && toast.action.is_some() == action.is_some()
+                    && toast.expires_at > now
+            })
+        {
+            existing.expires_at = existing.expires_at.max(now + lifetime);
+            existing.lifetime = lifetime;
+            existing.playlist_items = playlist_items;
+            existing.action = action;
+            return;
+        }
+        self.toast_serial = self.toast_serial.wrapping_add(1);
         self.toasts.push(Toast {
             message,
             kind,
-            created,
-            expires_at: created + lifetime,
+            created: now,
+            expires_at: now + lifetime,
+            lifetime,
             id: self.toast_serial,
             playlist_items,
             action,
+            image,
         });
+    }
+
+    /// The cover a playlist shows in the library or on an open page, if either
+    /// has one loaded.
+    fn playlist_cover(&self, playlist_id: &str) -> Option<String> {
+        let library = self
+            .library
+            .playlists
+            .get()
+            .into_iter()
+            .flatten()
+            .find(|playlist| playlist.id == playlist_id)
+            .and_then(|playlist| crate::api::models::pick_image(&playlist.images, 64))
+            .map(str::to_string);
+        library.or_else(|| {
+            self.playlist_pages
+                .get(playlist_id)
+                .and_then(|page| page.playlist.get())
+                .and_then(|playlist| crate::api::models::pick_image(&playlist.images, 64))
+                .map(str::to_string)
+        })
+    }
+
+    /// Announces a playlist edit with the playlist's cover and a View button
+    /// that opens it. Called the moment songs go in, and again when Spotify
+    /// confirms, which refreshes the same toast instead of stacking one.
+    fn toast_playlist_change(&mut self, playlist_id: &str, message: String) {
+        if message.is_empty() {
+            return;
+        }
+        let image = self.playlist_cover(playlist_id);
+        let action = Some(ToastAction {
+            label: gettext(self.locale, "View").into_owned(),
+            action: Action::Open(Page::Playlist(playlist_id.to_string())),
+        });
+        self.push_toast_with_image(message, ToastKind::Info, Vec::new(), action, image);
+        self.toasts.truncate(4);
     }
 
     pub fn toast_error(&mut self, message: impl Into<String>) {
@@ -34120,6 +34191,92 @@ mod tests {
         app.apply_actions(&ctx);
         assert!(app.toasts.is_empty(), "the toast is gone before Undo runs");
         assert_eq!(app.page(), &Page::Home);
+    }
+
+    /// A confirmation repeated while still on screen refreshes its timer
+    /// instead of stacking a second card, and its entrance does not play
+    /// again. A different message or a failure still gets its own card.
+    #[test]
+    fn repeating_a_confirmation_refreshes_the_toast_in_place() {
+        let mut app = headless_app();
+        app.toast("Saved");
+        let created = app.toasts[0].created;
+        let id = app.toasts[0].id;
+        app.toasts[0].expires_at = Instant::now() + Duration::from_millis(40);
+
+        app.toast("Saved");
+        assert_eq!(app.toasts.len(), 1, "the confirmation refreshes in place");
+        let toast = &app.toasts[0];
+        assert_eq!(toast.id, id);
+        assert_eq!(toast.created, created, "its entrance does not play again");
+        assert_eq!(toast.lifetime, TOAST_LIFETIME);
+        assert!(
+            toast.expires_at > Instant::now() + Duration::from_secs(3),
+            "its timer starts over"
+        );
+
+        app.toast("Queued");
+        app.toast_error("Saved");
+        assert_eq!(app.toasts.len(), 3);
+    }
+
+    /// A playlist edit is announced with the playlist's cover and a View
+    /// button that opens it, and Spotify's later answer refreshes the same
+    /// card instead of stacking a second one.
+    #[test]
+    fn a_playlist_edit_is_announced_with_its_cover_and_a_view_button() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "mix".into(),
+            name: "Night drive".into(),
+            images: vec![Image {
+                url: "https://img/night-drive".into(),
+                width: Some(300),
+                height: Some(300),
+            }],
+            ..Default::default()
+        }]);
+        let added = cached_playlist_row("spotify:track:honey")
+            .playable()
+            .unwrap()
+            .clone();
+
+        app.apply(
+            Action::ConfirmAddToPlaylist {
+                position: None,
+                playlist_id: "mix".into(),
+                playlist_name: "Night drive".into(),
+                items: vec![added],
+            },
+            &ctx,
+        );
+        assert_eq!(app.toasts.len(), 1, "the add confirms at once");
+        let toast = &app.toasts[0];
+        let id = toast.id;
+        assert_eq!(toast.message, "Added to Night drive");
+        assert_eq!(toast.image.as_deref(), Some("https://img/night-drive"));
+        assert_eq!(toast.expires_at - toast.created, TOAST_ACTION_LIFETIME);
+        let action = toast.action.as_ref().expect("a View button");
+        assert_eq!(action.label, "View");
+        assert!(matches!(
+            action.action,
+            Action::Open(Page::Playlist(ref opened)) if opened == "mix"
+        ));
+
+        app.handle_api(ApiResponse::PlaylistItemsChanged {
+            id: "mix".into(),
+            message: "Added to Night drive".into(),
+            result: Ok(Some("new".into())),
+        });
+        assert_eq!(app.toasts.len(), 1, "the answer refreshes the same card");
+        assert_eq!(app.toasts[0].id, id);
+        assert_eq!(app.toasts[0].message, "Added to Night drive");
     }
 
     #[test]

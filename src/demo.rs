@@ -8559,6 +8559,183 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// A playlist confirmation is a card with its cover and a View button
+    /// that opens the playlist, and it can be dismissed while its entrance
+    /// is still sliding it in: the visual transform never moves its buttons.
+    #[test]
+    fn a_playlist_confirmation_toast_offers_view_and_dismisses() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+
+        let (ctx, mut app) = accessible_app("playlist-toast-view");
+        app.backend.set_offline(true);
+        let owner = app.user_id().unwrap().to_string();
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "mix".into(),
+            uri: "spotify:playlist:mix".into(),
+            name: "Night drive".into(),
+            images: vec![crate::api::models::Image {
+                url: "https://img/night-drive".into(),
+                width: Some(300),
+                height: Some(300),
+            }],
+            owner: crate::api::models::Owner {
+                id: Some(owner),
+                ..Default::default()
+            },
+            ..Default::default()
+        }]);
+        app.actions.push(Action::ConfirmAddToPlaylist {
+            position: None,
+            playlist_id: "mix".into(),
+            playlist_name: "Night drive".into(),
+            items: vec![PlayableItem::Track(track(1))],
+        });
+        // The first frame applies the add; the next ones draw the toast as
+        // its entrance begins, until the new area is settled.
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.toasts.len(), 1);
+        assert_eq!(app.toasts[0].message, "Added to Night drive");
+        assert!(
+            app.toasts[0].image.is_some(),
+            "the playlist cover rides along"
+        );
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let dismiss = accessible_node(&tree, "Dismiss notification", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(dismiss, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert!(
+            app.toasts.is_empty(),
+            "the toast dismisses at once while sliding in"
+        );
+
+        // The same confirmation, this time opening the playlist from View.
+        app.actions.push(Action::ConfirmAddToPlaylist {
+            position: None,
+            playlist_id: "mix".into(),
+            playlist_name: "Night drive".into(),
+            items: vec![PlayableItem::Track(track(2))],
+        });
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let view = accessible_node(&tree, "View", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(view, AccessibleAction::Click, None)],
+        );
+        accessible_frame(&ctx, &mut app, vec![]);
+        assert_eq!(app.page(), &Page::Playlist("mix".into()));
+        assert!(app.toasts.is_empty(), "the action closes its toast first");
+        app.backend.shutdown();
+    }
+
+    /// The add-to-playlist picker lists each playlist's song count under
+    /// its name, and the multi-select checklist counts its checks beside Done.
+    #[test]
+    fn the_playlist_picker_shows_song_counts_and_counts_its_checks() {
+        use crate::ui::widgets::PlaylistChecks;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+
+        let (ctx, mut app) = accessible_app("playlist-picker-counts");
+        app.backend.set_offline(true);
+        let owner = app.user_id().unwrap().to_string();
+        let make = |id: &str, name: &str, songs: u32| Playlist {
+            id: id.into(),
+            uri: format!("spotify:playlist:{id}"),
+            name: name.into(),
+            items_count: Some(TrackCount { total: songs }),
+            owner: crate::api::models::Owner {
+                id: Some(owner.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        app.library.playlists = Loadable::Loaded(vec![
+            make("drive", "Night drive", 3),
+            make("day", "Daylight", 1),
+        ]);
+        let items = vec![PlayableItem::Track(track(0))];
+        let mut checks = PlaylistChecks::selection();
+        let mut query = String::new();
+        let mut draw = |app: &mut App, checks: &mut PlaylistChecks, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(760.0, 620.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    crate::ui::widgets::playlist_picker(ui, app, &items, &mut query, Some(checks));
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let painted = |output: &egui::FullOutput, text: &str| {
+            output.shapes.iter().any(|shape| {
+                matches!(
+                    &shape.shape,
+                    egui::epaint::Shape::Text(galley) if galley.galley.job.text == text
+                )
+            })
+        };
+        let output = draw(&mut app, &mut checks, vec![]);
+        assert!(
+            painted(&output, "3 songs"),
+            "a playlist shows its song count"
+        );
+        assert!(
+            painted(&output, "1 song"),
+            "a single song is counted in the singular"
+        );
+        let tree = output.platform_output.accesskit_update.unwrap();
+        let row = accessible_node(&tree, "Night drive", Role::CheckBox);
+        let _ = draw(
+            &mut app,
+            &mut checks,
+            vec![accessible_action(row, AccessibleAction::Click, None)],
+        );
+        assert_eq!(
+            checks.mark("drive"),
+            crate::ui::widgets::Mark::Checked,
+            "a click checks the playlist without closing the picker"
+        );
+        let output = draw(&mut app, &mut checks, vec![]);
+        let tree = output.platform_output.accesskit_update.unwrap();
+        let row = accessible_node(&tree, "Night drive", Role::CheckBox);
+        let node = &tree.nodes.iter().find(|(node, _)| *node == row).unwrap().1;
+        assert_eq!(node.toggled(), Some(egui::accesskit::Toggled::True));
+
+        // The checklist's Done row shows the count of checked playlists.
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 80.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                crate::ui::widgets::picker_count_badge(ui, &app.palette, 2);
+            },
+        );
+        output.textures_delta.clear();
+        assert!(
+            painted(&output, "2"),
+            "the badge counts the checked playlists"
+        );
+        app.backend.shutdown();
+    }
+
     /// The shortcuts are longer than a small window is tall, so the
     /// dialog scrolls them rather than running off the bottom with the
     /// Done button somewhere past the edge of the screen.

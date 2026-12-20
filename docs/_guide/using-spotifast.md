@@ -155,6 +155,24 @@ selection**. Hover an icon to see its name. **Play next** is available only
 while playback on this computer can reorder the queue, and **Add to queue**
 needs at least one song Spotify can queue. `Esc` also clears the selection.
 
+## Messages and adding to playlists
+
+Confirmations and errors appear as cards in the bottom-right corner. Each
+card slides in, shows a thin bar with the time left before it fades, and
+pauses while you point at it or open its menu. A repeated confirmation, such
+as Spotify's answer to an edit already confirmed on screen, refreshes the same
+card instead of stacking another. Cards can be closed with their dismiss
+button; **Undo** and other actions close the card before they run.
+
+Adding songs to a playlist opens a picker with a filter field and the
+playlists you can edit, each with its cover, name and song count. **New
+playlist** creates one with the songs already attached. The keyboard moves
+through the matches with Up and Down and adds to the highlighted playlist with
+Enter. When you add to several playlists at once, a checklist counts the
+checked playlists beside **Done** and changes nothing until you press it. A
+playlist edit confirms with the playlist's cover and a **View** button that
+opens it.
+
 ## Listen Later
 
 **Listen Later** is a local inbox for songs, albums and playlists you want to

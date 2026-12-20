@@ -26,7 +26,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .padding(24.0)
         .close_button(false)
         .centered()
-        .entrance(fastframe_ui::DialogEntrance::Fade);
+        .entrance(fastframe_ui::DialogEntrance::FadeSlide);
     if matches!(dialog, Dialog::Shortcuts) {
         // The shortcuts list is longer than a short window is tall. Done
         // sits in the dialog's footer, which stays in view while the list

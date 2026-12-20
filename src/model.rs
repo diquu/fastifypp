@@ -1368,12 +1368,16 @@ pub struct Toast {
     pub created: Instant,
     /// When the toast starts fading out unless the pointer holds it.
     pub expires_at: Instant,
+    /// How long the toast stays before hover extends it, for its progress bar.
+    pub lifetime: std::time::Duration,
     /// A stable identity while the toast is on screen.
     pub id: u64,
     /// Songs the toast can add to a playlist from its action button.
     pub playlist_items: Vec<PlayableItem>,
     /// An optional button that runs an action, such as Undo or Retry.
     pub action: Option<ToastAction>,
+    /// Cover art shown beside the message, such as the playlist just edited.
+    pub image: Option<String>,
 }
 
 /// Actions emitted while drawing and applied afterward to avoid borrow conflicts.

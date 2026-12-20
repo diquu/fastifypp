@@ -1048,11 +1048,50 @@ fn nav_row(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
     if ui.is_rect_visible(rect) {
-        let color = if active || response.hovered() {
-            palette.text
-        } else {
-            palette.secondary
-        };
+        let ctx = ui.ctx();
+        // The active pill and the hover wash fade in and out, and the label
+        // brightens with them, so switching pages reads as one movement
+        // instead of a jump. Reduced motion lands on the end state at once.
+        let active_fade = ctx.animate_value_with_time(
+            ui.make_persistent_id(("nav-active", label)),
+            if active { 1.0 } else { 0.0 },
+            crate::motion::seconds(ctx, 0.18),
+        );
+        let hover_fade = ctx.animate_value_with_time(
+            ui.make_persistent_id(("nav-hover", label)),
+            if response.hovered() && !active {
+                1.0
+            } else {
+                0.0
+            },
+            crate::motion::seconds(ctx, 0.12),
+        );
+        if active_fade > 0.001 {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(10),
+                palette.surface.gamma_multiply(active_fade),
+            );
+            let bar_height = 18.0 * active_fade;
+            let bar = Rect::from_min_size(
+                pos2(rect.left() + 2.0, rect.center().y - bar_height / 2.0),
+                vec2(3.0, bar_height),
+            );
+            ui.painter().rect_filled(
+                bar,
+                CornerRadius::same(2),
+                palette.accent.gamma_multiply(active_fade),
+            );
+        }
+        if hover_fade > 0.001 {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(10),
+                palette.surface_hover.gamma_multiply(0.6 * hover_fade),
+            );
+        }
+        let lift = active_fade.max(hover_fade * 0.75).clamp(0.0, 1.0);
+        let color = palette.secondary.lerp_to_gamma(palette.text, lift);
         let icon_rect =
             Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(22.0));
         icon.image(color, 22.0).paint_at(ui, icon_rect);

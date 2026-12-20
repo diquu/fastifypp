@@ -415,10 +415,21 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
                         super::widgets::picker_separator(ui, &palette);
                         let done = ui
                             .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                                let done = theme::pill_button(
+                                    ui,
+                                    &palette,
+                                    &gettext(app.locale, "Done"),
+                                    true,
+                                )
+                                .clicked();
+                                let selected = checks.selected_count();
+                                if selected > 0 {
+                                    ui.add_space(8.0);
+                                    super::widgets::picker_count_badge(ui, &palette, selected);
+                                }
+                                done
                             })
-                            .inner
-                            .clicked();
+                            .inner;
                         if done {
                             if !checks.liked {
                                 app.actions.push(Action::ToggleSaved(now.uri.clone()));

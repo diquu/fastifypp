@@ -508,6 +508,42 @@ pub fn picker_separator(ui: &mut Ui, palette: &Palette) {
     );
 }
 
+/// A small accent pill beside Done in the multi-select picker, counting the
+/// playlists checked so far.
+pub(crate) fn picker_count_badge(ui: &mut Ui, palette: &Palette, count: usize) {
+    let text = count.to_string();
+    let galley =
+        crate::bidi::layout_line(ui.painter(), &text, theme::semibold(12.5), palette.accent);
+    let size = vec2(14.0 + 8.0 + galley.size().x + 12.0, 26.0);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let [r, g, b, _] = palette.accent.to_srgba_unmultiplied();
+    ui.painter().rect_filled(
+        rect,
+        CornerRadius::same(13),
+        Color32::from_rgba_unmultiplied(r, g, b, if palette.dark { 64 } else { 52 }),
+    );
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(13),
+        Stroke::new(1.0, palette.accent.linear_multiply(0.5)),
+        egui::StrokeKind::Inside,
+    );
+    let icon_rect =
+        Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(12.0));
+    Icon::Check
+        .image(palette.accent, 12.0)
+        .paint_at(ui, icon_rect);
+    let text_rect = Rect::from_min_max(
+        pos2(icon_rect.right() + 4.0, rect.top()),
+        pos2(rect.right() - 8.0, rect.bottom()),
+    );
+    ui.painter().galley(
+        crate::bidi::galley_pos(text_rect, &galley),
+        galley,
+        palette.accent,
+    );
+}
+
 /// A menu item that may be highlighted as the keyboard's choice, as the
 /// pointer would highlight it. Returns its response and whether it was
 /// clicked.
@@ -758,12 +794,18 @@ fn add_to_playlists_menu(ui: &mut MenuUi<'_>, app: &mut App, items: &[PlayableIt
                 field.request_focus();
             }
             picker_separator(ui, &palette);
+            let selected_count = checks.selected_count();
             let done = ui
                 .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                    let done = theme::pill_button(ui, &palette, &gettext(app.locale, "Done"), true)
+                        .clicked();
+                    if selected_count > 0 {
+                        ui.add_space(8.0);
+                        picker_count_badge(ui, &palette, selected_count);
+                    }
+                    done
                 })
-                .inner
-                .clicked();
+                .inner;
             if done {
                 if checks.liked {
                     app.actions.push(Action::SetSavedMany {
@@ -867,6 +909,12 @@ impl PlaylistChecks {
         } else {
             Mark::Unchecked
         }
+    }
+
+    /// How many destinations are checked: the playlists chosen, plus Liked
+    /// Songs when it is checked.
+    pub(crate) fn selected_count(&self) -> usize {
+        self.chosen.len() + usize::from(self.liked)
     }
 
     fn toggle(&mut self, id: &str) {
@@ -994,12 +1042,37 @@ pub(crate) fn playlist_picker(
         highlighted = (!query.trim().is_empty()).then_some(0);
     }
     ui.add_space(4.0);
-    if picker_item(
+    // The new-playlist row wears the accent so it reads as the first step
+    // when the list is still empty.
+    let new_label = gettext(locale, "New playlist");
+    let (_, new_clicked) = picker_row(
         ui,
         &palette,
-        Some(Icon::Plus),
-        &gettext(locale, "New playlist"),
-    ) {
+        |ui, rect| {
+            let accent = palette.accent.to_srgba_unmultiplied();
+            let fill = Color32::from_rgba_unmultiplied(
+                accent[0],
+                accent[1],
+                accent[2],
+                if palette.dark { 52 } else { 36 },
+            );
+            ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(7),
+                Stroke::new(1.0, palette.accent.linear_multiply(0.45)),
+                egui::StrokeKind::Inside,
+            );
+            Icon::Plus
+                .image(palette.accent, 16.0)
+                .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(16.0)));
+        },
+        &new_label,
+        None,
+        false,
+        None,
+    );
+    if new_clicked {
         app.actions.push(Action::ShowDialog(Dialog::CreatePlaylist {
             name: String::new(),
             public: false,
@@ -1027,11 +1100,13 @@ pub(crate) fn playlist_picker(
         }
     }
     if let Some(checks) = checks.as_deref_mut() {
+        let liked_label = gettext(locale, "Liked Songs");
         let (_, clicked) = picker_row(
             ui,
             &palette,
-            |ui, rect| super::sidebar::liked_cover(ui, rect, 4.0),
-            &gettext(locale, "Liked Songs"),
+            |ui, rect| super::sidebar::liked_cover(ui, rect, 6.0),
+            &liked_label,
+            None,
             false,
             Some(if checks.liked {
                 Mark::Checked
@@ -1059,16 +1134,21 @@ pub(crate) fn playlist_picker(
     // the full height lets it grow back; it still shrinks to fit its rows.
     let list_height = 320.0;
     let art = app.backend.art().clone();
-    // Every row's cover, read in one pass over the library.
-    let covers: std::collections::HashMap<String, String> = app
+    // Every row's cover and song count, read in one pass over the library.
+    let details: std::collections::HashMap<String, (Option<String>, u32)> = app
         .library
         .playlists
         .get()
         .into_iter()
         .flatten()
-        .filter_map(|playlist| {
-            let image = pick_image(&playlist.images, 64)?;
-            Some((playlist.id.clone(), image.to_string()))
+        .map(|playlist| {
+            (
+                playlist.id.clone(),
+                (
+                    pick_image(&playlist.images, 64).map(str::to_string),
+                    playlist.track_total(),
+                ),
+            )
         })
         .collect();
     crate::autoscroll::show(
@@ -1082,14 +1162,28 @@ pub(crate) fn playlist_picker(
             for (index, (id, name)) in matches.into_iter().enumerate() {
                 ui.push_id(id, |ui| {
                     let chosen = highlighted == Some(index);
-                    let image = covers.get(id).map(String::as_str);
+                    let (image, total) = details.get(id).cloned().unwrap_or_default();
+                    let subtitle = (total > 0).then(|| {
+                        // Translators: Keep {count} exactly as written. It becomes the number of songs in the playlist.
+                        ngettext(locale, "{count} song", "{count} songs", total)
+                            .replace("{count}", &util::format_count(u64::from(total)))
+                    });
                     let (row, clicked) = picker_row(
                         ui,
                         &palette,
                         |ui, rect| {
-                            paint_cover(ui, &palette, image, rect, 4.0, Icon::Music, Some(&art))
+                            paint_cover(
+                                ui,
+                                &palette,
+                                image.as_deref(),
+                                rect,
+                                6.0,
+                                Icon::Music,
+                                Some(&art),
+                            )
                         },
                         name,
+                        subtitle.as_deref(),
                         chosen,
                         checks.as_deref().map(|checks| checks.mark(id)),
                     );
@@ -1114,65 +1208,163 @@ pub(crate) fn playlist_picker(
     field
 }
 
-/// A playlist in the picker, with its cover. A row with a `mark` shows a
-/// check that a click turns on or off, leaving the menu open; otherwise a
-/// click closes the menu.
+/// A playlist in the picker, with its cover and optional second line (its
+/// song count). A row with a `mark` shows a check that a click turns on or
+/// off, leaving the menu open; otherwise a click closes the menu.
 fn picker_row(
     ui: &mut Ui,
     palette: &Palette,
     cover: impl FnOnce(&Ui, Rect),
     label: &str,
+    subtitle: Option<&str>,
     highlighted: bool,
     mark: Option<Mark>,
 ) -> (egui::Response, bool) {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 36.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 44.0), Sense::click());
     if ui.is_rect_visible(rect) {
-        if response.hovered() || highlighted {
+        let ctx = ui.ctx();
+        let hover = ctx.animate_value_with_time(
+            ui.make_persistent_id(("picker-hover", label)),
+            if response.hovered() { 1.0 } else { 0.0 },
+            crate::motion::seconds(ctx, 0.12),
+        );
+        let highlight = ctx.animate_value_with_time(
+            ui.make_persistent_id(("picker-highlight", label)),
+            if highlighted { 1.0 } else { 0.0 },
+            crate::motion::seconds(ctx, 0.14),
+        );
+        if hover > 0.001 {
+            let [r, g, b, a] = palette.surface_hover.to_srgba_unmultiplied();
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(8),
+                Color32::from_rgba_unmultiplied(r, g, b, (f32::from(a) * hover).round() as u8),
+            );
+        }
+        if highlight > 0.001 {
+            let [r, g, b, _] = palette.accent.to_srgba_unmultiplied();
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(8),
+                Color32::from_rgba_unmultiplied(
+                    r,
+                    g,
+                    b,
+                    ((if palette.dark { 26.0 } else { 20.0 }) * highlight).round() as u8,
+                ),
+            );
+            let bar = Rect::from_min_size(
+                pos2(rect.left() + 2.0, rect.center().y - 9.0 * highlight),
+                vec2(3.0, 18.0 * highlight),
+            );
             ui.painter()
-                .rect_filled(rect, CornerRadius::same(6), palette.surface_hover);
+                .rect_filled(bar, CornerRadius::same(2), palette.accent);
         }
         let cover_rect =
-            Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(28.0));
+            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(32.0));
         cover(ui, cover_rect);
+        ui.painter().rect_stroke(
+            cover_rect,
+            CornerRadius::same(6),
+            Stroke::new(1.0, palette.outline),
+            egui::StrokeKind::Inside,
+        );
         let x = cover_rect.right() + 10.0;
-        let right = rect.right() - if mark.is_some() { 36.0 } else { 10.0 };
-        let galley = crate::bidi::layout(
-            ui.painter(),
-            label,
-            theme::regular(13.5),
-            palette.text,
-            (right - x).max(0.0),
-            1,
-            Some(crate::bidi::ELLIPSIS),
-        );
-        let text_rect = Rect::from_min_max(
-            pos2(x, rect.center().y - galley.size().y / 2.0),
-            pos2(right, rect.center().y + galley.size().y / 2.0),
-        );
-        ui.painter().galley(
-            crate::bidi::galley_pos(text_rect, &galley),
-            galley,
-            palette.text,
-        );
+        let right = rect.right() - if mark.is_some() { 36.0 } else { 30.0 };
+        let text_width = (right - x).max(0.0);
+        if let Some(subtitle) = subtitle {
+            let name = crate::bidi::layout(
+                ui.painter(),
+                label,
+                theme::medium(13.5),
+                palette.text,
+                text_width,
+                1,
+                Some(crate::bidi::ELLIPSIS),
+            );
+            let sub = crate::bidi::layout(
+                ui.painter(),
+                subtitle,
+                theme::regular(11.5),
+                palette.secondary,
+                text_width,
+                1,
+                Some(crate::bidi::ELLIPSIS),
+            );
+            let top = rect.center().y - (name.size().y + 1.0 + sub.size().y) / 2.0;
+            let name_rect = Rect::from_min_size(pos2(x, top), vec2(text_width, name.size().y));
+            let sub_rect = Rect::from_min_size(
+                pos2(x, top + name.size().y + 1.0),
+                vec2(text_width, sub.size().y),
+            );
+            ui.painter().galley(
+                crate::bidi::galley_pos(name_rect, &name),
+                name,
+                palette.text,
+            );
+            ui.painter().galley(
+                crate::bidi::galley_pos(sub_rect, &sub),
+                sub,
+                palette.secondary,
+            );
+        } else {
+            let galley = crate::bidi::layout(
+                ui.painter(),
+                label,
+                theme::regular(13.5),
+                palette.text,
+                text_width,
+                1,
+                Some(crate::bidi::ELLIPSIS),
+            );
+            let text_rect = Rect::from_min_max(
+                pos2(x, rect.center().y - galley.size().y / 2.0),
+                pos2(right, rect.center().y + galley.size().y / 2.0),
+            );
+            ui.painter().galley(
+                crate::bidi::galley_pos(text_rect, &galley),
+                galley,
+                palette.text,
+            );
+        }
         if let Some(mark) = mark {
             let center = pos2(rect.right() - 20.0, rect.center().y);
-            match mark {
-                Mark::Checked => {
-                    ui.painter().circle_filled(center, 9.0, palette.accent);
-                    Icon::Check
-                        .image(palette.on_accent, 12.0)
-                        .paint_at(ui, Rect::from_center_size(center, Vec2::splat(12.0)));
-                }
-                Mark::Unchecked => {
-                    ui.painter()
-                        .circle_stroke(center, 8.5, Stroke::new(1.5, palette.secondary));
-                }
-                Mark::Unknown => {
-                    let faint = palette.secondary.gamma_multiply(0.4);
-                    ui.painter()
-                        .circle_stroke(center, 8.5, Stroke::new(1.5, faint));
-                }
+            let checked = ctx.animate_value_with_time(
+                ui.make_persistent_id(("picker-check", label)),
+                if mark == Mark::Checked { 1.0 } else { 0.0 },
+                crate::motion::seconds(ctx, 0.18),
+            );
+            let ring = match mark {
+                Mark::Unknown => Some(palette.secondary.linear_multiply(0.4)),
+                _ if checked < 0.99 => Some(palette.secondary.linear_multiply(1.0 - checked)),
+                _ => None,
+            };
+            if let Some(ring) = ring {
+                ui.painter()
+                    .circle_stroke(center, 8.5, Stroke::new(1.5, ring));
+            }
+            if checked > 0.01 {
+                let radius = 9.0 * (0.72 + 0.28 * checked);
+                ui.painter()
+                    .circle_filled(center, radius, palette.accent.linear_multiply(checked));
+                let check_size = 12.0 * (0.6 + 0.4 * checked);
+                Icon::Check
+                    .image(palette.on_accent.linear_multiply(checked), check_size)
+                    .paint_at(ui, Rect::from_center_size(center, Vec2::splat(check_size)));
+            }
+        } else if hover > 0.01 {
+            let fade = hover * (1.0 - highlight);
+            if fade > 0.01 {
+                Icon::Plus
+                    .image(palette.accent.linear_multiply(fade), 14.0)
+                    .paint_at(
+                        ui,
+                        Rect::from_center_size(
+                            pos2(rect.right() - 20.0, rect.center().y),
+                            Vec2::splat(14.0),
+                        ),
+                    );
             }
         }
     }

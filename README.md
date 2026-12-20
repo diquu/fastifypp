@@ -56,6 +56,12 @@
   a small toast such as "Added to Liked Songs" (and "Removed from Liked Songs" when unliking)
   instead of waiting for Spotify's answer. Albums, artists, shows, episodes and multi-song
   selections confirm the same way with their library wording.
+- **Clearer notifications and playlist picking.** Toast cards slide in from the bottom-right
+  with a timer bar that pauses while hovered, and a repeated confirmation refreshes the same
+  card instead of stacking another. A playlist edit shows the playlist's cover and a **View**
+  button that opens it. The add-to-playlist picker filters as you type, shows each playlist's
+  cover, name and song count, counts multi-select checks beside **Done**, and creates a new
+  playlist with the songs already attached.
 - **Discord Rich Presence, off by default.** Turn it on under **Settings → Discord Rich
   Presence** when you want it. While it is on and Discord is running, your profile can show the
   song, artists, album art, elapsed time, and a link back to the track, with a pause badge when

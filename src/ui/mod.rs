@@ -34,7 +34,9 @@ mod update;
 pub mod widgets;
 pub mod winamp;
 
-use egui::{Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stroke, vec2};
+use egui::{
+    Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stroke, Vec2, pos2, vec2,
+};
 
 use crate::api::models::pick_image;
 use crate::app::App;
@@ -753,8 +755,10 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
     let palette = app.palette;
     let locale = app.locale;
     let toasts = app.toasts.clone();
+    let art = app.backend.art().clone();
     // Every toast has a close button, so the area answers the pointer.
     let dismiss_label = gettext(locale, "Dismiss notification");
+    let reduced = crate::motion::reduced(ctx);
     let mut keep_alive: Vec<u64> = Vec::new();
     let mut clear_queries: Vec<egui::Id> = Vec::new();
     egui::Area::new(egui::Id::unique("toasts"))
@@ -762,7 +766,7 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
         .order(egui::Order::Tooltip)
         .interactable(true)
         .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.spacing_mut().item_spacing.y = 10.0;
             let now = std::time::Instant::now();
             for toast in &toasts {
                 let age = now.saturating_duration_since(toast.created).as_secs_f32();
@@ -770,108 +774,212 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                     .expires_at
                     .saturating_duration_since(now)
                     .as_secs_f32();
-                let alpha = if age < 0.15 {
-                    age / 0.15
-                } else if remaining < 0.4 {
-                    (remaining / 0.4).clamp(0.0, 1.0)
+                let lifetime = toast.lifetime.as_secs_f32().max(0.001);
+                // Each toast rises and slides in from the right, then slides
+                // back out while fading during its last moments. Reduced
+                // motion keeps the fades and drops the travel.
+                let enter = (age / 0.22).clamp(0.0, 1.0);
+                let enter = 1.0 - (1.0 - enter).powi(3);
+                let leave = (remaining / 0.36).clamp(0.0, 1.0);
+                let exit = (1.0 - leave).powi(2);
+                let alpha = (enter * (1.0 - exit)).clamp(0.0, 1.0);
+                let (slide, rise) = if reduced {
+                    (0.0, 0.0)
                 } else {
-                    1.0
+                    ((1.0 - enter) * 34.0 + exit * 46.0, (1.0 - enter) * 8.0)
                 };
-                ui.set_opacity(alpha);
+                let accent = match toast.kind {
+                    ToastKind::Info => palette.accent,
+                    ToastKind::Error => palette.danger,
+                };
                 let menu_id = egui::Id::unique("toast-add-to-playlist").with(toast.id);
                 let query_id = menu_id.with("query");
                 let mut menu_open = false;
-                let response = Frame::new()
-                    .fill(palette.overlay)
-                    .stroke(Stroke::new(1.0, palette.outline))
-                    .corner_radius(CornerRadius::same(theme::RADIUS))
-                    .inner_margin(Margin::symmetric(14, 10))
-                    .shadow(egui::epaint::Shadow {
-                        offset: [0, 4],
-                        blur: 16,
-                        spread: 0,
-                        color: palette.shadow,
-                    })
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let (icon, color) = match toast.kind {
-                                ToastKind::Info => (Icon::CircleCheck, palette.accent),
-                                ToastKind::Error => (Icon::CircleAlert, palette.danger),
-                            };
-                            theme::icon(ui, icon, 16.0, color);
-                            // Laid out at its own width. The area
-                            // remembers its size, so after a short toast a
-                            // label left to wrap at the area's width broke
-                            // long messages on every word.
-                            let galley = ui.painter().layout(
-                                toast.message.clone(),
-                                theme::medium(13.5),
-                                palette.text,
-                                280.0,
-                            );
-                            ui.add(egui::Label::new(galley));
-                            if let Some(action) = &toast.action {
-                                ui.add_space(4.0);
-                                if theme::soft_button(ui, &palette, None, &action.label, false)
-                                    .clicked()
-                                {
-                                    app.actions.push(Action::DismissToast(toast.id));
-                                    app.actions.push(action.action.clone());
-                                }
-                            }
-                            if !toast.playlist_items.is_empty() {
-                                ui.add_space(4.0);
-                                let label = gettext(locale, "Add to playlist");
-                                let button = theme::soft_button(
-                                    ui,
-                                    &palette,
-                                    Some(Icon::ListPlus),
-                                    &label,
-                                    false,
-                                );
-                                let shown = fastframe_ui::Menu::new()
-                                    .id(menu_id)
-                                    .placement(fastframe_ui::PopoverPlacement::TopEnd)
-                                    .min_width(230.0)
-                                    .max_width(300.0)
-                                    .show(&button, |menu| {
-                                        let ui = menu.ui();
-                                        let stored =
-                                            ui.data(|data| data.get_temp::<String>(query_id));
-                                        let fresh = stored.is_none();
-                                        let mut query = stored.unwrap_or_default();
-                                        let field = widgets::playlist_picker(
-                                            ui,
-                                            app,
-                                            &toast.playlist_items,
-                                            &mut query,
-                                            None,
+                let mut hovered = false;
+                ui.scope(|ui| {
+                    ui.set_opacity(alpha);
+                    ui.with_visual_transform(
+                        egui::emath::TSTransform::from_translation(vec2(slide, rise)),
+                        |ui| {
+                            let card = Frame::new()
+                                .fill(palette.overlay)
+                                .stroke(Stroke::new(1.0, palette.outline))
+                                .corner_radius(CornerRadius::same(14))
+                                .inner_margin(Margin {
+                                    left: 12,
+                                    right: 10,
+                                    top: 10,
+                                    bottom: 14,
+                                })
+                                .shadow(egui::epaint::Shadow {
+                                    offset: [0, 6],
+                                    blur: 24,
+                                    spread: 0,
+                                    color: palette.shadow,
+                                })
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            Vec2::splat(30.0),
+                                            egui::Sense::hover(),
                                         );
-                                        if fresh {
-                                            field.request_focus();
+                                        if let Some(image) = &toast.image {
+                                            widgets::paint_cover(
+                                                ui,
+                                                &palette,
+                                                Some(image.as_str()),
+                                                rect,
+                                                7.0,
+                                                Icon::Music,
+                                                Some(&art),
+                                            );
+                                            ui.painter().rect_stroke(
+                                                rect,
+                                                CornerRadius::same(7),
+                                                Stroke::new(1.0, palette.outline),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                        } else {
+                                            glass::paint_bloom(
+                                                ctx,
+                                                ui.painter(),
+                                                rect.expand(10.0),
+                                                accent,
+                                                0.22,
+                                            );
+                                            let center = rect.center();
+                                            let tint = Color32::from_rgba_unmultiplied(
+                                                accent.r(),
+                                                accent.g(),
+                                                accent.b(),
+                                                if palette.dark { 46 } else { 34 },
+                                            );
+                                            ui.painter().circle_filled(center, 15.0, tint);
+                                            ui.painter().circle_stroke(
+                                                center,
+                                                14.5,
+                                                Stroke::new(1.0, accent.linear_multiply(0.35)),
+                                            );
+                                            let icon = match toast.kind {
+                                                ToastKind::Info => Icon::CircleCheck,
+                                                ToastKind::Error => Icon::CircleAlert,
+                                            };
+                                            icon.image(accent, 16.0).paint_at(
+                                                ui,
+                                                Rect::from_center_size(center, Vec2::splat(16.0)),
+                                            );
                                         }
-                                        ui.data_mut(|data| data.insert_temp(query_id, query));
+                                        ui.add_space(2.0);
+                                        // Laid out at its own width. The area
+                                        // remembers its size, so after a short toast a
+                                        // label left to wrap at the area's width broke
+                                        // long messages on every word.
+                                        let galley = ui.painter().layout(
+                                            toast.message.clone(),
+                                            theme::medium(13.5),
+                                            palette.text,
+                                            280.0,
+                                        );
+                                        ui.add(egui::Label::new(galley));
+                                        if let Some(action) = &toast.action {
+                                            ui.add_space(4.0);
+                                            if theme::soft_button(
+                                                ui,
+                                                &palette,
+                                                None,
+                                                &action.label,
+                                                false,
+                                            )
+                                            .clicked()
+                                            {
+                                                app.actions.push(Action::DismissToast(toast.id));
+                                                app.actions.push(action.action.clone());
+                                            }
+                                        }
+                                        if !toast.playlist_items.is_empty() {
+                                            ui.add_space(4.0);
+                                            let label = gettext(locale, "Add to playlist");
+                                            let button = theme::soft_button(
+                                                ui,
+                                                &palette,
+                                                Some(Icon::ListPlus),
+                                                &label,
+                                                false,
+                                            );
+                                            let shown = fastframe_ui::Menu::new()
+                                                .id(menu_id)
+                                                .placement(fastframe_ui::PopoverPlacement::TopEnd)
+                                                .min_width(230.0)
+                                                .max_width(300.0)
+                                                .show(&button, |menu| {
+                                                    let ui = menu.ui();
+                                                    let stored = ui.data(|data| {
+                                                        data.get_temp::<String>(query_id)
+                                                    });
+                                                    let fresh = stored.is_none();
+                                                    let mut query = stored.unwrap_or_default();
+                                                    let field = widgets::playlist_picker(
+                                                        ui,
+                                                        app,
+                                                        &toast.playlist_items,
+                                                        &mut query,
+                                                        None,
+                                                    );
+                                                    if fresh {
+                                                        field.request_focus();
+                                                    }
+                                                    ui.data_mut(|data| {
+                                                        data.insert_temp(query_id, query)
+                                                    });
+                                                });
+                                            menu_open = shown.is_some();
+                                            if menu_open {
+                                                ctx.request_repaint();
+                                            }
+                                        }
+                                        if theme::icon_button(
+                                            ui,
+                                            Icon::X,
+                                            14.0,
+                                            palette.secondary,
+                                            palette.text,
+                                            &dismiss_label,
+                                        )
+                                        .clicked()
+                                        {
+                                            app.actions.push(Action::DismissToast(toast.id));
+                                        }
                                     });
-                                menu_open = shown.is_some();
-                                if menu_open {
-                                    ctx.request_repaint();
-                                }
+                                });
+                            // A thin bar along the bottom edge shows the time
+                            // left before the toast fades, paused while hovered.
+                            let rect = card.response.rect;
+                            let track = Rect::from_min_max(
+                                pos2(rect.left() + 14.0, rect.bottom() - 6.0),
+                                pos2(rect.right() - 14.0, rect.bottom() - 4.0),
+                            );
+                            ui.painter().rect_filled(
+                                track,
+                                CornerRadius::same(1),
+                                palette.outline.linear_multiply(0.5),
+                            );
+                            let left = (remaining / lifetime).clamp(0.0, 1.0);
+                            if left > 0.001 {
+                                let filled = Rect::from_min_max(
+                                    track.min,
+                                    pos2(track.left() + track.width() * left, track.max.y),
+                                );
+                                ui.painter().rect_filled(
+                                    filled,
+                                    CornerRadius::same(1),
+                                    accent.linear_multiply(0.9),
+                                );
                             }
-                            if theme::icon_button(
-                                ui,
-                                Icon::X,
-                                14.0,
-                                palette.secondary,
-                                palette.text,
-                                &dismiss_label,
-                            )
-                            .clicked()
-                            {
-                                app.actions.push(Action::DismissToast(toast.id));
-                            }
-                        });
-                    });
-                if menu_open || response.response.hovered() {
+                            hovered = card.response.hovered();
+                        },
+                    );
+                });
+                if menu_open || hovered {
                     keep_alive.push(toast.id);
                 }
                 if !menu_open {
