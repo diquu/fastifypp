@@ -30,7 +30,7 @@ use crate::http::Http;
 /// page of cards stays well inside it. The budget is deliberately modest:
 /// only recently painted art needs to stay, and everything else can be read
 /// from the disk cache again.
-const HELD_BYTES: usize = 28 * 1024 * 1024;
+const HELD_BYTES: usize = 20 * 1024 * 1024;
 const MAX_ART_BYTES: usize = 8 * 1024 * 1024;
 
 /// How long another copy of the same artwork goes on being painted without

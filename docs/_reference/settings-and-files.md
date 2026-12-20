@@ -205,12 +205,19 @@ left without a manifest reference by an interrupted replacement.
 Since 0.10.0, the artwork loader shares downloaded image bytes with
 the background cache writer instead of making a separate copy. Visible library
 cards and collection covers request 640-pixel artwork for sharper HiDPI output;
-compact rows and softened placeholders keep using 64-pixel thumbnails. Up to 64
-softened 256-pixel covers may be retained in addition to the existing artwork
+compact rows and softened placeholders keep using 64-pixel thumbnails. Up to 20
+softened 192-pixel covers may be retained in addition to the existing artwork
 budget, and their downloaded image bytes are released after decoding. A failed
 cache write does not prevent the downloaded image from being displayed.
 Softened previews reuse egui's decoded artwork after its encoded bytes have
 been released, without repeatedly reading the disk cache or downloading again.
+
+Since 0.1.3, the artwork budget is 20 MiB, Winamp skins keep at most 24 MiB of
+pictures on the graphics card, and Settings keeps at most 24 skin preview
+textures. The side caches beside the page cache are bounded too: cover colours,
+play counts, playlist availability, blank playlist headers and session request
+records start over past generous caps, and signing out gives the emptied
+tables' memory back.
 
 The following Liked Songs caching behavior is available since 0.9.0.
 

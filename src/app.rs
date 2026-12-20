@@ -454,6 +454,22 @@ struct ArtistMetadataRead {
     has_counts: bool,
 }
 
+/// Most entries kept across the cover-colour caches (tints, palettes,
+/// missing, failed and pending covers). Past this they start over, and the
+/// covers on screen ask again on their next frame.
+const MAX_ACCENT_CACHE: usize = 1024;
+/// Most song play counts kept for album and artist pages.
+const MAX_PLAY_COUNTS: usize = 8192;
+/// Most album and artist play count reads remembered at once.
+const MAX_PLAY_COUNT_READS: usize = 1024;
+/// Most playlist-track availability answers remembered at once.
+const MAX_PLAYLIST_AVAILABILITY: usize = 8192;
+/// Most session-read headers kept for blank library playlists. A later
+/// library reload can ask for them again once these start over.
+const MAX_PLAYLIST_HEADERS: usize = 256;
+/// Most URIs a session request ledger remembers before it starts over.
+const MAX_REQUEST_LEDGER: usize = 4096;
+
 pub struct App {
     pub dirs: AppDirs,
     pub(crate) storage_usage: crate::storage::Usage,
@@ -4353,11 +4369,7 @@ impl App {
         self.hidden_songs_requested = false;
         self.prerelease_request = None;
         self.artist_pages.clear();
-        self.artist_prereleases.clear();
-        self.artist_metadata_reads.clear();
-        self.play_counts.clear();
-        self.play_count_reads.clear();
-        self.play_count_generation = self.play_count_generation.wrapping_add(1);
+        self.reset_play_counts();
         self.show_pages.clear();
         self.album_types_requested.clear();
         self.audiobook_shows.clear();
@@ -4396,6 +4408,7 @@ impl App {
         self.track_used.clear();
         self.copied_songs.clear();
         self.pending_pastes.clear();
+        self.release_reset_capacity();
     }
 
     /// Drop table-row caches whose pages are gone, and cap what remains.
@@ -11403,6 +11416,92 @@ impl App {
         }
         let current = self.page().clone();
         self.retain_table_rows(&current);
+        self.trim_auxiliary_caches();
+    }
+
+    /// Empties the play count caches and ignores answers still on their way.
+    fn reset_play_counts(&mut self) {
+        self.artist_prereleases.clear();
+        self.artist_metadata_reads.clear();
+        self.play_counts.clear();
+        self.play_count_reads.clear();
+        self.play_count_generation = self.play_count_generation.wrapping_add(1);
+        self.artist_prereleases.shrink_to_fit();
+        self.artist_metadata_reads.shrink_to_fit();
+        self.play_counts.shrink_to_fit();
+        self.play_count_reads.shrink_to_fit();
+    }
+
+    /// Keeps the caches beside the page cache bounded. Everything here can be
+    /// learned again, so a cache that grows past its cap starts over and gives
+    /// its memory back instead of holding every cover, count and request of a
+    /// long session.
+    fn trim_auxiliary_caches(&mut self) {
+        let accents = self.accents.len()
+            + self.art_palettes.len()
+            + self.accent_missing.len()
+            + self.accent_failed.len()
+            + self.accent_pending.len();
+        if accents > MAX_ACCENT_CACHE {
+            self.accents.clear();
+            self.art_palettes.clear();
+            self.accent_missing.clear();
+            self.accent_failed.clear();
+            self.accent_pending.clear();
+            self.accents.shrink_to_fit();
+            self.art_palettes.shrink_to_fit();
+            self.accent_missing.shrink_to_fit();
+            self.accent_failed.shrink_to_fit();
+            self.accent_pending.shrink_to_fit();
+        }
+        if self.play_counts.len() > MAX_PLAY_COUNTS
+            || self.play_count_reads.len() + self.artist_metadata_reads.len() > MAX_PLAY_COUNT_READS
+        {
+            self.reset_play_counts();
+        }
+        clear_over(&mut self.playlist_availability, MAX_PLAYLIST_AVAILABILITY);
+        if self.playlist_headers.len() > MAX_PLAYLIST_HEADERS {
+            self.playlist_headers.clear();
+            self.playlist_headers.shrink_to_fit();
+            self.playlist_headers_requested.clear();
+            self.playlist_headers_requested.shrink_to_fit();
+        }
+        clear_over_set(&mut self.album_types_requested, MAX_REQUEST_LEDGER);
+        clear_over_set(&mut self.audiobooks_requested, MAX_REQUEST_LEDGER);
+        clear_over_set(&mut self.confirmed_ep_albums, MAX_REQUEST_LEDGER);
+        clear_over_set(&mut self.track_requests, MAX_REQUEST_LEDGER);
+    }
+
+    /// Gives back the table memory emptied by [`App::reset_data`].
+    fn release_reset_capacity(&mut self) {
+        self.playlist_pages.shrink_to_fit();
+        self.album_pages.shrink_to_fit();
+        self.artist_pages.shrink_to_fit();
+        self.show_pages.shrink_to_fit();
+        self.radio_pages.shrink_to_fit();
+        self.hidden_songs.shrink_to_fit();
+        self.track_cache.shrink_to_fit();
+        self.track_used.shrink_to_fit();
+        self.table_rows.shrink_to_fit();
+        self.page_used.shrink_to_fit();
+        self.saved.shrink_to_fit();
+        self.saved_pending.shrink_to_fit();
+        self.track_recordings.shrink_to_fit();
+        self.recording_uris.shrink_to_fit();
+        self.saved_recordings.shrink_to_fit();
+        self.saved_writes.shrink_to_fit();
+        self.playlist_headers.shrink_to_fit();
+        self.playlist_headers_requested.shrink_to_fit();
+        self.album_types_requested.shrink_to_fit();
+        self.audiobooks_requested.shrink_to_fit();
+        self.confirmed_ep_albums.shrink_to_fit();
+        self.user_names.shrink_to_fit();
+        self.user_images.shrink_to_fit();
+        self.user_name_failures.shrink_to_fit();
+        self.cover_uploads.shrink_to_fit();
+        self.uploaded_covers.shrink_to_fit();
+        self.pending_album_queues.shrink_to_fit();
+        self.pending_queue_batches.shrink_to_fit();
     }
 
     // ---- playback --------------------------------------------------------------
@@ -18067,6 +18166,22 @@ fn cap_uris_around(uris: &[String], index: u32) -> (Vec<String>, u32) {
     let start = (index as usize).min(uris.len().saturating_sub(MAX_PLAYED_URIS));
     let end = (start + MAX_PLAYED_URIS).min(uris.len());
     (uris[start..end].to_vec(), index - start as u32)
+}
+
+/// Clears `map` once it grows past `max`, giving its memory back.
+fn clear_over<K: Eq + std::hash::Hash, V>(map: &mut HashMap<K, V>, max: usize) {
+    if map.len() > max {
+        map.clear();
+        map.shrink_to_fit();
+    }
+}
+
+/// Clears `set` once it grows past `max`, giving its memory back.
+fn clear_over_set<T: Eq + std::hash::Hash>(set: &mut HashSet<T>, max: usize) {
+    if set.len() > max {
+        set.clear();
+        set.shrink_to_fit();
+    }
 }
 
 fn evict_lru_map<V>(
@@ -32464,6 +32579,257 @@ mod tests {
         app.reset_data();
         assert!(app.page_used.is_empty());
         assert!(app.track_used.is_empty());
+    }
+
+    /// Cover colours are asked for again on the next frame, so a cache that
+    /// grows past its cap starts over instead of remembering every cover of
+    /// a long session.
+    #[test]
+    fn accent_caches_start_over_past_their_cap() {
+        let mut app = headless_app();
+        let url = "https://i.scdn.co/image/kept";
+        app.tint_for(Some(url));
+        app.handle_backend_events(vec![Event::Accent {
+            url: url.into(),
+            palette: Ok(vec![[200, 40, 40]]),
+        }]);
+        assert!(app.accents.contains_key(url));
+        assert!(app.art_palettes.contains_key(url));
+        app.evict_stale_pages();
+        assert!(
+            app.accents.contains_key(url),
+            "under the cap everything stays"
+        );
+
+        for i in 0..MAX_ACCENT_CACHE {
+            app.art_palettes
+                .insert(format!("https://i.scdn.co/image/kept-{i}"), vec![[1, 2, 3]]);
+            app.accent_failed.insert(
+                format!("https://i.scdn.co/image/failed-{i}"),
+                AccentFailure {
+                    failures: 1,
+                    retry_at: Instant::now(),
+                },
+            );
+        }
+        app.accent_missing
+            .insert("https://i.scdn.co/image/grey".into());
+        app.accent_pending
+            .insert("https://i.scdn.co/image/waiting".into());
+        app.evict_stale_pages();
+        assert!(app.accents.is_empty());
+        assert!(app.art_palettes.is_empty());
+        assert!(app.accent_missing.is_empty());
+        assert!(app.accent_failed.is_empty());
+        assert!(app.accent_pending.is_empty());
+        assert_eq!(
+            app.art_palettes.capacity(),
+            0,
+            "the palette table gives its buckets back"
+        );
+        assert_eq!(app.accent_failed.capacity(), 0);
+        app.tint_for(Some(url));
+        assert!(
+            app.accent_pending.contains(url),
+            "a cover on screen asks again after the restart"
+        );
+    }
+
+    /// Play counts and their reads can be asked for again at any time, so
+    /// they start over together past their caps and drop answers in flight.
+    #[test]
+    fn play_count_caches_start_over_past_their_cap() {
+        let mut app = headless_app();
+        app.local_ready = true;
+        app.network_reachable = true;
+        let album = "spotify:album:kept";
+        app.request_play_counts(album);
+        let asked = app.play_count_generation;
+        app.receive_play_counts(
+            album.into(),
+            asked,
+            Ok(crate::session_reads::PageMetadata {
+                play_counts: HashMap::from([("spotify:track:kept".into(), 7)]),
+                ..Default::default()
+            }),
+        );
+        app.evict_stale_pages();
+        assert_eq!(app.play_counts.get("spotify:track:kept"), Some(&7));
+        assert_eq!(
+            app.play_count_reads.get(album),
+            Some(&PlayCountRead::Answered)
+        );
+
+        while app.play_counts.len() <= MAX_PLAY_COUNTS {
+            let uri = format!("spotify:track:extra-{}", app.play_counts.len());
+            app.play_counts.insert(uri, 1);
+        }
+        let generation = app.play_count_generation;
+        app.evict_stale_pages();
+        assert!(app.play_counts.is_empty());
+        assert!(app.play_count_reads.is_empty());
+        assert_eq!(app.play_count_generation, generation.wrapping_add(1));
+        assert_eq!(
+            app.play_counts.capacity(),
+            0,
+            "the counts give their table back"
+        );
+
+        app.receive_play_counts(
+            album.into(),
+            generation,
+            Ok(crate::session_reads::PageMetadata {
+                play_counts: HashMap::from([("spotify:track:late".into(), 3)]),
+                ..Default::default()
+            }),
+        );
+        assert!(
+            app.play_counts.is_empty(),
+            "an answer for the caches started over is ignored"
+        );
+        app.request_play_counts(album);
+        assert_eq!(
+            app.play_count_reads.get(album),
+            Some(&PlayCountRead::Asked),
+            "the page asks again"
+        );
+
+        // Many reads with few counts restart the caches too.
+        for i in 0..=MAX_PLAY_COUNT_READS {
+            app.play_count_reads.insert(
+                format!("spotify:album:read-{i}"),
+                PlayCountRead::Failed(Instant::now()),
+            );
+        }
+        app.artist_metadata_reads.insert(
+            "spotify:artist:kept".into(),
+            ArtistMetadataRead {
+                received_at: Instant::now(),
+                has_counts: true,
+            },
+        );
+        app.evict_stale_pages();
+        assert!(app.play_counts.is_empty());
+        assert!(app.play_count_reads.is_empty());
+        assert!(app.artist_metadata_reads.is_empty());
+        assert!(app.artist_prereleases.is_empty());
+    }
+
+    /// Playlist availability and session-read headers are learned again on
+    /// later loads, so each starts over past its own cap.
+    #[test]
+    fn playlist_side_caches_start_over_past_their_caps() {
+        let mut app = headless_app();
+        app.playlist_availability
+            .insert("spotify:track:kept".into(), false);
+        app.playlist_headers.insert(
+            "kept".into(),
+            Playlist {
+                id: "kept".into(),
+                ..Default::default()
+            },
+        );
+        app.playlist_headers_requested.insert("kept".into());
+        app.evict_stale_pages();
+        assert_eq!(
+            app.playlist_availability.get("spotify:track:kept"),
+            Some(&false)
+        );
+        assert!(app.playlist_headers.contains_key("kept"));
+        assert!(app.playlist_headers_requested.contains("kept"));
+
+        for i in 0..=MAX_PLAYLIST_AVAILABILITY {
+            app.playlist_availability
+                .insert(format!("spotify:track:{i}"), i % 2 == 0);
+        }
+        app.evict_stale_pages();
+        assert!(app.playlist_availability.is_empty());
+        assert_eq!(app.playlist_availability.capacity(), 0);
+
+        for i in 0..=MAX_PLAYLIST_HEADERS {
+            app.playlist_headers.insert(
+                format!("pl{i}"),
+                Playlist {
+                    id: format!("pl{i}"),
+                    ..Default::default()
+                },
+            );
+            app.playlist_headers_requested.insert(format!("pl{i}"));
+        }
+        app.evict_stale_pages();
+        assert!(app.playlist_headers.is_empty());
+        assert!(
+            app.playlist_headers_requested.is_empty(),
+            "a later library reload asks for the blank headers again"
+        );
+        assert_eq!(app.playlist_headers.capacity(), 0);
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "pl0".into(),
+            ..Default::default()
+        }]);
+        app.fill_blank_playlists();
+        assert!(app.playlist_headers_requested.contains("pl0"));
+    }
+
+    /// Request ledgers only save repeat asks, so each starts over past its
+    /// cap; the other ledgers keep their entries until they reach it too.
+    #[test]
+    fn request_ledgers_start_over_past_their_cap() {
+        let mut app = headless_app();
+        app.audiobooks_requested.insert("spotify:show:kept".into());
+        app.track_requests.insert("spotify:track:kept".into());
+        app.evict_stale_pages();
+        assert!(app.audiobooks_requested.contains("spotify:show:kept"));
+        assert!(app.track_requests.contains("spotify:track:kept"));
+
+        for i in 0..=MAX_REQUEST_LEDGER {
+            app.album_types_requested
+                .insert(format!("spotify:album:{i}"));
+            app.confirmed_ep_albums
+                .insert(format!("spotify:album:ep-{i}"));
+        }
+        app.evict_stale_pages();
+        assert!(app.album_types_requested.is_empty());
+        assert!(app.confirmed_ep_albums.is_empty());
+        assert!(app.audiobooks_requested.contains("spotify:show:kept"));
+        assert!(app.track_requests.contains("spotify:track:kept"));
+
+        for i in 0..=MAX_REQUEST_LEDGER {
+            app.audiobooks_requested.insert(format!("spotify:show:{i}"));
+            app.track_requests.insert(format!("spotify:track:{i}"));
+        }
+        app.evict_stale_pages();
+        assert!(app.audiobooks_requested.is_empty());
+        assert!(app.track_requests.is_empty());
+        assert_eq!(app.album_types_requested.capacity(), 0);
+    }
+
+    /// Signing out empties the account caches and gives their tables back.
+    #[test]
+    fn reset_data_gives_back_cleared_cache_memory() {
+        let mut app = headless_app();
+        for i in 0..200 {
+            app.playlist_pages
+                .insert(format!("pl{i}"), PlaylistPage::default());
+            app.saved.insert(format!("spotify:track:{i}"), true);
+            app.album_types_requested
+                .insert(format!("spotify:album:{i}"));
+        }
+        let pages = app.playlist_pages.capacity();
+        let saved = app.saved.capacity();
+        let albums = app.album_types_requested.capacity();
+        assert!(pages >= 200 && saved >= 200 && albums >= 200);
+        app.reset_data();
+        assert!(app.playlist_pages.is_empty());
+        assert!(
+            app.playlist_pages.capacity() < pages,
+            "page table kept {} of {pages} slots",
+            app.playlist_pages.capacity()
+        );
+        assert!(app.saved.is_empty());
+        assert!(app.saved.capacity() < saved);
+        assert!(app.album_types_requested.is_empty());
+        assert!(app.album_types_requested.capacity() < albums);
     }
 
     #[test]

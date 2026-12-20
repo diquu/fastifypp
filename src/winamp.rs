@@ -104,7 +104,7 @@ struct WmpTexture {
 }
 
 /// The most a skin's pictures may take on the graphics card, in bytes.
-const MAX_WMP_TEXTURES: usize = 32 * 1024 * 1024;
+const MAX_WMP_TEXTURES: usize = 24 * 1024 * 1024;
 
 pub struct WinampState {
     /// The skin on screen.

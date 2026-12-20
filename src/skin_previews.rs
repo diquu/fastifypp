@@ -31,7 +31,7 @@ const MAX_TRIES: usize = 3;
 pub const BUILT_IN: &str = "";
 /// Textures kept: enough for the visible cards and recent scrolling, and at
 /// most 512 KB each, as a stored preview is 480 pixels at the longest.
-const MAX_TEXTURES: usize = 48;
+const MAX_TEXTURES: usize = 24;
 /// Textures made in one frame, so that scrolling to many at once stays smooth.
 const UPLOADS_PER_FRAME: usize = 3;
 /// How long drawing carries on after the last card was on screen.
