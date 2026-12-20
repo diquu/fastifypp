@@ -401,6 +401,7 @@ pub fn populate(app: &mut App) {
             kind: ListenLaterKind::Track,
             state: ListenLaterState::Inbox,
             added_at: now_ms,
+            tags: vec!["Favorites".into(), "Commute".into()],
         });
     }
     if let Some(album) = tracks.first().and_then(|track| track.album.as_ref()) {
@@ -417,6 +418,7 @@ pub fn populate(app: &mut App) {
             kind: ListenLaterKind::Album,
             state: ListenLaterState::UpNext,
             added_at: now_ms - 60_000,
+            tags: vec!["Weekend".into()],
         });
     }
     if let Some(playlist) = playlists.get(1) {
@@ -428,6 +430,7 @@ pub fn populate(app: &mut App) {
             kind: ListenLaterKind::Playlist,
             state: ListenLaterState::Done,
             added_at: now_ms - 120_000,
+            tags: Vec::new(),
         });
     }
     app.prefs.listen_later = listen_later;
@@ -2425,6 +2428,163 @@ mod tests {
         app.save_state();
         let _ = app.flush_files();
         assert!(!prefs.exists(), "demo mode must not write prefs.json");
+    }
+
+    #[test]
+    fn demo_listen_later_search_tags_order_and_edit_dialog() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("listen-later-tools");
+        app.prefs.listen_later[0].name = "First saved song".into();
+        let first_name = app.prefs.listen_later[0].name.clone();
+        let mut second = app.prefs.listen_later[0].clone();
+        second.uri = "spotify:track:saved-second".into();
+        second.name = "Second saved song".into();
+        second.tags = vec!["Favorites".into()];
+        app.prefs.listen_later.push(second);
+        app.open(Page::ListenLater);
+        let draw = |app: &mut App, events: Vec<egui::Event>| -> egui::FullOutput {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 1400.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let painted = |output: &egui::FullOutput| -> Vec<String> {
+            menu_text(output)
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect()
+        };
+        let _ = draw(&mut app, vec![]);
+        let output = draw(&mut app, vec![]);
+        let texts = painted(&output);
+        assert!(texts.iter().any(|text| text == "Commute"), "{texts:?}");
+        assert!(texts.iter().any(|text| text == "Favorites"), "{texts:?}");
+        assert!(
+            texts.iter().any(|text| text == "Second saved song"),
+            "{texts:?}"
+        );
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let field = accessible_node(&tree, "Search Listen Later", Role::TextInput);
+        accessible_node(&tree, "Move up", Role::Button);
+        accessible_node(&tree, "Move down", Role::Button);
+        accessible_node(&tree, "Edit tags", Role::Button);
+
+        // Typing narrows the list, and a tag chip filters it.
+        let _ = draw(
+            &mut app,
+            vec![accessible_action(field, AccessibleAction::Focus, None)],
+        );
+        let output = draw(&mut app, vec![egui::Event::Text("second saved".into())]);
+        let texts = painted(&output);
+        assert!(
+            texts.iter().any(|text| text == "Second saved song"),
+            "{texts:?}"
+        );
+        assert!(!texts.iter().any(|text| text == &first_name), "{texts:?}");
+        let output = draw(&mut app, vec![egui::Event::Text(" missing".into())]);
+        let texts = painted(&output);
+        assert!(
+            texts.iter().any(|text| text == "No matching items"),
+            "{texts:?}"
+        );
+        ctx.data_mut(|data| {
+            data.insert_temp(egui::Id::unique("listen-later-search"), String::new())
+        });
+        let output = draw(&mut app, vec![]);
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let commute = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Commute") && node.role() == Role::Button)
+            .expect("tag chip")
+            .0;
+        let output = draw(
+            &mut app,
+            vec![accessible_action(commute, AccessibleAction::Click, None)],
+        );
+        let texts = painted(&output);
+        assert!(texts.iter().any(|text| text == &first_name), "{texts:?}");
+        assert!(!texts.iter().any(|text| text == "Second saved song"));
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let all = accessible_node(&tree, "All", Role::Button);
+        let output = draw(
+            &mut app,
+            vec![accessible_action(all, AccessibleAction::Click, None)],
+        );
+        let texts = painted(&output);
+        assert!(
+            texts.iter().any(|text| text == "Second saved song"),
+            "{texts:?}"
+        );
+
+        // Moving the first Inbox item down swaps it with the next one.
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let down = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.label() == Some("Move down")
+                    && node.role() == Role::Button
+                    && !node.is_disabled()
+            })
+            .expect("an enabled move down button")
+            .0;
+        let _ = draw(
+            &mut app,
+            vec![accessible_action(down, AccessibleAction::Click, None)],
+        );
+        let output = draw(&mut app, vec![]);
+        let inbox: Vec<&str> = app
+            .prefs
+            .listen_later
+            .iter()
+            .filter(|entry| entry.state == crate::prefs::ListenLaterState::Inbox)
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert_eq!(inbox, ["Second saved song".to_string(), first_name.clone()]);
+
+        // The edit tags button opens a dialog with Save and Cancel.
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let edit = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Edit tags") && node.role() == Role::Button)
+            .expect("edit tags button")
+            .0;
+        let _ = draw(
+            &mut app,
+            vec![accessible_action(edit, AccessibleAction::Click, None)],
+        );
+        assert!(matches!(
+            app.dialog,
+            Some(crate::model::Dialog::ListenLaterTags { .. })
+        ));
+        let output = draw(&mut app, vec![]);
+        let tree = output.platform_output.accesskit_update.clone().unwrap();
+        let cancel = accessible_node(&tree, "Cancel", Role::Button);
+        accessible_node(&tree, "Save", Role::Button);
+        let _ = draw(
+            &mut app,
+            vec![accessible_action(cancel, AccessibleAction::Click, None)],
+        );
+        assert!(app.dialog.is_none());
+
+        // Demo data never writes the real preferences file.
+        let prefs = app.dirs.prefs_file();
+        let _ = std::fs::remove_file(&prefs);
+        app.save_state();
+        let _ = app.flush_files();
+        assert!(!prefs.exists(), "demo mode must not write prefs.json");
+        app.backend.shutdown();
     }
 
     /// #576: the Library heading never runs under the header's buttons. It

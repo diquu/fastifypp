@@ -1354,6 +1354,13 @@ pub enum Dialog {
     Shortcuts,
     /// The signed-in account is not Premium, so nothing will play.
     PremiumNeeded,
+    /// Edit the local tags of one Listen Later entry.
+    ListenLaterTags {
+        uri: String,
+        name: String,
+        /// Comma-separated draft of the tags as typed.
+        tags: String,
+    },
     /// Introduce personal Spotify apps to eligible listeners once.
     PersonalAppIntro,
     /// Ask before removing every locally recorded play.
@@ -1517,6 +1524,16 @@ pub enum Action {
     },
     /// Drop one entry from Listen Later, with Undo.
     RemoveListenLater(String),
+    /// Swap two Listen Later entries to change their manual order.
+    SwapListenLater {
+        first: String,
+        second: String,
+    },
+    /// Replace the local tags of one Listen Later entry, with Undo.
+    SetListenLaterTags {
+        uri: String,
+        tags: Vec<String>,
+    },
     /// Put back a snapshot of Listen Later, as Undo does.
     RestoreListenLater(Vec<crate::prefs::ListenLaterEntry>),
     /// Apply a saved Library view to the sidebar.

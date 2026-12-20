@@ -200,9 +200,17 @@ Moving a song to **Up next** also adds it to the queue. Each change shows a
 message at the bottom of the window with an **Undo** button, and messages can
 be closed with their dismiss button.
 
+A search box above the list matches entry names, artists and tags. Local tags
+are added with the pencil button on each entry, separated by commas; each
+entry keeps up to 12 tags of up to 24 characters, trimmed and unique without
+regard to case. Tags show as chips on the entry and at the top of the tab,
+where a chip filters the list and **All** clears the filter. The chevron
+buttons move an entry up or down within the tab on screen and remember that
+manual order.
+
 Listen Later is stored only on this computer, in `prefs.json`, and is never
 sent to Spotify or written in demo mode. It keeps up to 200 entries, newest
-first, without duplicates.
+first until you move them, without duplicates.
 
 ## Starting a playlist and resuming
 

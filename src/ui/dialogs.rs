@@ -326,6 +326,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         },
                     );
                 }
+                Dialog::ListenLaterTags { .. } => listen_later_tags(app, ui),
                 Dialog::PremiumNeeded => {
                     theme::text(
                         ui,
@@ -627,6 +628,56 @@ fn create_playlist(app: &mut App, ui: &mut egui::Ui) {
             if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
                 app.actions.push(Action::CloseDialog);
             }
+        }
+    });
+}
+
+fn listen_later_tags(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let Some(Dialog::ListenLaterTags { uri, name, tags }) = &mut app.dialog else {
+        return;
+    };
+    theme::text(
+        ui,
+        gettext(locale, "Edit tags"),
+        theme::bold(20.0),
+        palette.text,
+    );
+    ui.add_space(4.0);
+    theme::text(ui, name.clone(), theme::regular(13.5), palette.secondary);
+    ui.add_space(12.0);
+    theme::text(
+        ui,
+        gettext(locale, "Tags"),
+        theme::medium(13.0),
+        palette.secondary,
+    );
+    let field = text_field(
+        ui,
+        &palette,
+        locale,
+        "listen-later-tags",
+        tags,
+        &gettext(locale, "Separate tags with commas."),
+        true,
+    );
+    ui.add_space(20.0);
+    let submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let uri_value = uri.clone();
+    let parsed: Vec<String> = tags.split(',').map(str::to_string).collect();
+    buttons(ui, |ui| {
+        let save =
+            theme::pill_button(ui, &palette, &gettext(locale, "Save"), true).clicked() || submit;
+        if save {
+            app.actions.push(Action::SetListenLaterTags {
+                uri: uri_value.clone(),
+                tags: parsed.clone(),
+            });
+            app.actions.push(Action::CloseDialog);
+        }
+        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+            app.actions.push(Action::CloseDialog);
         }
     });
 }

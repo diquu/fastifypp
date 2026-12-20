@@ -14054,6 +14054,7 @@ impl App {
             kind: ListenLaterKind::Track,
             state: ListenLaterState::Inbox,
             added_at: 0,
+            tags: Vec::new(),
         })
     }
 
@@ -14124,6 +14125,7 @@ impl App {
             kind,
             state: ListenLaterState::Inbox,
             added_at: 0,
+            tags: Vec::new(),
         })
     }
 
@@ -14999,6 +15001,7 @@ impl App {
                     kind: ListenLaterKind::Track,
                     state: ListenLaterState::Inbox,
                     added_at: 0,
+                    tags: Vec::new(),
                 };
                 self.apply(Action::CaptureListenLater(vec![entry]), ctx);
             }
@@ -15024,6 +15027,22 @@ impl App {
                     self.prefs_dirty = true;
                     self.toast_with_action(
                         gettext(self.locale, "Removed from Listen Later"),
+                        gettext(self.locale, "Undo"),
+                        Action::RestoreListenLater(before),
+                    );
+                }
+            }
+            Action::SwapListenLater { first, second } => {
+                if self.prefs.swap_listen_later(&first, &second) {
+                    self.prefs_dirty = true;
+                }
+            }
+            Action::SetListenLaterTags { uri, tags } => {
+                let before = self.prefs.listen_later.clone();
+                if self.prefs.set_listen_later_tags(&uri, tags) {
+                    self.prefs_dirty = true;
+                    self.toast_with_action(
+                        gettext(self.locale, "Tags saved"),
                         gettext(self.locale, "Undo"),
                         Action::RestoreListenLater(before),
                     );
@@ -35278,6 +35297,7 @@ mod tests {
             kind: ListenLaterKind::Track,
             state: ListenLaterState::Inbox,
             added_at: 0,
+            tags: Vec::new(),
         };
         app.apply(Action::CaptureListenLater(vec![entry.clone()]), &ctx);
         assert_eq!(app.listen_later_inbox_count(), 1);
@@ -35300,6 +35320,84 @@ mod tests {
         app.apply(Action::RestoreListenLater(vec![entry.clone()]), &ctx);
         assert!(app.listen_later_contains(&entry.uri));
         assert_eq!(app.listen_later_inbox_count(), 1);
+    }
+
+    #[test]
+    fn listen_later_tags_and_manual_order_undo() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        let entry = |uri: &str, name: &str| ListenLaterEntry {
+            uri: uri.into(),
+            name: name.into(),
+            subtitle: "Artist".into(),
+            image: None,
+            kind: ListenLaterKind::Track,
+            state: ListenLaterState::Inbox,
+            added_at: 0,
+            tags: Vec::new(),
+        };
+        app.apply(
+            Action::CaptureListenLater(vec![
+                entry("spotify:track:a", "A"),
+                entry("spotify:track:b", "B"),
+            ]),
+            &ctx,
+        );
+        let uris = |app: &App| -> Vec<String> {
+            app.prefs
+                .listen_later
+                .iter()
+                .map(|entry| entry.uri.clone())
+                .collect()
+        };
+        assert_eq!(uris(&app), ["spotify:track:a", "spotify:track:b"]);
+
+        app.prefs_dirty = false;
+        app.apply(
+            Action::SwapListenLater {
+                first: "spotify:track:a".into(),
+                second: "spotify:track:b".into(),
+            },
+            &ctx,
+        );
+        assert_eq!(uris(&app), ["spotify:track:b", "spotify:track:a"]);
+        assert!(app.prefs_dirty);
+
+        app.prefs_dirty = false;
+        app.apply(
+            Action::SetListenLaterTags {
+                uri: "spotify:track:b".into(),
+                tags: vec![" Road trip ".into(), "road TRIP".into(), "Night".into()],
+            },
+            &ctx,
+        );
+        assert_eq!(app.prefs.listen_later[0].tags, ["Road trip", "Night"]);
+        assert!(app.prefs_dirty);
+        let toast = app.toasts.last().expect("a tag confirmation");
+        assert_eq!(toast.message, "Tags saved");
+        let undo = toast.action.clone().expect("Undo").action;
+        app.apply(undo, &ctx);
+        assert!(app.prefs.listen_later[0].tags.is_empty());
+
+        // Identical tags or an unknown URI leave Listen Later alone.
+        app.apply(
+            Action::SetListenLaterTags {
+                uri: "spotify:track:b".into(),
+                tags: vec!["Night".into()],
+            },
+            &ctx,
+        );
+        let toasts = app.toasts.len();
+        app.prefs_dirty = false;
+        app.apply(
+            Action::SetListenLaterTags {
+                uri: "spotify:track:b".into(),
+                tags: vec!["Night".into()],
+            },
+            &ctx,
+        );
+        assert!(!app.prefs_dirty);
+        assert_eq!(app.toasts.len(), toasts);
     }
 
     #[test]

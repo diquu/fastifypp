@@ -17,6 +17,10 @@ pub const MAX_RECENT_COMMANDS: usize = 8;
 pub const MAX_RECENT_SEARCHES: usize = 12;
 /// How many entries Listen Later keeps.
 pub const MAX_LISTEN_LATER: usize = 200;
+/// How many local tags one Listen Later entry may carry.
+pub const MAX_LISTEN_LATER_TAGS: usize = 12;
+/// Longest local tag kept, in characters.
+pub const MAX_LISTEN_LATER_TAG_CHARS: usize = 24;
 /// How many recent notifications the history keeps.
 pub const MAX_NOTIFICATIONS: usize = 50;
 /// How many saved Library views are kept.
@@ -152,6 +156,8 @@ pub struct ListenLaterEntry {
     #[serde(with = "listen_later_state_text")]
     pub state: ListenLaterState,
     pub added_at: i64,
+    /// Local tags for searching and filtering the list.
+    pub tags: Vec<String>,
 }
 
 /// Reads unknown kinds as a song, so a newer prefs file still loads.
@@ -497,6 +503,49 @@ impl Prefs {
         true
     }
 
+    /// Swaps the places of two Listen Later entries so the page can move an
+    /// entry up or down its list. Returns whether both were found and differed.
+    pub fn swap_listen_later(&mut self, first: &str, second: &str) -> bool {
+        if first == second {
+            return false;
+        }
+        let Some(first_at) = self
+            .listen_later
+            .iter()
+            .position(|entry| entry.uri == first)
+        else {
+            return false;
+        };
+        let Some(second_at) = self
+            .listen_later
+            .iter()
+            .position(|entry| entry.uri == second)
+        else {
+            return false;
+        };
+        self.listen_later.swap(first_at, second_at);
+        true
+    }
+
+    /// Replaces the local tags of one Listen Later entry, trimming, dropping
+    /// blanks and duplicates without regard to case, and keeping at most
+    /// [`MAX_LISTEN_LATER_TAGS`]. Returns whether they changed.
+    pub fn set_listen_later_tags(
+        &mut self,
+        uri: &str,
+        tags: impl IntoIterator<Item = String>,
+    ) -> bool {
+        let Some(entry) = self.listen_later.iter_mut().find(|entry| entry.uri == uri) else {
+            return false;
+        };
+        let tags = sanitize_listen_later_tags(tags);
+        if entry.tags == tags {
+            return false;
+        }
+        entry.tags = tags;
+        true
+    }
+
     /// Removes an entry from Listen Later. Returns whether it was there.
     pub fn remove_from_listen_later(&mut self, uri: &str) -> bool {
         let before = self.listen_later.len();
@@ -664,12 +713,34 @@ fn sanitize_notifications(entries: Vec<NotificationEntry>) -> Vec<NotificationEn
     clean
 }
 
+/// Trims tags, drops blanks and duplicates without regard to case, and keeps
+/// at most [`MAX_LISTEN_LATER_TAGS`] of them.
+pub fn sanitize_listen_later_tags(tags: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut clean: Vec<String> = Vec::new();
+    for tag in tags {
+        let tag = clean_text(&tag, MAX_LISTEN_LATER_TAG_CHARS);
+        if tag.is_empty() {
+            continue;
+        }
+        let folded = tag.to_lowercase();
+        if clean.iter().any(|seen| seen.to_lowercase() == folded) {
+            continue;
+        }
+        clean.push(tag);
+        if clean.len() == MAX_LISTEN_LATER_TAGS {
+            break;
+        }
+    }
+    clean
+}
+
 fn sanitize_listen_later_entry(mut entry: ListenLaterEntry) -> Option<ListenLaterEntry> {
     entry.uri = sanitize_address(&entry.uri)?;
     entry.name = normalize(&entry.name)?;
     entry.subtitle = clean_text(&entry.subtitle, MAX_ENTRY_CHARS);
     entry.image = entry.image.as_deref().and_then(sanitize_address);
     entry.added_at = entry.added_at.max(0);
+    entry.tags = sanitize_listen_later_tags(entry.tags);
     Some(entry)
 }
 
@@ -808,6 +879,7 @@ mod tests {
             kind: ListenLaterKind::Track,
             state: ListenLaterState::Inbox,
             added_at: 0,
+            tags: Vec::new(),
         }
     }
 
@@ -860,6 +932,79 @@ mod tests {
         prefs.replace_listen_later(many);
         assert_eq!(prefs.listen_later.len(), MAX_LISTEN_LATER);
         assert_eq!(prefs.listen_later[0].uri, "spotify:track:0");
+    }
+
+    #[test]
+    fn listen_later_tags_are_cleaned_and_order_is_kept_on_disk() {
+        let mut prefs = Prefs::default();
+        prefs.add_to_listen_later(
+            [
+                listen_entry("spotify:track:a", "A"),
+                listen_entry("spotify:track:b", "B"),
+                listen_entry("spotify:track:c", "C"),
+            ],
+            100,
+        );
+        // The first entry handed in stays at the front.
+        assert_eq!(
+            prefs
+                .listen_later
+                .iter()
+                .map(|entry| entry.uri.as_str())
+                .collect::<Vec<_>>(),
+            ["spotify:track:a", "spotify:track:b", "spotify:track:c"]
+        );
+
+        // Moving b below c swaps just those two and survives a round trip.
+        assert!(prefs.swap_listen_later("spotify:track:b", "spotify:track:c"));
+        assert_eq!(
+            prefs
+                .listen_later
+                .iter()
+                .map(|entry| entry.uri.as_str())
+                .collect::<Vec<_>>(),
+            ["spotify:track:a", "spotify:track:c", "spotify:track:b"]
+        );
+        assert!(!prefs.swap_listen_later("spotify:track:b", "spotify:track:b"));
+        assert!(!prefs.swap_listen_later("spotify:track:b", "spotify:track:missing"));
+
+        // Tags are trimmed, blanks and case duplicates dropped, and capped.
+        let raw = vec![
+            "  Road trip  ".to_string(),
+            "".to_string(),
+            "  ".to_string(),
+            "road TRIP".to_string(),
+            "night\n drive".to_string(),
+        ];
+        assert!(prefs.set_listen_later_tags("spotify:track:a", raw));
+        assert_eq!(prefs.listen_later[0].tags, ["Road trip", "night drive"]);
+        assert!(!prefs.set_listen_later_tags(
+            "spotify:track:a",
+            ["Road trip".to_string(), "night drive".to_string()]
+        ));
+        assert!(!prefs.set_listen_later_tags("spotify:track:missing", ["x".to_string()]));
+        let many: Vec<String> = (0..MAX_LISTEN_LATER_TAGS + 4)
+            .map(|index| format!("tag {index}"))
+            .collect();
+        assert!(prefs.set_listen_later_tags("spotify:track:b", many));
+        assert_eq!(prefs.listen_later[2].tags.len(), MAX_LISTEN_LATER_TAGS);
+        let long = "x".repeat(MAX_LISTEN_LATER_TAG_CHARS + 10);
+        assert!(prefs.set_listen_later_tags("spotify:track:b", [long]));
+        assert_eq!(
+            prefs.listen_later[2].tags[0].chars().count(),
+            MAX_LISTEN_LATER_TAG_CHARS
+        );
+
+        let path = temp_path("listen-later-tags");
+        std::fs::write(&path, prefs.encode().unwrap()).unwrap();
+        let loaded = Prefs::load(&path);
+        assert_eq!(loaded, prefs);
+        assert_eq!(
+            loaded.listen_later[2].tags[0].len(),
+            MAX_LISTEN_LATER_TAG_CHARS
+        );
+        assert_eq!(loaded.listen_later[0].tags, ["Road trip", "night drive"]);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]
