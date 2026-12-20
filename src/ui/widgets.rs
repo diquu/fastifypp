@@ -673,6 +673,17 @@ pub fn picked_menu(
             saved: !all_saved,
         });
     }
+    let listen_later = app.listen_later_entries_for_items(songs);
+    if !listen_later.is_empty()
+        && menu_item(
+            ui,
+            &palette,
+            Some(Icon::Bookmark),
+            &gettext(locale, "Save to Listen Later"),
+        )
+    {
+        app.actions.push(Action::CaptureListenLater(listen_later));
+    }
     // One entry covers the whole selection on both the unsorted context and
     // a sorted or filtered view. The caller only passes a playlist when
     // every picked row shares it.
@@ -1266,6 +1277,22 @@ fn item_menu_at(
         if menu_item(ui, &palette, Some(icon), &text) {
             app.actions.push(Action::ToggleSaved(uri.clone()));
         }
+        let in_listen_later = app.listen_later_contains(&uri);
+        let (icon, text) = if in_listen_later {
+            (
+                Icon::BookmarkFilled,
+                gettext(locale, "Remove from Listen Later"),
+            )
+        } else {
+            (Icon::Bookmark, gettext(locale, "Save to Listen Later"))
+        };
+        if menu_item(ui, &palette, Some(icon), &text) {
+            if in_listen_later {
+                app.actions.push(Action::RemoveListenLater(uri.clone()));
+            } else if let Some(entry) = app.listen_later_entry_for_item(item) {
+                app.actions.push(Action::CaptureListenLater(vec![entry]));
+            }
+        }
         add_to_playlist_menu(ui, app, std::slice::from_ref(item));
     } else if menu_item(
         ui,
@@ -1530,6 +1557,24 @@ pub fn context_menu_items(
     };
     if owned_playlist.is_none() && menu_item(ui, &palette, Some(icon), &text) {
         app.actions.push(Action::ToggleSaved(uri.to_string()));
+    }
+    if matches!(kind, "album" | "playlist") {
+        let in_listen_later = app.listen_later_contains(uri);
+        let (icon, text) = if in_listen_later {
+            (
+                Icon::BookmarkFilled,
+                gettext(locale, "Remove from Listen Later"),
+            )
+        } else {
+            (Icon::Bookmark, gettext(locale, "Save to Listen Later"))
+        };
+        if menu_item(ui, &palette, Some(icon), &text) {
+            if in_listen_later {
+                app.actions.push(Action::RemoveListenLater(uri.to_string()));
+            } else if let Some(entry) = app.listen_later_entry_for_context(uri, name) {
+                app.actions.push(Action::CaptureListenLater(vec![entry]));
+            }
+        }
     }
     if let Some(playlist) = owned_playlist {
         if menu_item(

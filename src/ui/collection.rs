@@ -4,10 +4,12 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use egui::{Align, Layout, Rect, Sense, Vec2, pos2, vec2};
+use egui::{
+    Align, Align2, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, Vec2, pos2, vec2,
+};
 
 use crate::api::models::{Album, Image, PlayableItem, Playlist, pick_image};
-use crate::app::App;
+use crate::app::{App, SelectionBarState};
 use crate::i18n::{Locale, gettext, ngettext, pgettext};
 use crate::model::{
     Action, Dialog, DragTrack, Loadable, Page, PagedList, RowContext, RowPick, SortColumn,
@@ -1589,6 +1591,7 @@ impl fastframe_ui::TableDelegate for SongRows<'_, '_> {
 /// sort, and the rows in the order the view presents them, on
 /// fastframe-ui's Table across the page's own scrolling.
 fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
+    app.selection_bar = None;
     let palette = app.palette;
     let locale = app.locale;
     let needle = table.filter.trim().to_lowercase();
@@ -1732,7 +1735,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
         .filter(|(item, _, _)| !item.uri().is_empty())
         .map(|(item, _, _)| item.clone())
         .collect();
-    let picked_positions = picked_positions(&table, &picked, &item_index);
+    let picked_server_positions = picked_positions(&table, &picked, &item_index);
     let mut pick = None;
     let mut row_responses = Vec::new();
     // The table's answer, which scrolls the page to a row the keys reach.
@@ -1752,7 +1755,7 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
             view_positions: entry.view_uris.as_ref().map(|_| &entry.view_positions[..]),
             picked: &picked,
             picked_songs: &picked_songs,
-            picked_positions: &picked_positions,
+            picked_positions: &picked_server_positions,
             sort,
             show_cover,
             added_column: columns
@@ -1959,6 +1962,35 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     if !picked.is_empty() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
         app.clear_picked_rows();
     }
+    // The keys and clicks above may have changed the pick this frame, so the
+    // action bar reads the selection as it stands now.
+    let picked_now = app.picked_rows(&table.page).cloned().unwrap_or_default();
+    let bar_songs: Vec<PlayableItem> = picked_now
+        .iter()
+        .filter_map(|row| item_index(*row))
+        .filter_map(|index| table.items.get(index))
+        .filter(|(item, _, _)| !item.uri().is_empty())
+        .map(|(item, _, _)| item.clone())
+        .collect();
+    if !bar_songs.is_empty() {
+        let positions = picked_positions(&table, &picked_now, &item_index);
+        let editable_playlist = match &table.context {
+            RowContext::Context {
+                editable_playlist: Some(playlist),
+                ..
+            }
+            | RowContext::View {
+                editable_playlist: Some(playlist),
+                ..
+            } => Some(playlist.clone()),
+            _ => None,
+        };
+        app.selection_bar = Some(SelectionBarState {
+            songs: bar_songs,
+            positions,
+            editable_playlist,
+        });
+    }
     if let Some(slot) = move_slot {
         // Draw the destination line between shifted rows.
         let y = list_top + slot as f32 * row_height;
@@ -2037,6 +2069,221 @@ fn table_contents(app: &mut App, ui: &mut egui::Ui, table: Table<'_>) {
     }
 }
 
+/// Draws the floating bar of actions for the picked song rows near the bottom
+/// of the central page.
+pub(super) fn selection_bar(app: &mut App, ui: &mut egui::Ui, panel: Rect) {
+    let Some(state) = app.selection_bar.clone() else {
+        return;
+    };
+    if state.songs.is_empty() {
+        return;
+    }
+    let palette = app.palette;
+    let locale = app.locale;
+    let count = state.songs.len();
+    let uris: Vec<String> = state
+        .songs
+        .iter()
+        .map(|song| song.uri().to_string())
+        .collect();
+    let queueable = state.songs.iter().any(|song| app.can_queue(song.uri()));
+    let all_saved = uris.iter().all(|uri| app.is_saved(uri).unwrap_or(false));
+    let menu_id = egui::Id::unique("selection-bar-add-to-playlist");
+    let query_id = menu_id.with("query");
+    let position = pos2(panel.center().x, panel.bottom() - 16.0);
+    egui::Area::new(egui::Id::unique("selection-action-bar"))
+        .order(egui::Order::Foreground)
+        .pivot(Align2::CENTER_BOTTOM)
+        .fixed_pos(position)
+        .show(ui.ctx(), |ui| {
+            Frame::new()
+                .fill(palette.overlay)
+                .stroke(Stroke::new(1.0, palette.outline))
+                .corner_radius(CornerRadius::same(theme::RADIUS))
+                .inner_margin(Margin::symmetric(12, 8))
+                .shadow(egui::epaint::Shadow {
+                    offset: [0, 4],
+                    blur: 16,
+                    spread: 0,
+                    color: palette.shadow,
+                })
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let count_label = ngettext(
+                            locale,
+                            // Translators: Keep {count} exactly as written. It becomes the number of selected songs.
+                            "{count} song selected",
+                            // Translators: Keep {count} exactly as written. It becomes the number of selected songs.
+                            "{count} songs selected",
+                            count as u32,
+                        )
+                        .replace("{count}", &count.to_string());
+                        ui.label(
+                            egui::RichText::new(count_label)
+                                .font(theme::medium(13.0))
+                                .color(palette.text),
+                        );
+                        let play = gettext(locale, "Play");
+                        if theme::soft_button(ui, &palette, Some(Icon::Play), &play, false)
+                            .clicked()
+                        {
+                            app.actions.push(Action::PlayUris {
+                                uris: uris.clone(),
+                                index: 0,
+                            });
+                        }
+                        let play_next = gettext(locale, "Play next");
+                        let play_next = theme::icon_button(
+                            ui,
+                            Icon::SkipForward,
+                            16.0,
+                            palette.secondary,
+                            if app.queue_locally_reorderable() && queueable {
+                                palette.text
+                            } else {
+                                palette.secondary
+                            },
+                            &play_next,
+                        );
+                        if play_next.clicked() && app.queue_locally_reorderable() && queueable {
+                            app.actions.push(Action::PlayNext {
+                                items: state.songs.clone(),
+                            });
+                        }
+                        let queue_label = gettext(locale, "Add to queue");
+                        if theme::icon_button(
+                            ui,
+                            Icon::ListEnd,
+                            16.0,
+                            palette.secondary,
+                            if queueable {
+                                palette.text
+                            } else {
+                                palette.secondary
+                            },
+                            &queue_label,
+                        )
+                        .clicked()
+                            && queueable
+                        {
+                            app.actions.push(Action::QueueMany {
+                                songs: state
+                                    .songs
+                                    .iter()
+                                    .map(|song| (song.uri().to_string(), song.name().to_string()))
+                                    .collect(),
+                            });
+                        }
+                        let (heart, like_label) = if all_saved {
+                            (
+                                Icon::HeartFilled,
+                                gettext(locale, "Remove from Liked Songs"),
+                            )
+                        } else {
+                            (Icon::Heart, gettext(locale, "Save to Liked Songs"))
+                        };
+                        if theme::icon_button(
+                            ui,
+                            heart,
+                            16.0,
+                            palette.secondary,
+                            palette.text,
+                            &like_label,
+                        )
+                        .clicked()
+                        {
+                            app.actions.push(Action::SetSavedMany {
+                                uris: uris.clone(),
+                                saved: !all_saved,
+                            });
+                        }
+                        let add_label = gettext(locale, "Add to playlist");
+                        let add_button = theme::icon_button(
+                            ui,
+                            Icon::ListPlus,
+                            16.0,
+                            palette.secondary,
+                            palette.text,
+                            &add_label,
+                        );
+                        let shown = fastframe_ui::Menu::new()
+                            .id(menu_id)
+                            .placement(fastframe_ui::PopoverPlacement::TopEnd)
+                            .min_width(230.0)
+                            .max_width(300.0)
+                            .show(&add_button, |menu| {
+                                let ui = menu.ui();
+                                let stored = ui.data(|data| data.get_temp::<String>(query_id));
+                                let fresh = stored.is_none();
+                                let mut query = stored.unwrap_or_default();
+                                let field = widgets::playlist_picker(
+                                    ui,
+                                    app,
+                                    &state.songs,
+                                    &mut query,
+                                    None,
+                                );
+                                if fresh {
+                                    field.request_focus();
+                                }
+                                ui.data_mut(|data| data.insert_temp(query_id, query));
+                            });
+                        if shown.is_some() {
+                            ui.ctx().request_repaint();
+                        } else {
+                            ui.ctx().data_mut(|data| data.remove::<String>(query_id));
+                        }
+                        if let Some((playlist_id, _)) = &state.editable_playlist {
+                            let remove_label = gettext(locale, "Remove from this playlist");
+                            if theme::icon_button(
+                                ui,
+                                Icon::Minus,
+                                16.0,
+                                palette.secondary,
+                                palette.text,
+                                &remove_label,
+                            )
+                            .clicked()
+                            {
+                                app.actions.push(Action::RemoveFromPlaylist {
+                                    playlist_id: playlist_id.clone(),
+                                    uris: uris.clone(),
+                                    positions: state.positions.clone(),
+                                });
+                            }
+                        }
+                        let copy_label = gettext(locale, "Copy links");
+                        if theme::icon_button(
+                            ui,
+                            Icon::Copy,
+                            16.0,
+                            palette.secondary,
+                            palette.text,
+                            &copy_label,
+                        )
+                        .clicked()
+                        {
+                            app.actions.push(Action::CopySongs(state.songs.clone()));
+                        }
+                        let clear_label = gettext(locale, "Clear selection");
+                        if theme::icon_button(
+                            ui,
+                            Icon::X,
+                            16.0,
+                            palette.secondary,
+                            palette.text,
+                            &clear_label,
+                        )
+                        .clicked()
+                        {
+                            app.actions.push(Action::ClearSelection);
+                        }
+                    });
+                });
+        });
+}
+
 /// Select all, Cut, Copy, Paste, Delete, and the queue keys on a song list. Cut
 /// copies the picked songs and removes them from a playlist the account can
 /// edit. A focused
@@ -2073,38 +2320,47 @@ fn list_shortcuts(
         && app.picked_rows(&table.page).is_some()
         && !egui::Popup::is_any_open(ui.ctx());
     let queue_keys = !picked_songs.is_empty() && !egui::Popup::is_any_open(ui.ctx());
-    let (select_all, cut, copy, pasted, delete, queue, play_next) = ui.input_mut(|input| {
-        // The platform's Cut, Copy and Paste keys arrive as these events,
-        // not as key presses.
-        let cut = editable.is_some()
-            && !picked_songs.is_empty()
-            && input.events.contains(&egui::Event::Cut);
-        let copy = !picked_songs.is_empty() && input.events.contains(&egui::Event::Copy);
-        let pasted = editable.as_ref().and_then(|_| {
-            input.events.iter().find_map(|event| match event {
-                egui::Event::Paste(text) => Some(text.clone()),
-                _ => None,
-            })
+    let list_keys = !picked_songs.is_empty() && !egui::Popup::is_any_open(ui.ctx());
+    let (select_all, cut, copy, pasted, delete, queue, play_next, capture) =
+        ui.input_mut(|input| {
+            // The platform's Cut, Copy and Paste keys arrive as these events,
+            // not as key presses.
+            let cut = editable.is_some()
+                && !picked_songs.is_empty()
+                && input.events.contains(&egui::Event::Cut);
+            let copy = !picked_songs.is_empty() && input.events.contains(&egui::Event::Copy);
+            let pasted = editable.as_ref().and_then(|_| {
+                input.events.iter().find_map(|event| match event {
+                    egui::Event::Paste(text) => Some(text.clone()),
+                    _ => None,
+                })
+            });
+            input.events.retain(|event| match event {
+                egui::Event::Cut => !cut,
+                egui::Event::Copy => !copy,
+                egui::Event::Paste(_) => pasted.is_none(),
+                _ => true,
+            });
+            (
+                input.consume_key(egui::Modifiers::COMMAND, egui::Key::A),
+                cut,
+                copy,
+                pasted,
+                can_delete
+                    && (input.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+                        || (cfg!(target_os = "macos")
+                            && input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))),
+                queue_keys && first_shift_press(input, egui::Key::Q),
+                queue_keys && first_shift_press(input, egui::Key::N),
+                list_keys && input.consume_key(egui::Modifiers::NONE, egui::Key::A),
+            )
         });
-        input.events.retain(|event| match event {
-            egui::Event::Cut => !cut,
-            egui::Event::Copy => !copy,
-            egui::Event::Paste(_) => pasted.is_none(),
-            _ => true,
-        });
-        (
-            input.consume_key(egui::Modifiers::COMMAND, egui::Key::A),
-            cut,
-            copy,
-            pasted,
-            can_delete
-                && (input.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
-                    || (cfg!(target_os = "macos")
-                        && input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))),
-            queue_keys && first_shift_press(input, egui::Key::Q),
-            queue_keys && first_shift_press(input, egui::Key::N),
-        )
-    });
+    if capture {
+        let entries = app.listen_later_entries_for_items(&picked_songs);
+        if !entries.is_empty() {
+            app.actions.push(Action::CaptureListenLater(entries));
+        }
+    }
     // As the selection's menu: local files queue only on this computer's
     // player, and the others in the selection still go.
     let queueable = picked_songs.iter().any(|song| app.can_queue(song.uri()));
@@ -5224,6 +5480,97 @@ mod tests {
                 "{column:?} replaced"
             );
         }
+    }
+
+    /// Picking rows fills the floating action bar with the songs, their
+    /// playlist positions and the editable playlist, and clearing the pick
+    /// empties it again.
+    #[test]
+    fn picking_rows_fills_the_selection_action_bar() {
+        let command = if cfg!(target_os = "macos") {
+            egui::Modifiers::MAC_CMD | egui::Modifiers::COMMAND
+        } else {
+            egui::Modifiers::CTRL | egui::Modifiers::COMMAND
+        };
+        let mut table = KeyboardTable::new();
+        table.editable = true;
+        table.frame(vec![]);
+        table.frame(vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: command,
+        }]);
+        let bar = table
+            .app
+            .selection_bar
+            .as_ref()
+            .expect("the pick fills the action bar");
+        assert_eq!(bar.songs.len(), table.items.len());
+        assert_eq!(bar.positions.len(), table.items.len());
+        assert_eq!(
+            bar.editable_playlist.as_ref().map(|(id, _)| id.as_str()),
+            Some("test")
+        );
+        let ctx = table.ctx.clone();
+        table.app.apply(Action::ClearSelection, &ctx);
+        assert!(
+            table
+                .app
+                .picked_rows(&Page::Playlist("test".into()))
+                .is_none()
+        );
+        assert!(table.app.selection_bar.is_none());
+    }
+
+    /// `a` saves the picked songs to Listen Later, and only when a pick is
+    /// there: a plain key with nothing picked stays free.
+    #[test]
+    fn a_saves_the_picked_songs_to_listen_later() {
+        let command = if cfg!(target_os = "macos") {
+            egui::Modifiers::MAC_CMD | egui::Modifiers::COMMAND
+        } else {
+            egui::Modifiers::CTRL | egui::Modifiers::COMMAND
+        };
+        let mut table = KeyboardTable::new();
+        table.frame(vec![]);
+        table.frame(vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(table.app.prefs.listen_later.is_empty(), "nothing picked");
+        table.frame(vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: command,
+        }]);
+        table.frame(vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        let ctx = table.ctx.clone();
+        for action in std::mem::take(&mut table.app.actions) {
+            table.app.apply(action, &ctx);
+        }
+        assert_eq!(table.app.prefs.listen_later.len(), table.items.len());
+        assert_eq!(
+            table
+                .app
+                .toasts
+                .last()
+                .expect("a save confirmation")
+                .message,
+            format!("{} items saved to Listen Later", table.items.len())
+        );
     }
 
     /// Select all takes every song the list shows, Copy hands the picked

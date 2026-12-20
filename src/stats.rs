@@ -25,18 +25,26 @@ pub enum Period {
     #[default]
     Week,
     Month,
+    Quarter,
     Year,
     All,
 }
 
 impl Period {
-    pub const ALL: [Period; 4] = [Self::Week, Self::Month, Self::Year, Self::All];
+    pub const ALL: [Period; 5] = [
+        Self::Week,
+        Self::Month,
+        Self::Quarter,
+        Self::Year,
+        Self::All,
+    ];
 
     /// The size of the window in seconds before `now`, or `None` for all time.
     fn window(self) -> Option<i64> {
         match self {
             Self::Week => Some(7 * 86_400),
             Self::Month => Some(30 * 86_400),
+            Self::Quarter => Some(90 * 86_400),
             Self::Year => Some(365 * 86_400),
             Self::All => None,
         }
@@ -46,6 +54,7 @@ impl Period {
         match self {
             Self::Week => gettext(locale, "Last 7 days"),
             Self::Month => gettext(locale, "Last 30 days"),
+            Self::Quarter => gettext(locale, "Last 90 days"),
             Self::Year => gettext(locale, "Last 12 months"),
             Self::All => gettext(locale, "All time"),
         }
@@ -103,6 +112,22 @@ pub struct Streaks {
     pub longest: u32,
 }
 
+/// Short summaries derived from the same local plays the rest of the dashboard
+/// uses, so they add no new stored data.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Insights {
+    /// Days with at least one play in the last 365 local days.
+    pub active_days: u32,
+    /// Monday is 0 through Sunday is 6; `None` when the year has no plays.
+    pub busiest_weekday: Option<i8>,
+    /// Plays on the busiest weekday in the last 365 local days.
+    pub busiest_weekday_plays: u32,
+    /// The top artist's share of all artist credits in the selected period.
+    pub top_artist_share: Option<u8>,
+    /// Plays per active day in the last 365 local days, rounded to tenths.
+    pub plays_per_active_day_tenths: u32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
     pub totals: Totals,
@@ -114,6 +139,7 @@ pub struct Stats {
     /// 365 days ending today, oldest first, for the heatmap.
     pub heatmap: Vec<DayTotal>,
     pub streaks: Streaks,
+    pub insights: Insights,
 }
 
 /// How many entries each top list keeps.
@@ -309,6 +335,11 @@ impl Accumulator {
                 .cmp(&a.plays)
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
+        let artist_credits: u64 = artists.iter().map(|artist| u64::from(artist.plays)).sum();
+        let top_artist_share = artists.first().and_then(|top| {
+            (artist_credits > 0)
+                .then(|| ((u64::from(top.plays) * 100 + artist_credits / 2) / artist_credits) as u8)
+        });
         artists.truncate(ARTISTS_KEPT);
 
         let mut tracks: Vec<TrackTotal> = self.tracks.into_values().collect();
@@ -336,6 +367,24 @@ impl Accumulator {
         });
         albums.truncate(ALBUMS_KEPT);
 
+        let active_days = self.heatmap.iter().filter(|day| day.plays > 0).count() as u32;
+        let year_plays = self.heatmap.iter().map(|day| day.plays).sum::<u32>();
+        let mut weekday_plays = [0_u32; 7];
+        for day in &self.heatmap {
+            if (0..7).contains(&day.weekday) {
+                weekday_plays[day.weekday as usize] += day.plays;
+            }
+        }
+        let (busiest_weekday, busiest_weekday_plays) = weekday_plays
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, plays)| **plays)
+            .filter(|(_, plays)| **plays > 0)
+            .map(|(weekday, plays)| (Some(weekday as i8), *plays))
+            .unwrap_or((None, 0));
+        let plays_per_active_day_tenths = (year_plays * 10 + active_days / 2)
+            .checked_div(active_days)
+            .unwrap_or(0);
         Stats {
             totals,
             artists,
@@ -344,6 +393,13 @@ impl Accumulator {
             days: self.days,
             heatmap: self.heatmap,
             streaks: streaks(&self.played_dates, self.today),
+            insights: Insights {
+                active_days,
+                busiest_weekday,
+                busiest_weekday_plays,
+                top_artist_share,
+                plays_per_active_day_tenths,
+            },
         }
     }
 }
@@ -454,6 +510,13 @@ mod tests {
                 "2025-12-18T12:00:00Z",
                 60_000,
             ),
+            play(
+                "spotify:track:e",
+                "E",
+                "Five",
+                "2026-06-02T12:00:00Z",
+                60_000,
+            ),
         ];
         let tz = TimeZone::UTC;
         assert_eq!(
@@ -465,10 +528,78 @@ mod tests {
             2
         );
         assert_eq!(
-            compute(&plays, Period::Year, now, tz.clone()).totals.plays,
+            compute(&plays, Period::Quarter, now, tz.clone())
+                .totals
+                .plays,
             3
         );
-        assert_eq!(compute(&plays, Period::All, now, tz).totals.plays, 4);
+        assert_eq!(
+            compute(&plays, Period::Year, now, tz.clone()).totals.plays,
+            4
+        );
+        assert_eq!(compute(&plays, Period::All, now, tz).totals.plays, 5);
+    }
+
+    #[test]
+    fn quarter_period_is_last_ninety_days_and_the_chips_keep_their_order() {
+        assert_eq!(
+            Period::ALL.map(|period| period.window()),
+            [
+                Some(7 * 86_400),
+                Some(30 * 86_400),
+                Some(90 * 86_400),
+                Some(365 * 86_400),
+                None
+            ]
+        );
+        assert_eq!(Period::Quarter.label(Locale::English), "Last 90 days");
+    }
+
+    #[test]
+    fn insights_summarize_active_days_busiest_weekday_and_top_artist() {
+        let now = at("2026-12-19T12:00:00Z");
+        let plays = [
+            play(
+                "spotify:track:a",
+                "A",
+                "One",
+                "2026-12-19T08:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:b",
+                "B",
+                "One",
+                "2026-12-19T09:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:c",
+                "C",
+                "One",
+                "2026-11-20T09:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:d",
+                "D",
+                "Two",
+                "2026-11-17T09:00:00Z",
+                60_000,
+            ),
+        ];
+        let stats = compute(&plays, Period::Quarter, now, TimeZone::UTC);
+        assert_eq!(stats.insights.active_days, 3);
+        assert_eq!(stats.insights.busiest_weekday, Some(5), "Saturday");
+        assert_eq!(stats.insights.busiest_weekday_plays, 2);
+        assert_eq!(stats.insights.top_artist_share, Some(75));
+        assert_eq!(stats.insights.plays_per_active_day_tenths, 13);
+        // The window filters top lists, not the year-long insights.
+        let all = compute(&plays, Period::Week, now, TimeZone::UTC);
+        assert_eq!(all.totals.plays, 2);
+        assert_eq!(all.insights.active_days, 3);
+        let empty = compute(&[], Period::Quarter, now, TimeZone::UTC);
+        assert_eq!(empty.insights, Insights::default());
     }
 
     #[test]

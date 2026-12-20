@@ -158,6 +158,15 @@ pub(super) fn commands(app: &App, locale: Locale) -> Vec<Command> {
             Action::Open(Page::LikedSongs),
         ),
         cmd(
+            "go.listen_later",
+            gettext(locale, "Listen Later"),
+            go,
+            "bookmark inbox saved for later queue up next",
+            Icon::Bookmark,
+            None,
+            Action::Open(Page::ListenLater),
+        ),
+        cmd(
             "go.history",
             gettext(locale, "History"),
             go,
@@ -388,7 +397,42 @@ pub(super) fn commands(app: &App, locale: Locale) -> Vec<Command> {
                 Some("B"),
                 Action::ToggleSaved(now.uri.clone()),
             ));
+            let (label, icon, action) = if app.listen_later_contains(&now.uri) {
+                (
+                    gettext(locale, "Remove from Listen Later"),
+                    Icon::BookmarkFilled,
+                    Action::RemoveListenLater(now.uri.clone()),
+                )
+            } else {
+                (
+                    gettext(locale, "Save to Listen Later"),
+                    Icon::Bookmark,
+                    Action::CaptureNowPlaying,
+                )
+            };
+            list.push(cmd(
+                "now.listen_later",
+                label,
+                current,
+                "bookmark save later inbox",
+                icon,
+                None,
+                action,
+            ));
         }
+    }
+    for view in &app.prefs.saved_views {
+        list.push(Command {
+            id: Cow::Owned(format!("view.{}", view.id)),
+            label: Cow::Owned(view.name.clone()),
+            detail: Cow::Borrowed(""),
+            group: "Library",
+            keywords: "saved view playlists filter sort",
+            icon: Icon::Bookmark,
+            shortcut: None,
+            target: Target::Action(Action::ApplySavedView(view.id.clone())),
+            record: true,
+        });
     }
     list
 }
@@ -786,10 +830,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let locale = app.locale;
     let page = app.palette_path.last().copied();
     let (rows, library_empty) = command_rows(app, locale);
-    let empty_message = rows.is_empty().then_some(if library_empty {
-        "Nothing here yet"
-    } else {
-        "No matching commands"
+    let empty_message = rows.is_empty().then(|| {
+        if library_empty {
+            gettext(locale, "Nothing here yet")
+        } else {
+            gettext(locale, "No matching commands")
+        }
     });
     // A filter change may leave the chosen row past the end; the arrows
     // then start from the nearest row that exists.
@@ -912,7 +958,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.vertical_centered(|ui| {
                         theme::text(
                             ui,
-                            gettext(locale, empty_message.unwrap_or("No matching commands")),
+                            empty_message
+                                .unwrap_or_else(|| gettext(locale, "No matching commands")),
                             theme::regular(13.5),
                             palette.secondary,
                         );
@@ -1149,6 +1196,7 @@ mod tests {
             "Home",
             "Search",
             "Liked Songs",
+            "Listen Later",
             "History",
             "Statistics",
             "Settings",
@@ -1191,9 +1239,13 @@ mod tests {
         };
         app.apply(Action::ToggleCommandPalette, &ctx);
         app.palette_query = "history".into();
+        let history = commands(&app, Locale::English)
+            .iter()
+            .position(|command| command.id == "go.history")
+            .expect("History command");
         assert_eq!(
             filtered(&commands(&app, Locale::English), &app.palette_query),
-            vec![3],
+            vec![history],
             "History is the only matching command"
         );
         app.actions.clear();
@@ -1309,7 +1361,11 @@ mod tests {
             filtered(&list, "sttngs").contains(&settings),
             "a subsequence finds Settings"
         );
-        assert_eq!(filtered(&list, "history"), vec![3]);
+        let history = list
+            .iter()
+            .position(|command| command.id == "go.history")
+            .unwrap();
+        assert_eq!(filtered(&list, "history"), vec![history]);
         assert!(filtered(&list, "lyrics").len() >= 2);
 
         let liked = list

@@ -207,7 +207,7 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
             app.actions.push(Action::SettingsChanged);
         }
     }
-    let heart_width = if now.is_episode { 0.0 } else { 42.0 };
+    let heart_width = if now.is_episode { 0.0 } else { 74.0 };
     let text_left = cover_rect.right() + 12.0;
     let text_width = (region.right() - text_left - heart_width).max(40.0);
     let displayed_text_width: f32 = {
@@ -318,8 +318,9 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
             )
         };
         // Sit the heart just past the actual text, not at the region's far
-        // edge, so it stays visually attached to the title.
-        let heart_x = (text_left + displayed_text_width + 21.0).min(region.right() - 21.0);
+        // edge, so it stays visually attached to the title, with the Listen
+        // Later bookmark right beside it.
+        let heart_x = (text_left + displayed_text_width + 21.0).min(region.right() - 53.0);
         let heart_rect = Rect::from_center_size(pos2(heart_x, cy), Vec2::splat(30.0));
         let mut heart_ui = ui.new_child(
             UiBuilder::new()
@@ -327,6 +328,44 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
         let response = theme::icon_button(&mut heart_ui, icon, 17.0, color, hover, &tooltip);
+        let in_listen_later = app.listen_later_contains(&now.uri);
+        let (bookmark_icon, bookmark_color, bookmark_hover, bookmark_tooltip) = if in_listen_later {
+            (
+                Icon::BookmarkFilled,
+                palette.accent,
+                palette.accent_hover,
+                gettext(app.locale, "Remove from Listen Later"),
+            )
+        } else {
+            (
+                Icon::Bookmark,
+                palette.secondary,
+                palette.text,
+                gettext(app.locale, "Save to Listen Later"),
+            )
+        };
+        let bookmark_rect = Rect::from_center_size(pos2(heart_x + 32.0, cy), Vec2::splat(30.0));
+        let mut bookmark_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(bookmark_rect)
+                .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+        );
+        if theme::icon_button(
+            &mut bookmark_ui,
+            bookmark_icon,
+            16.0,
+            bookmark_color,
+            bookmark_hover,
+            &bookmark_tooltip,
+        )
+        .clicked()
+        {
+            if in_listen_later {
+                app.actions.push(Action::RemoveListenLater(now.uri.clone()));
+            } else {
+                app.actions.push(Action::CaptureNowPlaying);
+            }
+        }
         let popup_id = egui::Id::unique(LIKED_POPUP_ID);
         let query_id = popup_id.with("query");
         let checks_id = popup_id.with("checks");

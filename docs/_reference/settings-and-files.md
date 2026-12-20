@@ -13,7 +13,7 @@ Spotifast follows each platform's conventions. On Linux:
 | What | Where | Safe to delete? |
 | --- | --- | --- |
 | Settings | `~/.config/spotifast/settings.json` | Yes, you lose preferences |
-| Recent commands and searches | `~/.config/spotifast/prefs.json` | Yes, you lose recent commands and recent searches |
+| Recent commands and searches, Listen Later and saved Library views | `~/.config/spotifast/prefs.json` | Yes, you lose that local interface memory |
 | Winamp and Windows Media Player skins | `~/.config/spotifast/skins/` | Yes, you add them again |
 | Spotify grants (available since 0.8.0) | System credential store | Use Sign out in Settings |
 | Credential revocation markers (available since 0.8.0) | `~/.local/state/spotifast/credential-storage/` | Keep after a failed sign-out deletion |
@@ -323,7 +323,7 @@ it.
 
 | What | Where |
 | --- | --- |
-| Settings, recent commands and searches, skins, themes | `fastify++-data\config\` |
+| Settings, recent commands and searches, Listen Later, saved Library views, skins, themes | `fastify++-data\config\` |
 | State, history, logs, `app.ron`, credential markers and the encrypted grant copies | `fastify++-data\state\` |
 | Caches | `fastify++-data\cache\` |
 
@@ -451,20 +451,25 @@ main fields are:
 
 ## prefs.json
 
-The command palette's memory sits beside `settings.json` in the app's config
-folder: on Linux `~/.config/spotifast/prefs.json`, on Windows
+The command palette's memory, Listen Later and saved Library views sit beside
+`settings.json` in the app's config folder: on Linux
+`~/.config/spotifast/prefs.json`, on Windows
 `%APPDATA%\fastify++\config\prefs.json`, and beside `settings.json` in the
 macOS application support folder above. It is written atomically and is safe
-to delete; a missing, unreadable or corrupt file starts from an empty list,
-and a byte order mark is accepted.
+to delete; a missing, unreadable or corrupt file starts from defaults, and a
+byte order mark is accepted.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `version` | `1` | Schema version; files with an unknown version are still read for the fields below |
 | `recent_commands` | `[]` | Executed palette commands, most recent first, by stable command ID rather than translated name. Blank, duplicate and control-only entries are dropped, and at most 8 are kept |
 | `recent_searches` | `[]` | Up to 12 recent searches, mirrored from `search_history` in `settings.json`. The Search page keeps that history authoritative |
+| `listen_later` | `[]` | Local Listen Later inbox, newest first, at most 200 entries. Each entry holds `uri`, `name`, a `subtitle`, an optional artwork `image` address, `kind` (`track`, `album` or `playlist`), `state` (`inbox`, `up_next` or `done`) and `added_at` in milliseconds since the Unix epoch. Entries without a URI or name are dropped, duplicates collapse to the first, and unknown kinds or states read as `track` and `inbox` |
+| `saved_views` | `[]` | At most 24 named Library views. Each holds a stable `id`, a `name` up to 40 characters, a playlist `filter` (`all`, `by_you`, `collaborative` or `long` for playlists of 50 or more songs) and a `sort` (`name`, `owner` or `tracks`). Entries without an ID or name are dropped, duplicate IDs keep the first, and unknown filter or sort values read as `all` and `name` |
+| `pinned_views` | `[]` | IDs of saved views pinned as chips under the sidebar's **Views** control, in pin order. IDs that do not name a saved view are dropped |
 
-Demo mode never writes `prefs.json` or changes its contents.
+`listen_later` stores only metadata, never audio, and is never sent to
+Spotify. Demo mode never writes `prefs.json` or changes its contents.
 
 ## Command line
 

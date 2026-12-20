@@ -13,6 +13,7 @@ pub mod home;
 mod keys;
 pub mod library;
 mod line;
+pub mod listen_later;
 pub mod login;
 mod lyrics;
 pub mod new_releases;
@@ -311,6 +312,7 @@ fn page_tint(app: &mut App) -> Option<Color32> {
 }
 
 fn central(app: &mut App, ui: &mut egui::Ui) {
+    app.selection_bar = None;
     let palette = app.palette;
     let tint = page_tint(app);
     egui::CentralPanel::default()
@@ -323,6 +325,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 Page::Home
                     | Page::Search
                     | Page::Queue
+                    | Page::ListenLater
                     | Page::History
                     | Page::Stats
                     | Page::Settings
@@ -394,6 +397,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                                 Page::Show(id) => show::show(app, ui, &id),
                                 Page::Radio(seed) => radio::radio(app, ui, &seed),
                                 Page::Queue => queue::page(app, ui),
+                                Page::ListenLater => listen_later::show(app, ui),
                                 Page::History => history::show(app, ui),
                                 Page::Stats => stats::show(app, ui),
                                 Page::Settings => settings::show(app, ui),
@@ -413,6 +417,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                 scroll.state.clamped_offset().y,
                 palette.dark,
             );
+            collection::selection_bar(app, ui, rect);
         });
 }
 
@@ -748,15 +753,14 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
     let palette = app.palette;
     let locale = app.locale;
     let toasts = app.toasts.clone();
-    // Plain toasts let clicks pass through; a save confirmation with its
-    // Add to playlist button answers the pointer.
-    let interactive = toasts.iter().any(|toast| !toast.playlist_items.is_empty());
+    // Every toast has a close button, so the area answers the pointer.
+    let dismiss_label = gettext(locale, "Dismiss notification");
     let mut keep_alive: Vec<u64> = Vec::new();
     let mut clear_queries: Vec<egui::Id> = Vec::new();
     egui::Area::new(egui::Id::unique("toasts"))
         .anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -bottom_offset))
         .order(egui::Order::Tooltip)
-        .interactable(interactive)
+        .interactable(true)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let now = std::time::Instant::now();
@@ -806,6 +810,15 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                                 280.0,
                             );
                             ui.add(egui::Label::new(galley));
+                            if let Some(action) = &toast.action {
+                                ui.add_space(4.0);
+                                if theme::soft_button(ui, &palette, None, &action.label, false)
+                                    .clicked()
+                                {
+                                    app.actions.push(Action::DismissToast(toast.id));
+                                    app.actions.push(action.action.clone());
+                                }
+                            }
                             if !toast.playlist_items.is_empty() {
                                 ui.add_space(4.0);
                                 let label = gettext(locale, "Add to playlist");
@@ -843,6 +856,18 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                                 if menu_open {
                                     ctx.request_repaint();
                                 }
+                            }
+                            if theme::icon_button(
+                                ui,
+                                Icon::X,
+                                14.0,
+                                palette.secondary,
+                                palette.text,
+                                &dismiss_label,
+                            )
+                            .clicked()
+                            {
+                                app.actions.push(Action::DismissToast(toast.id));
                             }
                         });
                     });

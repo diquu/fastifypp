@@ -4,8 +4,9 @@ use egui::{Align, CornerRadius, Frame, Layout, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::api::models::pick_image;
 use crate::app::App;
-use crate::i18n::{Locale, gettext};
+use crate::i18n::{Locale, gettext, pgettext};
 use crate::model::{Action, Dialog, DragEntry, DragTrack, Loadable, Page};
+use crate::prefs::{LONG_PLAYLIST_TRACKS, SavedViewFilter, SavedViewSort};
 use crate::settings::{LIKED_SONGS_KEY, LibraryShelf as Filter, LibrarySort};
 use crate::theme::{self, Icon, Palette};
 
@@ -33,6 +34,10 @@ struct Entry {
     /// How deep inside folders the row sits, for the indent.
     depth: u8,
     added_at: Option<i64>,
+    /// The playlist owner's name, for saved views that sort by owner.
+    owner: String,
+    /// How many songs a playlist holds, for saved views that sort by length.
+    tracks: u32,
 }
 
 impl Entry {
@@ -326,6 +331,8 @@ fn liked_entry(app: &App) -> Entry {
         folder: None,
         depth: 0,
         added_at: None,
+        owner: String::new(),
+        tracks: app.library.liked.total.unwrap_or(0),
     }
 }
 
@@ -397,6 +404,7 @@ fn sort_menu(app: &mut App, ui: &mut egui::Ui, shelf: Filter, selected: LibraryS
                 .add(fastframe_ui::MenuItem::new(label.as_ref()).checked(*sort == selected))
                 .clicked()
             {
+                app.actions.push(Action::ClearSavedView);
                 app.actions
                     .push(Action::SetLibrarySort { shelf, sort: *sort });
             }
@@ -704,27 +712,45 @@ fn paint_expanded_art(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
 /// playlists the account does not own and folders left empty, with counts
 /// reflecting the visible rows. Text search stays flat so matches in
 /// collapsed folders remain reachable. Liked Songs belongs to the account.
-fn playlist_rows(app: &App, sort: LibrarySort, needle: &str, entries: &mut Vec<Entry>) {
+fn playlist_rows(
+    app: &App,
+    sort: LibrarySort,
+    needle: &str,
+    view_filter: Option<SavedViewFilter>,
+    entries: &mut Vec<Entry>,
+) {
     let liked = liked_entry(app);
-    if needle.is_empty() || liked.name.to_lowercase().contains(needle) {
+    let show_liked = view_filter.is_none_or(|filter| filter == SavedViewFilter::All);
+    if show_liked && (needle.is_empty() || liked.name.to_lowercase().contains(needle)) {
         entries.push(liked);
     }
     let user_id = app.user_id().filter(|id| !id.is_empty());
     // Name keeps playlists inside their folders, as Spotify does, and sorts
-    // each folder on its own (#651).
-    let folders = match sort {
-        LibrarySort::Spotify => true,
-        LibrarySort::Name => app
-            .rootlist
-            .iter()
-            .any(|row| matches!(row, crate::player::RootlistEntry::FolderStart { .. })),
-        _ => false,
-    };
+    // each folder on its own (#651). Saved views are flat so their own sort
+    // and filter cover every playlist.
+    let folders = view_filter.is_none()
+        && match sort {
+            LibrarySort::Spotify => true,
+            LibrarySort::Name => app
+                .rootlist
+                .iter()
+                .any(|row| matches!(row, crate::player::RootlistEntry::FolderStart { .. })),
+            _ => false,
+        };
     if folders && needle.is_empty() {
         folder_rows(app, user_id.unwrap_or(""), entries);
     } else if let Some(playlists) = app.library.playlists.get() {
         for (index, playlist) in playlists.iter().enumerate() {
-            if app.settings.library_by_you && !user_id.is_some_and(|id| playlist.owned_by(id)) {
+            let visible = match view_filter {
+                None => {
+                    !app.settings.library_by_you || user_id.is_some_and(|id| playlist.owned_by(id))
+                }
+                Some(SavedViewFilter::All) => true,
+                Some(SavedViewFilter::ByYou) => user_id.is_some_and(|id| playlist.owned_by(id)),
+                Some(SavedViewFilter::Collaborative) => playlist.collaborative,
+                Some(SavedViewFilter::Long) => playlist.track_total() >= LONG_PLAYLIST_TRACKS,
+            };
+            if !visible {
                 continue;
             }
             if !needle.is_empty() && !playlist.name.to_lowercase().contains(needle) {
@@ -740,6 +766,19 @@ fn playlist_rows(app: &App, sort: LibrarySort, needle: &str, entries: &mut Vec<E
                 EntryArt::of(app),
             ));
         }
+    }
+}
+
+/// Orders playlist entries for a saved Library view, before pinned rows are
+/// lifted to the top as usual.
+fn sort_saved_view_entries(entries: &mut [Entry], sort: SavedViewSort) {
+    match sort {
+        SavedViewSort::Name => entries.sort_by_cached_key(|entry| entry.name.to_lowercase()),
+        SavedViewSort::Owner => entries
+            .sort_by_cached_key(|entry| (entry.owner.to_lowercase(), entry.name.to_lowercase())),
+        SavedViewSort::Tracks => entries.sort_by_cached_key(|entry| {
+            (std::cmp::Reverse(entry.tracks), entry.name.to_lowercase())
+        }),
     }
 }
 
@@ -807,6 +846,8 @@ fn folder_rows(app: &App, user_id: &str, entries: &mut Vec<Entry>) {
                     folder: Some((id.clone(), collapsed, count)),
                     depth,
                     added_at: None,
+                    owner: String::new(),
+                    tracks: 0,
                 });
                 if collapsed {
                     hidden_from = Some(depth);
@@ -992,6 +1033,8 @@ fn playlist_entry(
         folder: None,
         depth,
         added_at: None,
+        owner: playlist.owner_name().to_string(),
+        tracks: playlist.track_total(),
     }
 }
 
@@ -1001,6 +1044,7 @@ fn nav_row(
     icon: Icon,
     label: &str,
     active: bool,
+    badge: Option<usize>,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
     if ui.is_rect_visible(rect) {
@@ -1019,12 +1063,191 @@ fn nav_row(
             theme::bold(15.0),
             color,
         );
+        if let Some(count) = badge.filter(|count| *count > 0) {
+            let number = if count > 99 {
+                "99+".to_string()
+            } else {
+                count.to_string()
+            };
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(number, theme::medium(11.0), palette.on_accent);
+            let size = galley.size() + vec2(10.0, 4.0);
+            let pill = Rect::from_center_size(
+                pos2(rect.right() - 8.0 - size.x / 2.0, rect.center().y),
+                size,
+            );
+            ui.painter()
+                .rect_filled(pill, CornerRadius::same(8), palette.accent);
+            ui.painter().galley(
+                pill.center() - galley.size() / 2.0,
+                galley,
+                palette.on_accent,
+            );
+        }
     }
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, label)
     });
     theme::focus_ring(ui, &response);
     response
+}
+
+/// The saved Library views menu: apply, pin or delete a view, or save the
+/// current playlist filter and order under a new name. Returns the ID of a
+/// view the caller should apply, so the sidebar can switch to Playlists.
+fn views_menu(
+    app: &mut App,
+    menu: &mut fastframe_ui::MenuUi<'_>,
+    active: Option<&str>,
+) -> Option<String> {
+    let palette = app.palette;
+    let locale = app.locale;
+    menu.ui().set_min_width(240.0);
+    menu.ui().set_max_width(300.0);
+    let heading = gettext(locale, "Saved views");
+    menu.ui().label(
+        egui::RichText::new(heading)
+            .font(theme::medium(12.5))
+            .color(palette.secondary),
+    );
+    let views = app.prefs.saved_views.clone();
+    let pinned = app.prefs.pinned_views.clone();
+    let mut apply = None;
+    if views.is_empty() {
+        let empty = gettext(locale, "No saved views yet");
+        theme::subtle(menu.ui(), &palette, &empty);
+    }
+    for view in &views {
+        let is_active = active == Some(view.id.as_str());
+        let is_pinned = pinned.iter().any(|id| id == &view.id);
+        let pin_label = if is_pinned {
+            gettext(locale, "Unpin view")
+        } else {
+            gettext(locale, "Pin view")
+        };
+        let delete_label = gettext(locale, "Delete view");
+        menu.ui().horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if theme::soft_button(ui, &palette, None, &view.name, is_active).clicked() {
+                apply = Some(view.id.clone());
+            }
+            if theme::icon_button(
+                ui,
+                if is_pinned { Icon::PinOff } else { Icon::Pin },
+                14.0,
+                palette.secondary,
+                palette.text,
+                &pin_label,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::SetSavedViewPinned {
+                    id: view.id.clone(),
+                    pinned: !is_pinned,
+                });
+            }
+            if theme::icon_button(
+                ui,
+                Icon::Trash,
+                14.0,
+                palette.secondary,
+                palette.danger,
+                &delete_label,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::DeleteSavedView(view.id.clone()));
+            }
+        });
+    }
+    super::widgets::menu_separator(menu, &palette);
+
+    let name_id = egui::Id::unique("sidebar-view-name");
+    let filter_key = egui::Id::unique("sidebar-view-filter");
+    let sort_key = egui::Id::unique("sidebar-view-sort");
+    let mut name = menu
+        .ui()
+        .data(|data| data.get_temp::<String>(name_id))
+        .unwrap_or_default();
+    let mut draft_filter = menu
+        .ui()
+        .data(|data| data.get_temp::<SavedViewFilter>(filter_key))
+        .unwrap_or_default();
+    let mut draft_sort = menu
+        .ui()
+        .data(|data| data.get_temp::<SavedViewSort>(sort_key))
+        .unwrap_or_default();
+    let hint = gettext(locale, "View name");
+    egui::Frame::new()
+        .fill(palette.surface)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(menu.ui(), |ui| {
+            super::widgets::text_edit(
+                ui,
+                locale,
+                egui::TextEdit::singleline(&mut name)
+                    .id(name_id)
+                    .hint_text(egui::RichText::new(hint).color(palette.dim))
+                    .font(theme::regular(13.0))
+                    .frame(egui::Frame::NONE)
+                    .desired_width(f32::INFINITY),
+            );
+        });
+    menu.ui().horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (value, label) in [
+            (SavedViewFilter::All, pgettext(locale, "filter", "All")),
+            (SavedViewFilter::ByYou, gettext(locale, "By You")),
+            (
+                SavedViewFilter::Collaborative,
+                gettext(locale, "Collaborative"),
+            ),
+            (SavedViewFilter::Long, gettext(locale, "Long")),
+        ] {
+            if theme::soft_button(ui, &palette, None, &label, draft_filter == value).clicked() {
+                draft_filter = value;
+            }
+        }
+    });
+    menu.ui().horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (value, label) in [
+            (SavedViewSort::Name, gettext(locale, "Name")),
+            (SavedViewSort::Owner, gettext(locale, "Owner")),
+            (SavedViewSort::Tracks, gettext(locale, "Tracks")),
+        ] {
+            if theme::soft_button(ui, &palette, None, &label, draft_sort == value).clicked() {
+                draft_sort = value;
+            }
+        }
+    });
+    let save_label = gettext(locale, "Save view");
+    let saved = menu
+        .ui()
+        .add_enabled_ui(!name.trim().is_empty(), |ui| {
+            theme::soft_button(ui, &palette, Some(Icon::Bookmark), &save_label, false)
+        })
+        .inner
+        .clicked();
+    if saved {
+        app.actions.push(Action::SaveLibraryView {
+            name: name.trim().to_string(),
+            filter: draft_filter,
+            sort: draft_sort,
+        });
+        name.clear();
+    }
+    menu.ui().data_mut(|data| {
+        data.insert_temp(name_id, name);
+        data.insert_temp(filter_key, draft_filter);
+        data.insert_temp(sort_key, draft_sort);
+    });
+    if apply.is_some() || saved {
+        menu.close();
+    }
+    apply
 }
 
 /// Draw Library navigation, shelf controls, search, and the visible rows.
@@ -1040,6 +1263,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         Icon::House,
         &gettext(locale, "Home"),
         page == Page::Home,
+        None,
     )
     .clicked()
     {
@@ -1051,6 +1275,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         Icon::Search,
         &gettext(locale, "Search"),
         page == Page::Search,
+        None,
     )
     .clicked()
     {
@@ -1059,9 +1284,22 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     if nav_row(
         ui,
         &palette,
+        Icon::Bookmark,
+        &gettext(locale, "Listen Later"),
+        page == Page::ListenLater,
+        Some(app.listen_later_inbox_count()),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::Open(Page::ListenLater));
+    }
+    if nav_row(
+        ui,
+        &palette,
         Icon::Clock,
         &gettext(locale, "History"),
         page == Page::History,
+        None,
     )
     .clicked()
     {
@@ -1073,6 +1311,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         Icon::TrendingUp,
         &gettext(locale, "Statistics"),
         page == Page::Stats,
+        None,
     )
     .clicked()
     {
@@ -1192,12 +1431,23 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             (Filter::Artists, gettext(locale, "Artists")),
             (Filter::Podcasts, gettext(locale, "Podcasts")),
         ] {
-            if theme::soft_button(ui, &palette, None, &label, filter == value).clicked() {
+            if theme::soft_button(ui, &palette, None, &label, filter == value).clicked()
+                && filter != value
+            {
                 filter = value;
+                app.actions.push(Action::ClearSavedView);
             }
         }
     });
     let sort = selected_sort(app, filter);
+    let active_view = (filter == Filter::Playlists)
+        .then(|| {
+            app.active_view
+                .as_deref()
+                .and_then(|id| app.prefs.saved_view(id))
+                .cloned()
+        })
+        .flatten();
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         sort_menu(app, ui, filter, sort);
@@ -1210,7 +1460,73 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), by_you, &*label)
             });
             if response.clicked() {
+                app.actions.push(Action::ClearSavedView);
                 app.actions.push(Action::SetLibraryByYou(!by_you));
+            }
+        }
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        let views_label = gettext(locale, "Views");
+        let views_button = theme::soft_button(
+            ui,
+            &palette,
+            Some(Icon::Bookmark),
+            &views_label,
+            active_view.is_some(),
+        );
+        let shown = fastframe_ui::Menu::new()
+            .id(egui::Id::unique("sidebar-views"))
+            .min_width(240.0)
+            .max_width(300.0)
+            .show(&views_button, |menu| {
+                if let Some(id) =
+                    views_menu(app, menu, active_view.as_ref().map(|view| view.id.as_str()))
+                {
+                    filter = Filter::Playlists;
+                    ui.data_mut(|data| data.insert_temp(filter_id, Filter::Playlists));
+                    app.actions.push(Action::ApplySavedView(id));
+                    menu.close();
+                }
+            });
+        if shown.is_some() {
+            ui.ctx().request_repaint();
+        }
+        let mut chip_ids = app.prefs.pinned_views.clone();
+        if let Some(view) = &active_view
+            && !chip_ids.contains(&view.id)
+        {
+            chip_ids.push(view.id.clone());
+        }
+        for view_id in chip_ids {
+            let Some(view) = app.prefs.saved_view(&view_id).cloned() else {
+                continue;
+            };
+            let pinned = app.prefs.pinned_views.iter().any(|id| id == &view.id);
+            let active = active_view
+                .as_ref()
+                .is_some_and(|active| active.id == view.id);
+            let icon = if pinned { Icon::Pin } else { Icon::Bookmark };
+            if theme::soft_button(ui, &palette, Some(icon), &view.name, active).clicked() {
+                filter = Filter::Playlists;
+                ui.data_mut(|data| data.insert_temp(filter_id, Filter::Playlists));
+                app.actions.push(Action::ApplySavedView(view.id.clone()));
+            }
+        }
+        if active_view.is_some() {
+            let clear_label = gettext(locale, "Clear view");
+            if theme::icon_button(
+                ui,
+                Icon::X,
+                14.0,
+                palette.secondary,
+                palette.text,
+                &clear_label,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::ClearSavedView);
             }
         }
     });
@@ -1275,7 +1591,13 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     let mut more_page: Option<Page> = None;
     match filter {
         Filter::Playlists => {
-            playlist_rows(app, sort, &needle, &mut entries);
+            playlist_rows(
+                app,
+                sort,
+                &needle,
+                active_view.as_ref().map(|view| view.filter),
+                &mut entries,
+            );
             match &app.library.playlists {
                 Loadable::Loaded(_) => {}
                 Loadable::Loading | Loadable::NotLoaded => loading = true,
@@ -1313,6 +1635,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     folder: None,
                     depth: 0,
                     added_at: saved_time(saved.added_at.as_deref()),
+                    owner: String::new(),
+                    tracks: 0,
                 });
             }
             loading = app.library.albums.loading && app.library.albums.items.is_empty();
@@ -1342,6 +1666,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     folder: None,
                     depth: 0,
                     added_at: None,
+                    owner: String::new(),
+                    tracks: 0,
                 });
             }
             loading = app.library.artists.loading && app.library.artists.items.is_empty();
@@ -1378,6 +1704,8 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     folder: None,
                     depth: 0,
                     added_at: saved_time(saved.added_at.as_deref()),
+                    owner: String::new(),
+                    tracks: 0,
                 });
             }
             loading = app.library.shows.loading && app.library.shows.items.is_empty();
@@ -1388,8 +1716,16 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
         }
     }
 
-    order_entries(app, filter, sort, &mut entries);
-    let custom_order = filter == Filter::Playlists && sort == LibrarySort::Local;
+    match (&active_view, filter) {
+        (Some(view), Filter::Playlists) => {
+            sort_saved_view_entries(&mut entries, view.sort);
+            // Keep the usual playlist pins above the view's order.
+            order_entries(app, filter, LibrarySort::Library, &mut entries);
+        }
+        _ => order_entries(app, filter, sort, &mut entries),
+    }
+    let custom_order =
+        filter == Filter::Playlists && active_view.is_none() && sort == LibrarySort::Local;
     let pins = app.settings.library_pins();
     let pinned_rows = entries
         .iter()
@@ -2391,6 +2727,7 @@ mod ordering_tests {
             app,
             selected_sort(app, Filter::Playlists),
             needle,
+            None,
             &mut entries,
         );
         order_entries(
@@ -3190,6 +3527,56 @@ mod ordering_tests {
         drop_playlist_row(&mut app, &entries, 0, end, LIKED_SONGS_KEY);
         apply_actions(&mut app);
         assert_eq!(full_playlist_order(&app).last().unwrap(), LIKED_SONGS_KEY);
+        app.backend.shutdown();
+    }
+
+    /// Saved views filter the playlist shelf flat and order it by name, owner
+    /// or length, leaving Liked Songs out of every filter but All.
+    #[test]
+    fn saved_views_filter_and_sort_playlists() {
+        let mut app = app("saved-views");
+        let playlists = app.library.playlists.get_mut().unwrap();
+        playlists[0].owner.id = Some("demo".into());
+        playlists[0].tracks = Some(crate::api::models::TrackCount { total: 60 });
+        playlists[1].owner.id = Some("other".into());
+        playlists[1].collaborative = true;
+        playlists[1].tracks = Some(crate::api::models::TrackCount { total: 10 });
+        playlists[2].owner.id = Some("demo".into());
+        playlists[2].tracks = Some(crate::api::models::TrackCount { total: 5 });
+        playlists[3].owner.id = Some("other".into());
+        playlists[3].tracks = Some(crate::api::models::TrackCount { total: 50 });
+
+        let view_ids = |filter: SavedViewFilter, sort: SavedViewSort| -> Vec<String> {
+            let mut entries = Vec::new();
+            playlist_rows(&app, LibrarySort::Library, "", Some(filter), &mut entries);
+            sort_saved_view_entries(&mut entries, sort);
+            entries
+                .into_iter()
+                .filter(|entry| !entry.liked)
+                .map(|entry| entry.uri)
+                .collect()
+        };
+
+        assert_eq!(
+            view_ids(SavedViewFilter::All, SavedViewSort::Name),
+            [uri("b"), uri("c"), uri("d"), uri("a")]
+        );
+        assert_eq!(
+            view_ids(SavedViewFilter::ByYou, SavedViewSort::Tracks),
+            [uri("a"), uri("c")]
+        );
+        assert_eq!(
+            view_ids(SavedViewFilter::Collaborative, SavedViewSort::Name),
+            [uri("b")]
+        );
+        assert_eq!(
+            view_ids(SavedViewFilter::Long, SavedViewSort::Tracks),
+            [uri("a"), uri("d")]
+        );
+        assert_eq!(
+            view_ids(SavedViewFilter::All, SavedViewSort::Owner),
+            [uri("c"), uri("a"), uri("b"), uri("d")]
+        );
         app.backend.shutdown();
     }
 }

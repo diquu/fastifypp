@@ -144,6 +144,38 @@ of the playlist scrolls to positions beyond the visible rows.
 The Library sidebar also scrolls near its edges when you drag a song toward a
 playlist or reorder its entries. Only the list under the pointer scrolls.
 
+## Acting on selected songs
+
+While songs are selected in a playlist, album or Liked Songs, an action bar
+floats at the bottom of the list and names how many songs are selected. It
+offers **Play**, **Play next**, **Add to queue**, **Save to Liked Songs** or
+**Remove from Liked Songs**, **Add to playlist**, **Remove from this
+playlist** in a playlist you can edit, **Copy links**, and **Clear
+selection**. Hover an icon to see its name. **Play next** is available only
+while playback on this computer can reorder the queue, and **Add to queue**
+needs at least one song Spotify can queue. `Esc` also clears the selection.
+
+## Listen Later
+
+**Listen Later** is a local inbox for songs, albums and playlists you want to
+come back to. Save the selected songs with `a` in a song list, or use the menu
+of a song, album or playlist. The bookmark button beside the heart in the
+player bar saves the playing song, and the command palette offers **Save to
+Listen Later** under **Now playing**. Songs already saved show **Remove from
+Listen Later** instead.
+
+The Listen Later row in the sidebar shows how many items wait in the inbox.
+Its page has three tabs: **Inbox**, **Up next** and **Done**, each with a
+count. Every entry offers play now (or open it from its title), **Move to Up
+next**, **Mark as done**, **Move to Inbox** where it applies, and **Discard**.
+Moving a song to **Up next** also adds it to the queue. Each change shows a
+message at the bottom of the window with an **Undo** button, and messages can
+be closed with their dismiss button.
+
+Listen Later is stored only on this computer, in `prefs.json`, and is never
+sent to Spotify or written in demo mode. It keeps up to 200 entries, newest
+first, without duplicates.
+
 ## Starting a playlist and resuming
 
 Since 0.8.0, with Shuffle off and the playlist in its original
@@ -265,12 +297,14 @@ field to see everything again.
 ## Command palette
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a searchable list of commands. It
-covers navigation (Home, Search, Liked Songs, History, Statistics, Settings),
-playback (play or pause, next or previous, shuffle, repeat, mute, volume),
-panels (queue, lyrics, full-screen lyrics, sidebar, mini player), and
-**Library** entries for playlists, albums, artists, podcasts and episodes. A
-**Now playing** group follows the current song: go to the playing artist or
-album, and save it to or remove it from Liked Songs.
+covers navigation (Home, Search, Liked Songs, Listen Later, History,
+Statistics, Settings), playback (play or pause, next or previous, shuffle,
+repeat, mute, volume), panels (queue, lyrics, full-screen lyrics, sidebar,
+mini player), and **Library** entries for playlists, albums, artists,
+podcasts and episodes, together with your saved Library views. A **Now
+playing** group follows the current song: go to the playing artist or album,
+save it to or remove it from Liked Songs, and save it to or remove it from
+Listen Later.
 
 With an empty query the palette leads with **Recent** commands you have run,
 then recent searches from the Search page, before the full command list. Each
@@ -376,6 +410,7 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `Ctrl+H` / `Ctrl+L` | Home / Liked Songs |
 | `Ctrl+Shift+A` / `Ctrl+Shift+B` | Playing artist / album |
 | `Ctrl+A` | Select every song in a playlist, album or Liked Songs |
+| `a` | Save the selected songs to Listen Later |
 | `Ctrl+C` / `Ctrl+V` | Copy the selected songs' links / add copied song links to your playlist |
 | `Ctrl+X` | Copy the selected songs' links and remove the songs from your playlist |
 | `Shift+Q` | Add the selected songs to the queue, or show the queue if none are selected |
@@ -509,6 +544,18 @@ and collapsed folders stay collapsed. Turn By You off to restore the full list.
 The choice is remembered on this computer and only affects the Playlists shelf.
 It uses the ownership information already loaded with your library and makes no
 additional Spotify requests.
+
+The **Views** control below the Playlists filters saves the filter and order
+you use most under a name. A saved view chooses **All**, **By You**,
+**Collaborative** playlists, or **Long** playlists of 50 songs or more, and
+sorts them by **Name**, **Owner** or **Tracks**. Applying a view in the
+sidebar switches to Playlists and uses that filter and order; the **X** beside
+the views clears it. Pin a view from the Views menu to show it as a chip
+beside the control, and delete views you no longer need from the same menu.
+Saved views are listed in the command palette under **Library**, and are kept
+in `prefs.json` on this computer. Up to 24 views are kept, names up to 40
+characters long; unknown filter or order values in the file fall back to
+**All** and **Name**.
 
 Since 0.8.0, the menu below the Library filters selects an order
 for each section. **Name** and **Recently played** are available throughout.
@@ -736,13 +783,15 @@ snap the window, and drag a window edge or corner to resize it.
 ## Statistics
 
 The sidebar's **Statistics** page summarises the plays recorded on this
-computer. Choose the last 7 days, 30 days, 12 months, or all time to see
-listening time, plays, artists, and songs, plus the current and longest daily
-streaks. A 365-day activity heatmap shows how much you listened each day, with
-plays per day for the last week below it, followed by your top artists, albums,
-and songs for the chosen period. **Export CSV** and **Export JSON** save the
-full play history, not only the chosen period. **Clear history** asks first
-and then removes every play.
+computer. Choose the last 7 days, 30 days, 90 days, 12 months, or all time to
+see listening time, plays, artists, and songs, plus the current and longest
+daily streaks. An **Insights** row shows active days out of the last 365, the
+busiest weekday, the top artist's share of plays in the chosen period, and
+plays per active day. A 365-day activity heatmap shows how much you listened
+each day, with plays per day for the last week below it, followed by your top
+artists, albums, and songs for the chosen period. **Export CSV** and **Export
+JSON** save the full play history, not only the chosen period. **Clear
+history** asks first and then removes every play.
 
 ## When Spotify won't play a song here {#audio-key}
 

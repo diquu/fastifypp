@@ -407,6 +407,10 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             gettext(locale, "Song list: select all"),
         ),
         (
+            keys("A"),
+            gettext(locale, "Song list: save the selected songs to Listen Later"),
+        ),
+        (
             keys(platform_shortcut("Ctrl+C", "Cmd+C")),
             gettext(locale, "Song list: copy the selected songs' links"),
         ),

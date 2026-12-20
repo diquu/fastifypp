@@ -121,6 +121,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         );
         ui.add_space(10.0);
     }
+    theme::section_title(ui, &palette, &gettext(locale, "Insights"));
+    ui.add_space(6.0);
+    insights_cards(&palette, locale, ui, &stats);
+    ui.add_space(18.0);
     heatmap(ui, &palette, locale, &stats);
     ui.add_space(18.0);
     chart(app, ui, &stats);
@@ -246,6 +250,104 @@ fn summary(palette: &crate::theme::Palette, locale: Locale, ui: &mut egui::Ui, s
                     rect.top() + 47.0,
                     value,
                     theme::bold(22.0),
+                    palette.text,
+                );
+                let label = format!("{title}: {value}");
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Label, true, label.clone())
+                });
+            }
+        });
+    }
+}
+
+fn weekday_name(locale: Locale, weekday: i8) -> String {
+    match weekday {
+        0 => gettext(locale, "Monday"),
+        1 => gettext(locale, "Tuesday"),
+        2 => gettext(locale, "Wednesday"),
+        3 => gettext(locale, "Thursday"),
+        4 => gettext(locale, "Friday"),
+        5 => gettext(locale, "Saturday"),
+        6 => gettext(locale, "Sunday"),
+        _ => gettext(locale, "None yet"),
+    }
+    .into_owned()
+}
+
+/// Local summaries that need no extra stored data: active days, the busiest
+/// weekday, the top artist's share and the average plays per active day.
+fn insights_cards(
+    palette: &crate::theme::Palette,
+    locale: Locale,
+    ui: &mut egui::Ui,
+    stats: &Stats,
+) {
+    let none = gettext(locale, "None yet").into_owned();
+    let active_days = gettext(locale, "{count} of 365")
+        .replace("{count}", &stats.insights.active_days.to_string());
+    let busiest = stats
+        .insights
+        .busiest_weekday
+        .map(|weekday| weekday_name(locale, weekday))
+        .unwrap_or_else(|| none.clone());
+    let top_artist = match (stats.artists.first(), stats.insights.top_artist_share) {
+        (Some(artist), Some(share)) => gettext(locale, "{name} ({percent}%)")
+            .replace("{name}", &artist.name)
+            .replace("{percent}", &share.to_string()),
+        _ => none,
+    };
+    let tenths = stats.insights.plays_per_active_day_tenths;
+    let average = format!("{}.{}", tenths / 10, tenths % 10);
+    let cards = [
+        (gettext(locale, "Active days").into_owned(), active_days),
+        (gettext(locale, "Busiest weekday").into_owned(), busiest),
+        (gettext(locale, "Top artist").into_owned(), top_artist),
+        (
+            gettext(locale, "Plays per active day").into_owned(),
+            average,
+        ),
+    ];
+    let available = ui.available_width();
+    let columns = if available >= 760.0 {
+        4
+    } else if available >= 420.0 {
+        2
+    } else {
+        1
+    };
+    let gap = 10.0;
+    let card_width = (available - gap * (columns as f32 - 1.0)) / columns as f32;
+    let rows = cards.len().div_ceil(columns);
+    for row in 0..rows {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for column in 0..columns {
+                let Some((title, value)) = cards.get(row * columns + column) else {
+                    break;
+                };
+                let (rect, response) =
+                    ui.allocate_exact_size(vec2(card_width, 68.0), Sense::hover());
+                let radius = 12;
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(radius), palette.surface);
+                super::glass::paint_glass_finish(ui.painter(), rect, radius, palette);
+                crate::bidi::paint_line(
+                    &ui.painter().with_clip_rect(rect),
+                    rect.left() + 14.0,
+                    rect.right() - 14.0,
+                    rect.top() + 17.0,
+                    title,
+                    theme::medium(12.5),
+                    palette.secondary,
+                );
+                crate::bidi::paint_line(
+                    &ui.painter().with_clip_rect(rect),
+                    rect.left() + 14.0,
+                    rect.right() - 14.0,
+                    rect.top() + 41.0,
+                    value,
+                    theme::semibold(17.0),
                     palette.text,
                 );
                 let label = format!("{title}: {value}");

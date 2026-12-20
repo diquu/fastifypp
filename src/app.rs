@@ -21,6 +21,7 @@ use crate::model::QueueTab;
 use crate::model::*;
 use crate::paths::AppDirs;
 use crate::player::{EngineConfig, LoadSpec, LocalState, Playback, PlayerCommand, RepeatMode};
+use crate::prefs::{ListenLaterEntry, ListenLaterKind, ListenLaterState};
 use crate::settings::{CachedRootlist, SessionState, Settings, ThemeChoice};
 use crate::single_instance::ControlCommand;
 use crate::sleep_timer::Timer;
@@ -397,6 +398,16 @@ impl Default for AppOptions {
             autostart: true,
         }
     }
+}
+
+/// What the floating selection action bar offers for the picked song rows.
+#[derive(Clone, Debug, Default)]
+pub struct SelectionBarState {
+    pub songs: Vec<PlayableItem>,
+    /// The picked rows' server positions, when the page knows them.
+    pub positions: Vec<u32>,
+    /// The playlist the picked rows share, when the account may remove from it.
+    pub editable_playlist: Option<(String, Option<String>)>,
 }
 
 /// Listening time for the current track.
@@ -952,6 +963,12 @@ pub struct App {
     /// The page it belongs to, what that page's list looked like when the
     /// rows were picked, and the rows.
     pub selection: Option<(Page, String, RowSelection)>,
+    /// The floating action bar's copy of the current song selection, filled
+    /// while a song table draws and cleared at the start of each frame.
+    pub selection_bar: Option<SelectionBarState>,
+    /// The saved Library view the sidebar is applying, by its id in
+    /// [`crate::prefs::Prefs::saved_views`].
+    pub active_view: Option<String>,
     pub table_sorts: HashMap<Page, TableSort>,
     /// User ids resolved to display names; `None` while unknown, so an id
     /// is asked about only once per run, unless the lookup failed.
@@ -1666,6 +1683,8 @@ impl App {
             scrolling: fastframe_scroll::Scrolling::default(),
             autoscroll: crate::autoscroll::Autoscroll::default(),
             selection: None,
+            selection_bar: None,
+            active_view: None,
             table_sorts: session
                 .sorts
                 .iter()
@@ -4236,6 +4255,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::ListenLater => {}
             Page::History => {}
             Page::Stats => {}
             Page::Settings => {}
@@ -7176,6 +7196,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::ListenLater => {}
             Page::History => {}
             Page::Stats => {}
             Page::Settings => self.refresh_autostart(),
@@ -13747,6 +13768,106 @@ impl App {
         }
     }
 
+    // ---- Listen Later ------------------------------------------------------------
+
+    pub fn listen_later_inbox_count(&self) -> usize {
+        self.prefs
+            .listen_later
+            .iter()
+            .filter(|entry| entry.state == ListenLaterState::Inbox)
+            .count()
+    }
+
+    pub fn listen_later_contains(&self, uri: &str) -> bool {
+        self.prefs.listen_later_contains(uri)
+    }
+
+    /// What a song row would save to Listen Later; episodes are skipped.
+    pub fn listen_later_entry_for_item(&self, item: &PlayableItem) -> Option<ListenLaterEntry> {
+        if !item.is_track() {
+            return None;
+        }
+        Some(ListenLaterEntry {
+            uri: item.uri().to_string(),
+            name: item.name().to_string(),
+            subtitle: item.subtitle(),
+            image: item.image(64).map(str::to_string),
+            kind: ListenLaterKind::Track,
+            state: ListenLaterState::Inbox,
+            added_at: 0,
+        })
+    }
+
+    pub fn listen_later_entries_for_items(&self, items: &[PlayableItem]) -> Vec<ListenLaterEntry> {
+        items
+            .iter()
+            .filter_map(|item| self.listen_later_entry_for_item(item))
+            .collect()
+    }
+
+    /// What an album or playlist context would save to Listen Later. Names
+    /// and covers come from whatever is already loaded for it.
+    pub fn listen_later_entry_for_context(
+        &self,
+        uri: &str,
+        name: &str,
+    ) -> Option<ListenLaterEntry> {
+        let kind = match crate::util::uri_kind(uri)? {
+            "album" => ListenLaterKind::Album,
+            "playlist" => ListenLaterKind::Playlist,
+            _ => return None,
+        };
+        let id = uri.rsplit(':').next().unwrap_or("");
+        let name = if name.trim().is_empty() {
+            match kind {
+                ListenLaterKind::Album => self.known_album(id).map(|album| album.name.clone()),
+                ListenLaterKind::Playlist => self
+                    .known_playlist(id)
+                    .map(|playlist| playlist.name.clone()),
+                ListenLaterKind::Track => None,
+            }
+            .unwrap_or_default()
+        } else {
+            name.to_string()
+        };
+        let (subtitle, image) = match kind {
+            ListenLaterKind::Album => self
+                .known_album(id)
+                .map(|album| {
+                    let artists = album
+                        .artists
+                        .iter()
+                        .map(|artist| artist.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    (artists, pick_image(&album.images, 64).map(str::to_string))
+                })
+                .unwrap_or_default(),
+            ListenLaterKind::Playlist => self
+                .known_playlist(id)
+                .map(|playlist| {
+                    (
+                        playlist.owner_name().to_string(),
+                        pick_image(&playlist.images, 64).map(str::to_string),
+                    )
+                })
+                .unwrap_or_default(),
+            ListenLaterKind::Track => (String::new(), None),
+        };
+        if name.trim().is_empty() {
+            return None;
+        }
+        Some(ListenLaterEntry {
+            uri: uri.to_string(),
+            name,
+            subtitle,
+            image,
+            kind,
+            state: ListenLaterState::Inbox,
+            added_at: 0,
+        })
+    }
+
     // ---- actions -----------------------------------------------------------------
 
     fn apply_actions(&mut self, ctx: &egui::Context) {
@@ -14514,6 +14635,126 @@ impl App {
                 banner.dismissals = banner.dismissals.saturating_add(1);
                 self.settings_dirty = true;
             }
+            Action::DismissToast(id) => {
+                self.toasts.retain(|toast| toast.id != id);
+            }
+            Action::ClearSelection => {
+                self.clear_picked_rows();
+            }
+            Action::CaptureListenLater(entries) => {
+                let count = entries.len();
+                let before = self.prefs.listen_later.clone();
+                if self
+                    .prefs
+                    .add_to_listen_later(entries, jiff::Timestamp::now().as_millisecond())
+                {
+                    self.prefs_dirty = true;
+                    let message = ngettext(
+                        self.locale,
+                        // Translators: {count} is a number of saved items.
+                        "{count} item saved to Listen Later",
+                        // Translators: {count} is a number of saved items.
+                        "{count} items saved to Listen Later",
+                        count.max(1) as u32,
+                    )
+                    .replace("{count}", &count.max(1).to_string());
+                    self.toast_with_action(
+                        message,
+                        gettext(self.locale, "Undo"),
+                        Action::RestoreListenLater(before),
+                    );
+                } else {
+                    self.toast(gettext(self.locale, "Already in Listen Later"));
+                }
+            }
+            Action::CaptureNowPlaying => {
+                let Some(now) = self.now_playing().filter(|now| !now.is_episode) else {
+                    return;
+                };
+                let entry = ListenLaterEntry {
+                    uri: now.uri,
+                    name: now.title,
+                    subtitle: if now.subtitle.is_empty() {
+                        now.album_name
+                    } else {
+                        now.subtitle
+                    },
+                    image: now.art_url.or(now.art_small),
+                    kind: ListenLaterKind::Track,
+                    state: ListenLaterState::Inbox,
+                    added_at: 0,
+                };
+                self.apply(Action::CaptureListenLater(vec![entry]), ctx);
+            }
+            Action::SetListenLaterState { uri, state } => {
+                let before = self.prefs.listen_later.clone();
+                if self.prefs.set_listen_later_state(&uri, state) {
+                    self.prefs_dirty = true;
+                    let message = match state {
+                        ListenLaterState::Inbox => gettext(self.locale, "Moved to Inbox"),
+                        ListenLaterState::UpNext => gettext(self.locale, "Moved to Up next"),
+                        ListenLaterState::Done => gettext(self.locale, "Marked as done"),
+                    };
+                    self.toast_with_action(
+                        message,
+                        gettext(self.locale, "Undo"),
+                        Action::RestoreListenLater(before),
+                    );
+                }
+            }
+            Action::RemoveListenLater(uri) => {
+                let before = self.prefs.listen_later.clone();
+                if self.prefs.remove_from_listen_later(&uri) {
+                    self.prefs_dirty = true;
+                    self.toast_with_action(
+                        gettext(self.locale, "Removed from Listen Later"),
+                        gettext(self.locale, "Undo"),
+                        Action::RestoreListenLater(before),
+                    );
+                }
+            }
+            Action::RestoreListenLater(entries) => {
+                self.prefs.replace_listen_later(entries);
+                self.prefs_dirty = true;
+                self.toast(gettext(self.locale, "Listen Later restored"));
+            }
+            Action::ApplySavedView(id) => {
+                if self.prefs.saved_view(&id).is_some() {
+                    self.active_view = Some(id);
+                    ctx.data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::unique("sidebar-filter"),
+                            crate::settings::LibraryShelf::Playlists,
+                        );
+                    });
+                }
+            }
+            Action::ClearSavedView => {
+                self.active_view = None;
+            }
+            Action::SaveLibraryView { name, filter, sort } => {
+                if let Some(id) = self.prefs.add_saved_view(&name, filter, sort) {
+                    self.prefs_dirty = true;
+                    self.active_view = Some(id);
+                    self.toast(gettext(self.locale, "View saved"));
+                } else {
+                    self.toast_error(gettext(self.locale, "Couldn't save the view"));
+                }
+            }
+            Action::DeleteSavedView(id) => {
+                if self.prefs.delete_saved_view(&id) {
+                    if self.active_view.as_deref() == Some(id.as_str()) {
+                        self.active_view = None;
+                    }
+                    self.prefs_dirty = true;
+                    self.toast(gettext(self.locale, "View deleted"));
+                }
+            }
+            Action::SetSavedViewPinned { id, pinned } => {
+                if self.prefs.set_saved_view_pinned(&id, pinned) {
+                    self.prefs_dirty = true;
+                }
+            }
             Action::CreatePlaylist {
                 name,
                 public,
@@ -14968,11 +15209,13 @@ impl App {
             }
             Action::SetLibraryByYou(by_you) => {
                 self.settings.library_by_you = by_you;
+                self.active_view = None;
                 self.mark_settings_dirty();
             }
             Action::SetLibrarySort { shelf, sort } => {
                 if sort.supports(shelf) {
                     self.settings.library_sort.insert(shelf, sort);
+                    self.active_view = None;
                     match shelf {
                         crate::settings::LibraryShelf::Albums => self.library.albums.error = None,
                         crate::settings::LibraryShelf::Artists => self.library.artists.error = None,
@@ -15651,20 +15894,45 @@ impl App {
     }
 
     pub fn toast(&mut self, message: impl Into<String>) {
-        self.push_toast(message.into(), ToastKind::Info, Vec::new());
+        self.push_toast(message.into(), ToastKind::Info, Vec::new(), None);
         self.toasts.truncate(4);
     }
 
     /// A confirmation toast that also offers adding these songs to a playlist.
     fn toast_with_playlist(&mut self, message: impl Into<String>, items: Vec<PlayableItem>) {
-        self.push_toast(message.into(), ToastKind::Info, items);
+        self.push_toast(message.into(), ToastKind::Info, items, None);
         self.toasts.truncate(4);
     }
 
-    fn push_toast(&mut self, message: String, kind: ToastKind, playlist_items: Vec<PlayableItem>) {
+    /// A toast with one button, such as Undo, that closes it before running.
+    pub fn toast_with_action(
+        &mut self,
+        message: impl Into<String>,
+        label: impl Into<String>,
+        action: Action,
+    ) {
+        self.push_toast(
+            message.into(),
+            ToastKind::Info,
+            Vec::new(),
+            Some(ToastAction {
+                label: label.into(),
+                action,
+            }),
+        );
+        self.toasts.truncate(4);
+    }
+
+    fn push_toast(
+        &mut self,
+        message: String,
+        kind: ToastKind,
+        playlist_items: Vec<PlayableItem>,
+        action: Option<ToastAction>,
+    ) {
         self.toast_serial = self.toast_serial.wrapping_add(1);
         let created = Instant::now();
-        let lifetime = if playlist_items.is_empty() {
+        let lifetime = if playlist_items.is_empty() && action.is_none() {
             TOAST_LIFETIME
         } else {
             TOAST_ACTION_LIFETIME
@@ -15676,6 +15944,7 @@ impl App {
             expires_at: created + lifetime,
             id: self.toast_serial,
             playlist_items,
+            action,
         });
     }
 
@@ -15689,7 +15958,7 @@ impl App {
         }) {
             return;
         }
-        self.push_toast(message, ToastKind::Error, Vec::new());
+        self.push_toast(message, ToastKind::Error, Vec::new(), None);
     }
 
     /// What the update helper said when it started this copy again
@@ -15892,6 +16161,7 @@ impl App {
     /// Clears the current row selection.
     pub fn clear_picked_rows(&mut self) {
         self.selection = None;
+        self.selection_bar = None;
     }
 
     /// Whether songs may be added to `playlist` from here: the account
@@ -33806,6 +34076,97 @@ mod tests {
                 .playlist_items
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_toast_action_closes_the_toast_before_it_runs() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.toast_with_action(
+            "Removed from Listen Later",
+            "Undo",
+            Action::Open(Page::Home),
+        );
+        let toast = app.toasts.last().expect("a toast with an action");
+        assert_eq!(toast.action.as_ref().unwrap().label, "Undo");
+        assert_eq!(toast.expires_at - toast.created, TOAST_ACTION_LIFETIME);
+        let id = toast.id;
+
+        app.actions.push(Action::DismissToast(id));
+        app.actions.push(Action::Open(Page::Home));
+        app.apply_actions(&ctx);
+        assert!(app.toasts.is_empty(), "the toast is gone before Undo runs");
+        assert_eq!(app.page(), &Page::Home);
+    }
+
+    #[test]
+    fn listen_later_capture_triage_and_undo_restore() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        let entry = ListenLaterEntry {
+            uri: "spotify:track:a".into(),
+            name: "A".into(),
+            subtitle: "Artist".into(),
+            image: None,
+            kind: ListenLaterKind::Track,
+            state: ListenLaterState::Inbox,
+            added_at: 0,
+        };
+        app.apply(Action::CaptureListenLater(vec![entry.clone()]), &ctx);
+        assert_eq!(app.listen_later_inbox_count(), 1);
+        assert!(app.prefs_dirty);
+        let toast = app.toasts.last().expect("a save confirmation");
+        assert_eq!(toast.action.as_ref().unwrap().label, "Undo");
+
+        app.apply(
+            Action::SetListenLaterState {
+                uri: entry.uri.clone(),
+                state: ListenLaterState::UpNext,
+            },
+            &ctx,
+        );
+        assert_eq!(app.listen_later_inbox_count(), 0);
+        assert_eq!(app.prefs.listen_later[0].state, ListenLaterState::UpNext);
+
+        app.apply(Action::RemoveListenLater(entry.uri.clone()), &ctx);
+        assert!(!app.listen_later_contains(&entry.uri));
+        app.apply(Action::RestoreListenLater(vec![entry.clone()]), &ctx);
+        assert!(app.listen_later_contains(&entry.uri));
+        assert_eq!(app.listen_later_inbox_count(), 1);
+    }
+
+    #[test]
+    fn saved_library_views_apply_pin_and_delete() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.apply(
+            Action::SaveLibraryView {
+                name: "Road trip".into(),
+                filter: crate::prefs::SavedViewFilter::Long,
+                sort: crate::prefs::SavedViewSort::Tracks,
+            },
+            &ctx,
+        );
+        let id = app.active_view.clone().expect("a new view is applied");
+        assert_eq!(app.prefs.saved_views.len(), 1);
+        assert_eq!(app.prefs.saved_views[0].name, "Road trip");
+        assert_eq!(
+            app.toasts.last().expect("a save confirmation").message,
+            "View saved"
+        );
+
+        app.apply(
+            Action::SetSavedViewPinned {
+                id: id.clone(),
+                pinned: true,
+            },
+            &ctx,
+        );
+        assert_eq!(app.prefs.pinned_views, vec![id.clone()]);
+        app.apply(Action::DeleteSavedView(id), &ctx);
+        assert!(app.active_view.is_none());
+        assert!(app.prefs.saved_views.is_empty());
+        assert!(app.prefs.pinned_views.is_empty());
     }
 
     #[test]

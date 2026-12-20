@@ -198,6 +198,7 @@ pub enum Page {
     /// seed's URI.
     Radio(String),
     Queue,
+    ListenLater,
     History,
     Stats,
     Settings,
@@ -221,6 +222,7 @@ impl Page {
             Page::Show(id) => format!("show:{id}"),
             Page::Radio(seed) => format!("radio:{seed}"),
             Page::Queue => "queue".into(),
+            Page::ListenLater => "listen-later".into(),
             Page::History => "history".into(),
             Page::Stats => "stats".into(),
             Page::Settings => "settings".into(),
@@ -239,6 +241,7 @@ impl Page {
             "podcasts" => Page::Podcasts,
             "episodes" => Page::Episodes,
             "queue" => Page::Queue,
+            "listen-later" => Page::ListenLater,
             "history" => Page::History,
             "stats" => Page::Stats,
             "settings" => Page::Settings,
@@ -1352,6 +1355,12 @@ pub enum ToastKind {
 }
 
 #[derive(Clone, Debug)]
+pub struct ToastAction {
+    pub label: String,
+    pub action: Action,
+}
+
+#[derive(Clone, Debug)]
 pub struct Toast {
     pub message: String,
     pub kind: ToastKind,
@@ -1362,6 +1371,8 @@ pub struct Toast {
     pub id: u64,
     /// Songs the toast can add to a playlist from its action button.
     pub playlist_items: Vec<PlayableItem>,
+    /// An optional button that runs an action, such as Undo or Retry.
+    pub action: Option<ToastAction>,
 }
 
 /// Actions emitted while drawing and applied afterward to avoid borrow conflicts.
@@ -1469,6 +1480,38 @@ pub enum Action {
     SetSavedMany {
         uris: Vec<String>,
         saved: bool,
+    },
+    /// Drop the current track-table pick and its action bar.
+    ClearSelection,
+    /// Save items to the local Listen Later inbox, with Undo.
+    CaptureListenLater(Vec<crate::prefs::ListenLaterEntry>),
+    /// Save the playing song or episode to Listen Later.
+    CaptureNowPlaying,
+    /// Move one Listen Later entry to another triage state, with Undo.
+    SetListenLaterState {
+        uri: String,
+        state: crate::prefs::ListenLaterState,
+    },
+    /// Drop one entry from Listen Later, with Undo.
+    RemoveListenLater(String),
+    /// Put back a snapshot of Listen Later, as Undo does.
+    RestoreListenLater(Vec<crate::prefs::ListenLaterEntry>),
+    /// Apply a saved Library view to the sidebar.
+    ApplySavedView(String),
+    /// Stop applying the active saved Library view.
+    ClearSavedView,
+    /// Save the sidebar's playlist filter and order as a named view.
+    SaveLibraryView {
+        name: String,
+        filter: crate::prefs::SavedViewFilter,
+        sort: crate::prefs::SavedViewSort,
+    },
+    /// Delete a saved Library view.
+    DeleteSavedView(String),
+    /// Pin or unpin a saved Library view in the sidebar.
+    SetSavedViewPinned {
+        id: String,
+        pinned: bool,
     },
     AddToPlaylist {
         playlist_id: String,
@@ -1600,6 +1643,8 @@ pub enum Action {
     FocusSearch,
     /// Open or close the command palette.
     ToggleCommandPalette,
+    /// Close one notification without running its action.
+    DismissToast(u64),
     LoadMore(Page),
     LoadWindow {
         page: Page,

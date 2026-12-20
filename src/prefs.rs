@@ -1,9 +1,10 @@
 //! Interface preferences remembered outside `settings.json`.
 //!
 //! `settings.json` holds what the person chose; `prefs.json` holds what the
-//! interface remembers for them: recent commands and recent searches. It is
-//! safe to delete, and a missing or unreadable file starts from defaults.
-//! The app writes it atomically through its [`fastframe_file::Writer`].
+//! interface remembers for them: recent commands, recent searches, Listen
+//! Later and saved Library views. It is safe to delete, and a missing or
+//! unreadable file starts from defaults. The app writes it atomically through
+//! its [`fastframe_file::Writer`].
 
 use std::path::Path;
 
@@ -14,8 +15,251 @@ const VERSION: u32 = 1;
 pub const MAX_RECENT_COMMANDS: usize = 8;
 /// How many recent searches are kept, matching `Settings::search_history`.
 pub const MAX_RECENT_SEARCHES: usize = 12;
+/// How many entries Listen Later keeps.
+pub const MAX_LISTEN_LATER: usize = 200;
+/// How many saved Library views are kept.
+pub const MAX_SAVED_VIEWS: usize = 24;
+/// Longest saved view name, so a long name cannot crowd the sidebar.
+pub const MAX_VIEW_NAME_CHARS: usize = 40;
 /// Longest entry kept, so a damaged file cannot grow without bound.
 const MAX_ENTRY_CHARS: usize = 256;
+/// Longest URI or artwork address kept.
+const MAX_ADDRESS_CHARS: usize = 512;
+
+/// What kind of thing an entry in Listen Later points at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListenLaterKind {
+    #[default]
+    Track,
+    Album,
+    Playlist,
+}
+
+impl ListenLaterKind {
+    pub fn encode(self) -> &'static str {
+        match self {
+            Self::Track => "track",
+            Self::Album => "album",
+            Self::Playlist => "playlist",
+        }
+    }
+
+    pub fn decode(text: &str) -> Self {
+        match text {
+            "album" => Self::Album,
+            "playlist" => Self::Playlist,
+            _ => Self::Track,
+        }
+    }
+}
+
+/// Where an entry sits in the Listen Later triage.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListenLaterState {
+    #[default]
+    Inbox,
+    UpNext,
+    Done,
+}
+
+impl ListenLaterState {
+    pub fn encode(self) -> &'static str {
+        match self {
+            Self::Inbox => "inbox",
+            Self::UpNext => "up_next",
+            Self::Done => "done",
+        }
+    }
+
+    pub fn decode(text: &str) -> Self {
+        match text {
+            "up_next" => Self::UpNext,
+            "done" => Self::Done,
+            _ => Self::Inbox,
+        }
+    }
+}
+
+/// One song, album or playlist saved to the local Listen Later inbox.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListenLaterEntry {
+    pub uri: String,
+    pub name: String,
+    pub subtitle: String,
+    pub image: Option<String>,
+    #[serde(with = "listen_later_kind_text")]
+    pub kind: ListenLaterKind,
+    #[serde(with = "listen_later_state_text")]
+    pub state: ListenLaterState,
+    pub added_at: i64,
+}
+
+/// Reads unknown kinds as a song, so a newer prefs file still loads.
+mod listen_later_kind_text {
+    use super::ListenLaterKind;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        kind: &ListenLaterKind,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(kind.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ListenLaterKind, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(ListenLaterKind::decode(&text))
+    }
+}
+
+/// Reads unknown states as the inbox, so a newer prefs file still loads.
+mod listen_later_state_text {
+    use super::ListenLaterState;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        state: &ListenLaterState,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(state.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ListenLaterState, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(ListenLaterState::decode(&text))
+    }
+}
+
+/// The ownership filter a saved Library view applies to playlists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedViewFilter {
+    #[default]
+    All,
+    ByYou,
+    Collaborative,
+    /// Playlists holding at least [`LONG_PLAYLIST_TRACKS`] songs.
+    Long,
+}
+
+/// How many songs make a playlist long for the Long view filter.
+pub const LONG_PLAYLIST_TRACKS: u32 = 50;
+
+impl SavedViewFilter {
+    pub fn encode(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::ByYou => "by_you",
+            Self::Collaborative => "collaborative",
+            Self::Long => "long",
+        }
+    }
+
+    pub fn decode(text: &str) -> Self {
+        match text {
+            "by_you" => Self::ByYou,
+            "collaborative" => Self::Collaborative,
+            "long" => Self::Long,
+            _ => Self::All,
+        }
+    }
+}
+
+/// The order a saved Library view applies to playlists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedViewSort {
+    #[default]
+    Name,
+    Owner,
+    Tracks,
+}
+
+impl SavedViewSort {
+    pub fn encode(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Owner => "owner",
+            Self::Tracks => "tracks",
+        }
+    }
+
+    pub fn decode(text: &str) -> Self {
+        match text {
+            "owner" => Self::Owner,
+            "tracks" => Self::Tracks,
+            _ => Self::Name,
+        }
+    }
+}
+
+/// A named playlist filter and order kept in `prefs.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedLibraryView {
+    pub id: String,
+    pub name: String,
+    #[serde(with = "saved_view_filter_text")]
+    pub filter: SavedViewFilter,
+    #[serde(with = "saved_view_sort_text")]
+    pub sort: SavedViewSort,
+}
+
+impl Default for SavedLibraryView {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            filter: SavedViewFilter::All,
+            sort: SavedViewSort::Name,
+        }
+    }
+}
+
+mod saved_view_filter_text {
+    use super::SavedViewFilter;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        filter: &SavedViewFilter,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(filter.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<SavedViewFilter, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(SavedViewFilter::decode(&text))
+    }
+}
+
+mod saved_view_sort_text {
+    use super::SavedViewSort;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        sort: &SavedViewSort,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(sort.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<SavedViewSort, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(SavedViewSort::decode(&text))
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -29,6 +273,12 @@ pub struct Prefs {
     /// The search history, mirrored from `settings.json` for the palette's
     /// Recent searches section.
     pub recent_searches: Vec<String>,
+    /// The local Listen Later inbox, newest first.
+    pub listen_later: Vec<ListenLaterEntry>,
+    /// Named playlist filters and orders for the Library sidebar.
+    pub saved_views: Vec<SavedLibraryView>,
+    /// IDs of saved views pinned in the sidebar.
+    pub pinned_views: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -37,6 +287,9 @@ impl Default for Prefs {
             version: VERSION,
             recent_commands: Vec::new(),
             recent_searches: Vec::new(),
+            listen_later: Vec::new(),
+            saved_views: Vec::new(),
+            pinned_views: Vec::new(),
         }
     }
 }
@@ -67,6 +320,9 @@ impl Prefs {
         prefs.version = VERSION;
         prefs.recent_commands = sanitize(prefs.recent_commands, MAX_RECENT_COMMANDS);
         prefs.recent_searches = sanitize(prefs.recent_searches, MAX_RECENT_SEARCHES);
+        prefs.listen_later = sanitize_listen_later(prefs.listen_later);
+        prefs.saved_views = sanitize_saved_views(prefs.saved_views);
+        prefs.pinned_views = sanitize_pinned_views(prefs.pinned_views, &prefs.saved_views);
         prefs
     }
 
@@ -95,6 +351,157 @@ impl Prefs {
     pub fn set_recent_searches(&mut self, entries: impl IntoIterator<Item = String>) {
         self.recent_searches = sanitize(entries.into_iter().collect(), MAX_RECENT_SEARCHES);
     }
+
+    /// Whether Listen Later already holds `uri`, in any triage state.
+    pub fn listen_later_contains(&self, uri: &str) -> bool {
+        self.listen_later.iter().any(|entry| entry.uri == uri)
+    }
+
+    /// Adds or refreshes entries in the Listen Later inbox. An entry already
+    /// in the inbox keeps its place and age; one that was up next or done
+    /// moves back to the inbox at `now_ms`. Returns whether anything changed.
+    pub fn add_to_listen_later(
+        &mut self,
+        entries: impl IntoIterator<Item = ListenLaterEntry>,
+        now_ms: i64,
+    ) -> bool {
+        let mut changed = false;
+        // Reverse so the first entry handed in ends up at the front.
+        for entry in entries.into_iter().collect::<Vec<_>>().into_iter().rev() {
+            let Some(entry) = sanitize_listen_later_entry(entry) else {
+                continue;
+            };
+            if let Some(position) = self
+                .listen_later
+                .iter()
+                .position(|existing| existing.uri == entry.uri)
+            {
+                if self.listen_later[position].state == ListenLaterState::Inbox {
+                    let existing = &mut self.listen_later[position];
+                    let refreshed = existing.name != entry.name
+                        || existing.subtitle != entry.subtitle
+                        || existing.image != entry.image
+                        || existing.kind != entry.kind;
+                    if refreshed {
+                        existing.name = entry.name;
+                        existing.subtitle = entry.subtitle;
+                        existing.image = entry.image;
+                        existing.kind = entry.kind;
+                        changed = true;
+                    }
+                } else {
+                    self.listen_later.remove(position);
+                    self.listen_later.insert(
+                        0,
+                        ListenLaterEntry {
+                            state: ListenLaterState::Inbox,
+                            added_at: now_ms.max(0),
+                            ..entry
+                        },
+                    );
+                    changed = true;
+                }
+                continue;
+            }
+            self.listen_later.insert(
+                0,
+                ListenLaterEntry {
+                    state: ListenLaterState::Inbox,
+                    added_at: now_ms.max(0),
+                    ..entry
+                },
+            );
+            changed = true;
+        }
+        if self.listen_later.len() > MAX_LISTEN_LATER {
+            self.listen_later.truncate(MAX_LISTEN_LATER);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Moves an entry to a new triage state. Returns whether it changed.
+    pub fn set_listen_later_state(&mut self, uri: &str, state: ListenLaterState) -> bool {
+        let Some(entry) = self.listen_later.iter_mut().find(|entry| entry.uri == uri) else {
+            return false;
+        };
+        if entry.state == state {
+            return false;
+        }
+        entry.state = state;
+        true
+    }
+
+    /// Removes an entry from Listen Later. Returns whether it was there.
+    pub fn remove_from_listen_later(&mut self, uri: &str) -> bool {
+        let before = self.listen_later.len();
+        self.listen_later.retain(|entry| entry.uri != uri);
+        self.listen_later.len() != before
+    }
+
+    /// Puts back a snapshot of Listen Later, as Undo does, cleaned the same
+    /// way as [`Self::load`].
+    pub fn replace_listen_later(&mut self, entries: Vec<ListenLaterEntry>) {
+        self.listen_later = sanitize_listen_later(entries);
+    }
+
+    /// Adds a named Library view. Returns its new ID, or `None` when the
+    /// name is empty or the list is full.
+    pub fn add_saved_view(
+        &mut self,
+        name: &str,
+        filter: SavedViewFilter,
+        sort: SavedViewSort,
+    ) -> Option<String> {
+        let name = clean_text(name, MAX_VIEW_NAME_CHARS);
+        if name.is_empty() || self.saved_views.len() >= MAX_SAVED_VIEWS {
+            return None;
+        }
+        let mut serial = self.saved_views.len() + 1;
+        let id = loop {
+            let candidate = format!("view-{serial}");
+            if !self.saved_views.iter().any(|view| view.id == candidate) {
+                break candidate;
+            }
+            serial += 1;
+        };
+        self.saved_views.push(SavedLibraryView {
+            id: id.clone(),
+            name,
+            filter,
+            sort,
+        });
+        Some(id)
+    }
+
+    /// Removes a saved view and its pin. Returns whether it was there.
+    pub fn delete_saved_view(&mut self, id: &str) -> bool {
+        let before = self.saved_views.len();
+        self.saved_views.retain(|view| view.id != id);
+        self.pinned_views.retain(|pinned| pinned != id);
+        self.saved_views.len() != before
+    }
+
+    /// Pins or unpins a saved view. Returns whether anything changed.
+    pub fn set_saved_view_pinned(&mut self, id: &str, pinned: bool) -> bool {
+        if pinned {
+            if !self.saved_views.iter().any(|view| view.id == id)
+                || self.pinned_views.iter().any(|held| held == id)
+            {
+                return false;
+            }
+            self.pinned_views.push(id.to_string());
+            true
+        } else {
+            let before = self.pinned_views.len();
+            self.pinned_views.retain(|held| held != id);
+            self.pinned_views.len() != before
+        }
+    }
+
+    pub fn saved_view(&self, id: &str) -> Option<&SavedLibraryView> {
+        self.saved_views.iter().find(|view| view.id == id)
+    }
 }
 
 /// Trims, drops empty and duplicate entries, and keeps at most `cap` of them.
@@ -117,13 +524,86 @@ fn sanitize(entries: Vec<String>, cap: usize) -> Vec<String> {
 
 /// One usable entry: trimmed, without control characters, not empty.
 fn normalize(entry: &str) -> Option<String> {
-    let entry: String = entry
+    let entry = clean_text(entry, MAX_ENTRY_CHARS);
+    (!entry.is_empty()).then_some(entry)
+}
+
+/// Text trimmed of control characters and spaces, cut to `limit` characters.
+fn clean_text(entry: &str, limit: usize) -> String {
+    entry
         .chars()
         .filter(|character| !character.is_control())
-        .take(MAX_ENTRY_CHARS)
-        .collect();
-    let entry = entry.trim();
-    (!entry.is_empty()).then(|| entry.to_string())
+        .take(limit)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn sanitize_address(entry: &str) -> Option<String> {
+    let entry = clean_text(entry, MAX_ADDRESS_CHARS);
+    (!entry.is_empty()).then_some(entry)
+}
+
+fn sanitize_listen_later_entry(mut entry: ListenLaterEntry) -> Option<ListenLaterEntry> {
+    entry.uri = sanitize_address(&entry.uri)?;
+    entry.name = normalize(&entry.name)?;
+    entry.subtitle = clean_text(&entry.subtitle, MAX_ENTRY_CHARS);
+    entry.image = entry.image.as_deref().and_then(sanitize_address);
+    entry.added_at = entry.added_at.max(0);
+    Some(entry)
+}
+
+fn sanitize_listen_later(entries: Vec<ListenLaterEntry>) -> Vec<ListenLaterEntry> {
+    let mut clean: Vec<ListenLaterEntry> = Vec::with_capacity(entries.len().min(MAX_LISTEN_LATER));
+    for entry in entries {
+        let Some(entry) = sanitize_listen_later_entry(entry) else {
+            continue;
+        };
+        if clean.iter().any(|seen| seen.uri == entry.uri) {
+            continue;
+        }
+        clean.push(entry);
+        if clean.len() == MAX_LISTEN_LATER {
+            break;
+        }
+    }
+    clean
+}
+
+fn sanitize_saved_views(views: Vec<SavedLibraryView>) -> Vec<SavedLibraryView> {
+    let mut clean: Vec<SavedLibraryView> = Vec::with_capacity(views.len().min(MAX_SAVED_VIEWS));
+    for mut view in views {
+        let Some(id) = sanitize_address(&view.id) else {
+            continue;
+        };
+        let name = clean_text(&view.name, MAX_VIEW_NAME_CHARS);
+        if name.is_empty() || clean.iter().any(|seen| seen.id == id) {
+            continue;
+        }
+        view.id = clean_text(&id, 64);
+        view.name = name;
+        clean.push(view);
+        if clean.len() == MAX_SAVED_VIEWS {
+            break;
+        }
+    }
+    clean
+}
+
+fn sanitize_pinned_views(pinned: Vec<String>, views: &[SavedLibraryView]) -> Vec<String> {
+    let mut clean = Vec::with_capacity(pinned.len().min(MAX_SAVED_VIEWS));
+    for id in pinned {
+        let Some(id) = normalize(&id) else {
+            continue;
+        };
+        if views.iter().any(|view| view.id == id) && !clean.iter().any(|seen| seen == &id) {
+            clean.push(id);
+            if clean.len() == MAX_SAVED_VIEWS {
+                break;
+            }
+        }
+    }
+    clean
 }
 
 #[cfg(test)]
@@ -195,6 +675,142 @@ mod tests {
         assert_eq!(loaded.recent_searches.len(), MAX_RECENT_SEARCHES);
         assert_eq!(loaded.recent_searches[0], "q0");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    fn listen_entry(uri: &str, name: &str) -> ListenLaterEntry {
+        ListenLaterEntry {
+            uri: uri.to_string(),
+            name: name.to_string(),
+            subtitle: "Artist".to_string(),
+            image: Some("https://example.test/cover.jpg".to_string()),
+            kind: ListenLaterKind::Track,
+            state: ListenLaterState::Inbox,
+            added_at: 0,
+        }
+    }
+
+    #[test]
+    fn listen_later_adds_dedupes_moves_and_restores_snapshots() {
+        let mut prefs = Prefs::default();
+        assert!(prefs.add_to_listen_later([listen_entry("spotify:track:a", "A")], 100));
+        assert!(prefs.listen_later_contains("spotify:track:a"));
+        assert_eq!(prefs.listen_later[0].added_at, 100);
+        assert_eq!(prefs.listen_later[0].state, ListenLaterState::Inbox);
+
+        // Refreshing an inbox entry keeps its place and age.
+        assert!(prefs.add_to_listen_later(
+            [ListenLaterEntry {
+                name: "A (Remastered)".into(),
+                ..listen_entry("spotify:track:a", "A")
+            }],
+            200
+        ));
+        assert_eq!(prefs.listen_later[0].name, "A (Remastered)");
+        assert_eq!(prefs.listen_later[0].added_at, 100);
+        assert!(
+            !prefs.add_to_listen_later([listen_entry("spotify:track:a", "A (Remastered)")], 300)
+        );
+
+        // Moving out of the inbox and saving it again returns it to the top.
+        assert!(prefs.add_to_listen_later([listen_entry("spotify:track:b", "B")], 400));
+        assert_eq!(prefs.listen_later[0].uri, "spotify:track:b");
+        assert!(prefs.set_listen_later_state("spotify:track:b", ListenLaterState::Done));
+        assert!(!prefs.set_listen_later_state("spotify:track:b", ListenLaterState::Done));
+        assert!(prefs.add_to_listen_later([listen_entry("spotify:track:b", "B")], 500));
+        assert_eq!(prefs.listen_later[0].uri, "spotify:track:b");
+        assert_eq!(prefs.listen_later[0].state, ListenLaterState::Inbox);
+        assert_eq!(prefs.listen_later[0].added_at, 500);
+
+        let snapshot = prefs.listen_later.clone();
+        assert!(prefs.remove_from_listen_later("spotify:track:b"));
+        assert!(!prefs.remove_from_listen_later("spotify:track:b"));
+        assert!(!prefs.listen_later_contains("spotify:track:b"));
+        prefs.replace_listen_later(snapshot.clone());
+        assert_eq!(prefs.listen_later, snapshot);
+
+        // Blank URIs, duplicates and the cap are cleaned on load and add.
+        let mut many = Vec::new();
+        many.push(listen_entry("   ", "blank"));
+        for index in 0..MAX_LISTEN_LATER + 5 {
+            many.push(listen_entry(&format!("spotify:track:{index}"), "Song"));
+        }
+        many.push(listen_entry("spotify:track:0", "Duplicate"));
+        prefs.replace_listen_later(many);
+        assert_eq!(prefs.listen_later.len(), MAX_LISTEN_LATER);
+        assert_eq!(prefs.listen_later[0].uri, "spotify:track:0");
+    }
+
+    #[test]
+    fn saved_views_pin_delete_cap_and_load_unknown_values() {
+        let mut prefs = Prefs::default();
+        assert_eq!(
+            prefs.add_saved_view("  ", SavedViewFilter::All, SavedViewSort::Name),
+            None
+        );
+        let first = prefs
+            .add_saved_view(
+                "  Road trip  ",
+                SavedViewFilter::Long,
+                SavedViewSort::Tracks,
+            )
+            .unwrap();
+        let second = prefs
+            .add_saved_view("By me", SavedViewFilter::ByYou, SavedViewSort::Owner)
+            .unwrap();
+        assert_ne!(first, second);
+        assert_eq!(prefs.saved_views[0].name, "Road trip");
+        assert!(prefs.set_saved_view_pinned(&first, true));
+        assert!(!prefs.set_saved_view_pinned(&first, true));
+        assert!(prefs.set_saved_view_pinned(&second, true));
+
+        let path = temp_path("views");
+        std::fs::write(&path, prefs.encode().unwrap()).unwrap();
+        assert_eq!(Prefs::load(&path), prefs);
+
+        // Unknown filter and sort names read as their defaults, and pins for
+        // missing views are dropped.
+        let raw = serde_json::json!({
+            "saved_views": [
+                {"id": "v1", "name": "Future", "filter": "smart", "sort": "shuffle"},
+                {"id": "v1", "name": "Duplicate"},
+                {"id": "", "name": "No id"},
+            ],
+            "pinned_views": ["v1", "v1", "missing"],
+            "listen_later": [
+                {"uri": "spotify:track:a", "name": "A", "kind": "podcast", "state": "snoozed"}
+            ],
+        });
+        std::fs::write(&path, serde_json::to_string(&raw).unwrap()).unwrap();
+        let loaded = Prefs::load(&path);
+        assert_eq!(loaded.saved_views.len(), 1);
+        assert_eq!(loaded.saved_views[0].filter, SavedViewFilter::All);
+        assert_eq!(loaded.saved_views[0].sort, SavedViewSort::Name);
+        assert_eq!(loaded.pinned_views, ["v1"]);
+        assert_eq!(loaded.listen_later[0].kind, ListenLaterKind::Track);
+        assert_eq!(loaded.listen_later[0].state, ListenLaterState::Inbox);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+
+        assert!(prefs.delete_saved_view(&first));
+        assert!(!prefs.pinned_views.iter().any(|id| id == &first));
+        assert!(!prefs.delete_saved_view(&first));
+        assert!(!prefs.set_saved_view_pinned("missing", true));
+
+        prefs.saved_views.clear();
+        prefs.pinned_views.clear();
+        for index in 0..MAX_SAVED_VIEWS {
+            prefs
+                .add_saved_view(
+                    &format!("View {index}"),
+                    SavedViewFilter::All,
+                    SavedViewSort::Name,
+                )
+                .unwrap();
+        }
+        assert_eq!(prefs.saved_views.len(), MAX_SAVED_VIEWS);
+        assert_eq!(
+            prefs.add_saved_view("Overflow", SavedViewFilter::All, SavedViewSort::Name),
+            None
+        );
     }
 
     #[test]

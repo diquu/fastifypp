@@ -18,6 +18,10 @@ use crate::api::models::{
 use crate::app::{App, RemoteSnapshot};
 use crate::backend::AuthStatus;
 use crate::model::*;
+use crate::prefs::{
+    ListenLaterEntry, ListenLaterKind, ListenLaterState, SavedLibraryView, SavedViewFilter,
+    SavedViewSort,
+};
 
 /// Cover art bundled with the demo, cycled by seed so every playlist,
 /// album, track, and profile shows a vivid cover without the network.
@@ -383,6 +387,64 @@ pub fn populate(app: &mut App) {
     for (index, track) in tracks.iter().enumerate() {
         app.saved.insert(track.uri.clone(), index % 3 == 0);
     }
+
+    // Listen Later, with one of each kind and one already triaged.
+    let now_ms = Timestamp::now().as_millisecond();
+    let mut listen_later = Vec::new();
+    if let Some(track) = tracks.first() {
+        listen_later.push(ListenLaterEntry {
+            uri: track.uri.clone(),
+            name: track.name.clone(),
+            subtitle: track.artist_names(),
+            image: track.image(64).map(str::to_string),
+            kind: ListenLaterKind::Track,
+            state: ListenLaterState::Inbox,
+            added_at: now_ms,
+        });
+    }
+    if let Some(album) = tracks.first().and_then(|track| track.album.as_ref()) {
+        listen_later.push(ListenLaterEntry {
+            uri: album.uri.clone(),
+            name: album.name.clone(),
+            subtitle: album
+                .artists
+                .iter()
+                .map(|artist| artist.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            image: crate::api::models::pick_image(&album.images, 64).map(str::to_string),
+            kind: ListenLaterKind::Album,
+            state: ListenLaterState::UpNext,
+            added_at: now_ms - 60_000,
+        });
+    }
+    if let Some(playlist) = playlists.get(1) {
+        listen_later.push(ListenLaterEntry {
+            uri: playlist.uri.clone(),
+            name: playlist.name.clone(),
+            subtitle: playlist.owner_name().to_string(),
+            image: crate::api::models::pick_image(&playlist.images, 64).map(str::to_string),
+            kind: ListenLaterKind::Playlist,
+            state: ListenLaterState::Done,
+            added_at: now_ms - 120_000,
+        });
+    }
+    app.prefs.listen_later = listen_later;
+    app.prefs.saved_views = vec![
+        SavedLibraryView {
+            id: "view-long".into(),
+            name: "Long playlists".into(),
+            filter: SavedViewFilter::Long,
+            sort: SavedViewSort::Tracks,
+        },
+        SavedLibraryView {
+            id: "view-together".into(),
+            name: "Made together".into(),
+            filter: SavedViewFilter::Collaborative,
+            sort: SavedViewSort::Owner,
+        },
+    ];
+    app.prefs.pinned_views = vec!["view-long".into()];
 
     // Playlist page.
     let mut playlist_page = PlaylistPage {
@@ -3855,6 +3917,9 @@ mod tests {
         use egui::accesskit::Role;
         let (ctx, mut app) = accessible_app("library-grid-drop-highlight");
         app.settings.sidebar_grid = true;
+        // Lay out once before reading bounds: the first pass settles widget
+        // heights, and the drag frames use the settled positions.
+        accessible_frame(&ctx, &mut app, vec![]);
         let tree = accessible_frame(&ctx, &mut app, vec![]);
         let liked = tree
             .nodes
@@ -10084,6 +10149,7 @@ mod tests {
             Page::Artist("art0".into()),
             Page::Show("sh0".into()),
             Page::Queue,
+            Page::ListenLater,
             Page::History,
             Page::Stats,
             Page::Settings,
