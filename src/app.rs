@@ -3454,6 +3454,15 @@ impl App {
                             .replace("{error}", &error),
                     ),
                 },
+                Event::ReportExported(result) => match result {
+                    Ok(Some(_)) => self.toast(gettext(self.locale, "Listening report exported")),
+                    Ok(None) => {}
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't export the listening report: {error}")
+                            .replace("{error}", &error),
+                    ),
+                },
                 Event::Rootlist { result } => match result {
                     Ok(rootlist) => {
                         let account_id = self.user_id().map(str::to_owned).or_else(|| {
@@ -15865,6 +15874,9 @@ impl App {
             Action::ExportPlayHistory(format) => {
                 self.export_play_history(format);
             }
+            Action::ExportStatsReport(period) => {
+                self.export_stats_report(period);
+            }
             Action::ClearAudioCache => {
                 if !self.clearing_audio_cache {
                     self.clearing_audio_cache = true;
@@ -16203,6 +16215,23 @@ impl App {
         self.backend.send(Command::ExportHistory {
             source: self.dirs.history_file(),
             format,
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Opens a save dialog for a Markdown summary of the statistics for
+    /// `period` and hands the bytes to the backend to write.
+    fn export_stats_report(&mut self, period: crate::stats::Period) {
+        let stats = self.stats_for(period);
+        let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+        let report = crate::stats::report(&stats, period, self.locale, &today);
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(gettext(self.locale, "Export listening report"))
+            .set_file_name(format!("fastify++-listening-report-{today}.md"))
+            .add_filter(gettext(self.locale, "Markdown"), &["md"])
+            .save_file();
+        self.backend.send(Command::ExportReport {
+            contents: report.into_bytes(),
             selected: Box::pin(selected),
         });
     }

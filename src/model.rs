@@ -1805,6 +1805,8 @@ pub enum Action {
     ClearPlayHistory,
     /// Export every locally recorded play as CSV or JSON.
     ExportPlayHistory(crate::history::ExportFormat),
+    /// Export a Markdown summary of the statistics for the chosen period.
+    ExportStatsReport(crate::stats::Period),
     /// Open or close the Winamp window.
     ToggleWinampWindow,
     /// The pointer or a key on a view of a Windows Media Player skin.

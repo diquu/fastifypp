@@ -34,6 +34,9 @@ Spotifast follows each platform's conventions. On Linux:
 | Last run's log | `~/.local/state/spotifast/spotifast.log`, at most 10 MiB, with the lines before them in `spotifast.1.log` | Always |
 | Crash log | `~/.local/state/spotifast/panic.log` | Always |
 
+Exported play history and listening reports go only to the file you choose in
+the save dialog.
+
 Starting with your computer (Settings > Playback on this computer) is kept
 where each system keeps it, not in `settings.json`:
 

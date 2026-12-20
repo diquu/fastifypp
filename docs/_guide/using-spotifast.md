@@ -849,13 +849,16 @@ snap the window, and drag a window edge or corner to resize it.
 The sidebar's **Statistics** page summarises the plays recorded on this
 computer. Choose the last 7 days, 30 days, 90 days, 12 months, or all time to
 see listening time, plays, artists, and songs, plus the current and longest
-daily streaks. An **Insights** row shows active days out of the last 365, the
-busiest weekday, the top artist's share of plays in the chosen period, and
-plays per active day. A 365-day activity heatmap shows how much you listened
-each day, with plays per day for the last week below it, followed by your top
-artists, albums, and songs for the chosen period. **Export CSV** and **Export
-JSON** save the full play history, not only the chosen period. **Clear
-history** asks first and then removes every play.
+daily streaks. A **This week** row compares the last 7 days' plays and
+listening time with the 7 days before and names the week's top artist and
+song. An **Insights** row shows active days out of the last 365, the busiest
+weekday, the top artist's share of plays in the chosen period, and plays per
+active day. A 365-day activity heatmap shows how much you listened each day,
+with plays per day for the last week below it, followed by your top artists,
+albums, and songs for the chosen period. **Export report** saves the chosen
+period's summary, weekly comparison, insights, and top lists as a Markdown
+file. **Export CSV** and **Export JSON** save the full play history, not only
+the chosen period. **Clear history** asks first and then removes every play.
 
 ## When Spotify won't play a song here {#audio-key}
 

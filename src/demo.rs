@@ -2290,6 +2290,66 @@ mod tests {
     }
 
     #[test]
+    fn demo_statistics_shows_weekly_summary_and_report_button() {
+        let (ctx, mut app) = accessible_app("stats-weekly");
+        let draw = |app: &mut App| -> egui::FullOutput {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 1600.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        app.open(Page::Stats);
+        let _ = draw(&mut app);
+        let output = draw(&mut app);
+        let texts: Vec<String> = menu_text(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(texts.iter().any(|text| text == "This week"), "{texts:?}");
+        assert!(
+            texts
+                .iter()
+                .any(|text| text == "Last 7 days compared with the 7 days before."),
+            "{texts:?}"
+        );
+        assert!(
+            texts.iter().any(|text| text.ends_with("previous week")),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|text| text == "Top song"), "{texts:?}");
+        assert!(
+            texts.iter().any(|text| text == "Export report"),
+            "{texts:?}"
+        );
+
+        let tree = accessible_frame_height(&ctx, &mut app, vec![], 1600.0);
+        let _export = accessible_node(&tree, "Export report", egui::accesskit::Role::Button);
+
+        let locale = app.locale;
+        let week = app.stats_for(crate::stats::Period::Week).week;
+        let plays_note = crate::stats::plays_comparison(locale, week.plays, week.previous_plays);
+        let time_note = crate::stats::time_comparison(locale, week.ms, week.previous_ms);
+        let time_value = crate::stats::listening_time(locale, week.ms);
+        assert!(texts.iter().any(|text| text == &time_value), "{texts:?}");
+        assert!(texts.iter().any(|text| text == &plays_note), "{texts:?}");
+        assert!(texts.iter().any(|text| text == &time_note), "{texts:?}");
+        if let Some(artist) = &week.top_artist {
+            assert!(texts.iter().any(|text| text == artist), "{texts:?}");
+        }
+        if let Some(song) = &week.top_song {
+            assert!(texts.iter().any(|text| text == song), "{texts:?}");
+        }
+    }
+
+    #[test]
     fn demo_notifications_page_lists_messages_and_clears_them() {
         let (ctx, mut app) = accessible_app("notifications");
         app.backend.set_offline(true);

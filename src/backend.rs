@@ -878,6 +878,13 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    /// Write a generated report into the file picked in the save dialog, off
+    /// the UI thread.
+    ExportReport {
+        contents: Vec<u8>,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Find the songs in the local files folder, off the UI thread, as the
     /// player does when it starts.
     ScanLocalFiles(std::path::PathBuf),
@@ -1231,6 +1238,8 @@ pub enum Event {
     LyricCardSaved(Result<Option<std::path::PathBuf>, String>),
     /// Where the play history export was saved; `None` when cancelled.
     HistoryExported(Result<Option<std::path::PathBuf>, String>),
+    /// Where the generated report export was saved; `None` when cancelled.
+    ReportExported(Result<Option<std::path::PathBuf>, String>),
     /// The account's playlist tree, folders and all, and which of its
     /// playlists take songs from this account.
     Rootlist {
@@ -2726,6 +2735,33 @@ impl Worker {
                             }
                         };
                         let _ = events.send(Event::HistoryExported(result));
+                        waker.wake();
+                    });
+                }
+                Command::ExportReport { contents, selected } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let result = match selected.await {
+                            None => Ok(None),
+                            Some(file) => {
+                                let mut path = file.path().to_path_buf();
+                                if path.extension().is_none() {
+                                    path.set_extension("md");
+                                }
+                                let saved = path.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    std::fs::write(&path, contents)
+                                        .map(|()| Some(saved))
+                                        .map_err(|error| error.to_string())
+                                })
+                                .await
+                                .unwrap_or_else(|_| {
+                                    Err("Couldn't export the listening report.".to_string())
+                                })
+                            }
+                        };
+                        let _ = events.send(Event::ReportExported(result));
                         waker.wake();
                     });
                 }

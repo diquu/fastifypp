@@ -7,9 +7,12 @@ use egui::{Align2, CornerRadius, Rect, Sense, pos2, vec2};
 
 use crate::api::models::{PlayableItem, pick_image};
 use crate::app::App;
-use crate::i18n::{Locale, gettext, ngettext, pgettext};
+use crate::i18n::{Locale, gettext, pgettext};
 use crate::model::{Action, Dialog, Page, RowContext};
-use crate::stats::{Period, Stats};
+use crate::stats::{
+    Period, Stats, listening_time, plays_comparison, plural_plays, streak_days, time_comparison,
+    weekday_name,
+};
 use crate::theme::{self, Icon};
 use crate::util::format_count;
 
@@ -38,6 +41,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(12.0);
 
     let has_plays = !app.plays.is_empty();
+    let period_id = egui::Id::unique("stats-period");
+    let mut period = ui
+        .data(|data| data.get_temp::<Period>(period_id))
+        .unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add_enabled_ui(has_plays, |ui| {
@@ -53,6 +60,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.actions.push(Action::ExportPlayHistory(
                     crate::history::ExportFormat::Json,
                 ));
+            }
+            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export report"), false)
+                .clicked()
+            {
+                app.actions.push(Action::ExportStatsReport(period));
             }
             if theme::soft_button(
                 ui,
@@ -70,10 +82,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.add_space(12.0);
 
-    let period_id = egui::Id::unique("stats-period");
-    let mut period = ui
-        .data(|data| data.get_temp::<Period>(period_id))
-        .unwrap_or_default();
     let labels: Vec<_> = Period::ALL
         .iter()
         .map(|candidate| (*candidate, candidate.label(locale)))
@@ -121,6 +129,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         );
         ui.add_space(10.0);
     }
+    weekly_summary(&palette, locale, ui, &stats.week);
+    ui.add_space(18.0);
     theme::section_title(ui, &palette, &gettext(locale, "Insights"));
     ui.add_space(6.0);
     insights_cards(&palette, locale, ui, &stats);
@@ -145,42 +155,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         top_songs(app, ui, &stats);
     }
     ui.add_space(16.0);
-}
-
-fn plural_plays(locale: Locale, count: u32) -> String {
-    ngettext(
-        locale,
-        // Translators: Keep {count} exactly as written. It becomes a number of plays.
-        "{count} play",
-        "{count} plays",
-        count,
-    )
-    .replace("{count}", &format_count(u64::from(count)))
-}
-
-fn streak_days(locale: Locale, count: u32) -> String {
-    ngettext(
-        locale,
-        // Translators: Keep {count} exactly as written. It becomes a number of days.
-        "{count} day",
-        "{count} days",
-        count,
-    )
-    .replace("{count}", &format_count(u64::from(count)))
-}
-
-/// `2 hr 13 min` or `45 min` from a listening total.
-fn listening_time(locale: Locale, ms: u64) -> String {
-    let minutes = (ms / 60_000).max(u64::from(ms > 0));
-    let hours = minutes / 60;
-    let minutes = minutes % 60;
-    if hours > 0 {
-        gettext(locale, "{hours} hr {minutes} min")
-            .replace("{hours}", &hours.to_string())
-            .replace("{minutes}", &minutes.to_string())
-    } else {
-        gettext(locale, "{minutes} min").replace("{minutes}", &minutes.to_string())
-    }
 }
 
 fn summary(palette: &crate::theme::Palette, locale: Locale, ui: &mut egui::Ui, stats: &Stats) {
@@ -261,18 +235,109 @@ fn summary(palette: &crate::theme::Palette, locale: Locale, ui: &mut egui::Ui, s
     }
 }
 
-fn weekday_name(locale: Locale, weekday: i8) -> String {
-    match weekday {
-        0 => gettext(locale, "Monday"),
-        1 => gettext(locale, "Tuesday"),
-        2 => gettext(locale, "Wednesday"),
-        3 => gettext(locale, "Thursday"),
-        4 => gettext(locale, "Friday"),
-        5 => gettext(locale, "Saturday"),
-        6 => gettext(locale, "Sunday"),
-        _ => gettext(locale, "None yet"),
+/// Last 7 days compared with the 7 days before, independent of the chosen
+/// period.
+fn weekly_summary(
+    palette: &crate::theme::Palette,
+    locale: Locale,
+    ui: &mut egui::Ui,
+    week: &crate::stats::WeekSummary,
+) {
+    theme::section_title(ui, palette, &gettext(locale, "This week"));
+    ui.add_space(2.0);
+    theme::text(
+        ui,
+        gettext(locale, "Last 7 days compared with the 7 days before."),
+        theme::regular(13.0),
+        palette.secondary,
+    );
+    ui.add_space(6.0);
+    let none = gettext(locale, "None yet").into_owned();
+    let cards = [
+        (
+            gettext(locale, "Plays").into_owned(),
+            format_count(u64::from(week.plays)),
+            Some(plays_comparison(locale, week.plays, week.previous_plays)),
+        ),
+        (
+            gettext(locale, "Listening time").into_owned(),
+            listening_time(locale, week.ms),
+            Some(time_comparison(locale, week.ms, week.previous_ms)),
+        ),
+        (
+            gettext(locale, "Top artist").into_owned(),
+            week.top_artist.clone().unwrap_or_else(|| none.clone()),
+            None,
+        ),
+        (
+            gettext(locale, "Top song").into_owned(),
+            week.top_song.clone().unwrap_or_else(|| none.clone()),
+            None,
+        ),
+    ];
+    let available = ui.available_width();
+    let columns = if available >= 760.0 {
+        4
+    } else if available >= 420.0 {
+        2
+    } else {
+        1
+    };
+    let gap = 10.0;
+    let card_width = (available - gap * (columns as f32 - 1.0)) / columns as f32;
+    let rows = cards.len().div_ceil(columns);
+    for row in 0..rows {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for column in 0..columns {
+                let Some((title, value, note)) = cards.get(row * columns + column) else {
+                    break;
+                };
+                let (rect, response) =
+                    ui.allocate_exact_size(vec2(card_width, 80.0), Sense::hover());
+                let radius = 12;
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(radius), palette.surface);
+                super::glass::paint_glass_finish(ui.painter(), rect, radius, palette);
+                crate::bidi::paint_line(
+                    &ui.painter().with_clip_rect(rect),
+                    rect.left() + 14.0,
+                    rect.right() - 14.0,
+                    rect.top() + 17.0,
+                    title,
+                    theme::medium(12.5),
+                    palette.secondary,
+                );
+                crate::bidi::paint_line(
+                    &ui.painter().with_clip_rect(rect),
+                    rect.left() + 14.0,
+                    rect.right() - 14.0,
+                    rect.top() + 40.0,
+                    value,
+                    theme::semibold(18.0),
+                    palette.text,
+                );
+                if let Some(note) = note {
+                    crate::bidi::paint_line(
+                        &ui.painter().with_clip_rect(rect),
+                        rect.left() + 14.0,
+                        rect.right() - 14.0,
+                        rect.top() + 62.0,
+                        note,
+                        theme::regular(11.5),
+                        palette.secondary,
+                    );
+                }
+                let label = match note {
+                    Some(note) => format!("{title}: {value} ({note})"),
+                    None => format!("{title}: {value}"),
+                };
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Label, true, label.clone())
+                });
+            }
+        });
     }
-    .into_owned()
 }
 
 /// Local summaries that need no extra stored data: active days, the busiest
