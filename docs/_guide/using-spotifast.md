@@ -436,6 +436,27 @@ Winamp skins do not yet have equivalent accessibility coverage.
 On macOS, `Cmd` replaces `Ctrl`. A focused text field keeps its usual keys
 for its own text.
 
+### Global shortcuts
+
+These work while fastify++ is in the background, so playback stays within one
+hand from any app. On macOS, `Ctrl+Option` replaces `Ctrl+Alt`.
+
+| Shortcut | What it does |
+| --- | --- |
+| `Ctrl+Alt+Space` | Play or pause |
+| `Ctrl+Alt+←` / `Ctrl+Alt+→` | Previous or next song |
+| `Ctrl+Alt+Shift+←` / `Ctrl+Alt+Shift+→` | Seek back or forward 10 seconds (hold to repeat) |
+| `Ctrl+Alt+↑` / `Ctrl+Alt+↓` | Volume up or down (hold to repeat) |
+| `Ctrl+Alt+M` | Mute or unmute |
+| `Ctrl+Alt+L` | Like or unlike the playing song |
+| `Ctrl+Alt+S` / `Ctrl+Alt+R` | Shuffle / cycle repeat |
+| `Ctrl+Alt+F` | Show fastify++ |
+
+They are on by default and can be turned off under **Settings > Global
+shortcuts**. If another app already owns a shortcut, the rest still work and
+Settings says some are in use. On Linux they need an X11 session; Wayland does
+not let an app grab keys outside its own windows.
+
 Repeat cycles through off, the whole list, and one song. As in Spotify's own
 apps, choosing another song while one song repeats (Next, Previous, or playing
 a song) turns Repeat One back into repeating the whole list. Previous that

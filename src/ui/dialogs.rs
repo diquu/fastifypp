@@ -236,6 +236,36 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                         ui.end_row();
                                     }
                                 });
+                            ui.add_space(16.0);
+                            theme::text(
+                                ui,
+                                gettext(locale, "Global shortcuts"),
+                                theme::semibold(15.0),
+                                palette.text,
+                            );
+                            ui.add_space(2.0);
+                            theme::text(
+                                ui,
+                                gettext(locale, "These work while fastify++ is in the background."),
+                                theme::regular(13.0),
+                                palette.secondary,
+                            );
+                            ui.add_space(8.0);
+                            egui::Grid::new("global-shortcuts")
+                                .num_columns(2)
+                                .spacing([24.0, 8.0])
+                                .show(ui, |ui| {
+                                    for (keys, description) in crate::global_hotkeys::rows(locale) {
+                                        cell(ui, &keys, theme::semibold(13.0), palette.text);
+                                        cell(
+                                            ui,
+                                            &description,
+                                            theme::regular(13.5),
+                                            palette.secondary,
+                                        );
+                                        ui.end_row();
+                                    }
+                                });
                         },
                     );
                 }

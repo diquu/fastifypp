@@ -279,6 +279,9 @@ pub struct Prefs {
     pub saved_views: Vec<SavedLibraryView>,
     /// IDs of saved views pinned in the sidebar.
     pub pinned_views: Vec<String>,
+    /// Whether the Ctrl+Alt system-wide shortcuts are registered. On by
+    /// default; per-device state, so it lives here and not in `settings.json`.
+    pub global_hotkeys: bool,
 }
 
 impl Default for Prefs {
@@ -290,6 +293,7 @@ impl Default for Prefs {
             listen_later: Vec::new(),
             saved_views: Vec::new(),
             pinned_views: Vec::new(),
+            global_hotkeys: true,
         }
     }
 }
@@ -632,6 +636,8 @@ mod tests {
         assert_eq!(loaded.version, VERSION);
         assert_eq!(loaded.recent_commands, ["go.home"]);
         assert_eq!(loaded.recent_searches, ["beat"]);
+        // Files written before global shortcuts existed get them on by default.
+        assert!(loaded.global_hotkeys);
 
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(Prefs::load(&path), Prefs::default());

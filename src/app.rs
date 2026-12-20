@@ -475,6 +475,9 @@ pub struct App {
     pub prefs: crate::prefs::Prefs,
     prefs_dirty: bool,
     last_prefs_save: Instant,
+    /// System-wide Ctrl+Alt shortcuts. Idle in tests and the demo; started
+    /// by the real app once the control channel is attached.
+    pub(crate) global_hotkeys: crate::global_hotkeys::GlobalHotkeys,
     pub backend: Backend,
     media_controls: Option<MediaControls>,
     /// Discord's local Rich Presence, when the desktop app is available.
@@ -1415,6 +1418,7 @@ impl App {
             prefs,
             prefs_dirty: false,
             last_prefs_save: Instant::now(),
+            global_hotkeys: crate::global_hotkeys::GlobalHotkeys::default(),
             backend,
             media_controls,
             discord,
@@ -1764,6 +1768,16 @@ impl App {
         self.control_commands = Some(guard.commands());
         self.control_now_playing = Some(guard.now_playing_slot());
         self.control_devices = Some(guard.devices_slot());
+    }
+
+    /// Registers the system-wide shortcuts when the person has them on.
+    /// Called once on the UI thread by the real app, never by demo or tests.
+    pub fn start_global_hotkeys(&mut self, waker: &Waker) {
+        let Some(queue) = self.control_commands.clone() else {
+            return;
+        };
+        self.global_hotkeys.start(queue, waker.clone());
+        self.global_hotkeys.set_enabled(self.prefs.global_hotkeys);
     }
 
     /// Per-window setup: fonts, icons, loaders, theme. Called every time a
@@ -15333,6 +15347,13 @@ impl App {
             Action::SettingsChanged => {
                 self.settings_dirty = true;
                 ctx.set_theme(self.theme_preference());
+            }
+            Action::SetGlobalHotkeys(enabled) => {
+                if self.prefs.global_hotkeys != enabled {
+                    self.prefs.global_hotkeys = enabled;
+                    self.prefs_dirty = true;
+                    self.global_hotkeys.set_enabled(enabled);
+                }
             }
             Action::SetDiscordRpc(enabled) => {
                 self.settings.discord_rpc = enabled;
@@ -34169,6 +34190,37 @@ mod tests {
         assert!(app.active_view.is_none());
         assert!(app.prefs.saved_views.is_empty());
         assert!(app.prefs.pinned_views.is_empty());
+    }
+
+    #[test]
+    fn global_shortcuts_toggle_lives_in_prefs_and_skips_demo_writes() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        assert!(app.prefs.global_hotkeys, "on by default");
+        assert!(!app.prefs_dirty);
+
+        // A real app registers on start; the headless app only remembers the
+        // choice, so no key is grabbed and nothing reaches the OS.
+        app.apply(Action::SetGlobalHotkeys(false), &ctx);
+        assert!(!app.prefs.global_hotkeys);
+        assert!(app.prefs_dirty);
+        assert!(app.global_hotkeys.failed().is_empty());
+        app.apply(Action::SetGlobalHotkeys(false), &ctx);
+        app.apply(Action::SetGlobalHotkeys(true), &ctx);
+        assert!(app.prefs.global_hotkeys);
+
+        // Demo mode never persists preferences.
+        app.prefs_dirty = false;
+        app.offline = true;
+        app.apply(Action::SetGlobalHotkeys(false), &ctx);
+        assert!(
+            app.prefs_dirty,
+            "the action marks prefs, the save skips offline"
+        );
+        let prefs_path = app.dirs.prefs_file();
+        let _ = std::fs::remove_file(&prefs_path);
+        app.save_prefs();
+        assert!(!prefs_path.exists());
     }
 
     #[test]

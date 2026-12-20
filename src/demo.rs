@@ -4438,6 +4438,38 @@ mod tests {
     }
 
     #[test]
+    fn settings_global_shortcuts_switch_remembers_the_choice() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        if !crate::global_hotkeys::supported() {
+            return;
+        }
+        let (ctx, mut app) = accessible_app("settings-global-shortcuts");
+        app.open(Page::Settings);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        assert!(app.prefs.global_hotkeys, "on by default");
+        let switch = accessible_node(&tree, "Global shortcuts", Role::Switch);
+        let tree = accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(switch, AccessibleAction::Click, None)],
+        );
+        assert!(!app.prefs.global_hotkeys);
+        assert!(
+            !app.dirs.prefs_file().exists(),
+            "demo mode never writes prefs.json"
+        );
+        let switch = accessible_node(&tree, "Global shortcuts", Role::Switch);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(switch, AccessibleAction::Click, None)],
+        );
+        assert!(app.prefs.global_hotkeys);
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn settings_search_filters_rows_clearing_and_empty_state() {
         use egui::accesskit::{Action as AccessibleAction, Role};
         let (ctx, mut app) = accessible_app("settings-search");

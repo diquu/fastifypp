@@ -1237,6 +1237,59 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
     }
 
+    let global_shortcuts = gettext(locale, "Global shortcuts");
+    let global_supported = crate::global_hotkeys::supported();
+    let global_detail = gettext(
+        locale,
+        "Control fastify++ while another app is in front. Press Ctrl+Alt with Space, the arrows, or a letter; the full list is under Keyboard shortcuts.",
+    );
+    let global_rows = [
+        RowText::new(global_shortcuts.clone(), global_detail),
+        RowText::new(
+            gettext(locale, "Global shortcuts unavailable"),
+            gettext(locale, "On Linux, global shortcuts need an X11 session."),
+        )
+        .when(!global_supported),
+        RowText::new(
+            gettext(locale, "Some shortcuts are already in use"),
+            gettext(
+                locale,
+                "Another app owns those keys; fastify++ uses the rest.",
+            ),
+        )
+        .when(
+            global_supported
+                && app.prefs.global_hotkeys
+                && (!app.global_hotkeys.failed().is_empty()
+                    || app.global_hotkeys.error().is_some()),
+        ),
+    ];
+    if section_matches(&needle, &global_shortcuts, &global_rows) {
+        any_visible = true;
+        section(ui, &palette, &global_shortcuts, |ui| {
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &global_shortcuts,
+                &global_rows[0],
+                |ui| {
+                    let mut enabled = app.prefs.global_hotkeys && global_supported;
+                    let response = ui
+                        .add_enabled_ui(global_supported, |ui| {
+                            widgets::switch(ui, &palette, &global_shortcuts, &mut enabled)
+                        })
+                        .inner;
+                    if response.changed() {
+                        app.actions.push(Action::SetGlobalHotkeys(enabled));
+                    }
+                },
+            );
+            filtered_note(ui, &palette, &needle, &global_shortcuts, &global_rows[1]);
+            filtered_note(ui, &palette, &needle, &global_shortcuts, &global_rows[2]);
+        });
+    }
+
     let lyrics_title = gettext(locale, "Lyrics");
     let lyrics_offset = gettext(locale, "Lyrics offset");
     let lyrics_text_size = gettext(locale, "Text size");

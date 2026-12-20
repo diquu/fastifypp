@@ -1712,6 +1712,8 @@ pub enum Action {
     SettingsChanged,
     /// Turn Discord Rich Presence sharing on or off.
     SetDiscordRpc(bool),
+    /// Turn the system-wide Ctrl+Alt shortcuts on or off.
+    SetGlobalHotkeys(bool),
     SetTheme(crate::settings::ThemeChoice),
     /// Draw the interface in this language from the next frame on.
     SetLanguage(crate::settings::LanguageChoice),

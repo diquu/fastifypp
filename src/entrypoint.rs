@@ -564,6 +564,7 @@ pub(crate) fn run() -> eframe::Result<()> {
     }
     if let Some(guard) = &instance {
         app.set_remote_control(guard);
+        app.start_global_hotkeys(&waker);
     }
     let link_given = link.is_some();
     if let Some(uri) = link {

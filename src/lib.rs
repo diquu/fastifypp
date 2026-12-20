@@ -18,6 +18,7 @@ pub mod diagnostics;
 pub mod discord;
 pub mod emoji;
 pub mod eq;
+pub mod global_hotkeys;
 pub mod history;
 pub mod http;
 #[cfg(target_os = "linux")]

@@ -44,3 +44,4 @@ src/stats.rs
 src/ui/history.rs
 src/ui/palette.rs
 src/ui/stats.rs
+src/global_hotkeys.rs
