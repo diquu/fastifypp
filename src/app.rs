@@ -10033,7 +10033,8 @@ impl App {
                 self.playlist_busy = false;
                 match result {
                     Ok(()) => {
-                        self.toast(gettext(self.locale, "Playlist sorted"));
+                        let message = gettext(self.locale, "Playlist sorted").into_owned();
+                        self.toast_playlist_change(&id, message);
                         self.reload(Page::Playlist(id));
                     }
                     Err(error) => self.toast_error(
@@ -10050,7 +10051,8 @@ impl App {
                         self.toast(gettext(self.locale, "No duplicate songs in this playlist"));
                     }
                     Ok(_) => {
-                        self.toast(gettext(self.locale, "Duplicate songs removed"));
+                        let message = gettext(self.locale, "Duplicate songs removed").into_owned();
+                        self.toast_playlist_change(&id, message);
                         self.reload(Page::Playlist(id));
                     }
                     Err(error) => self.toast_error(
@@ -13354,6 +13356,56 @@ impl App {
             .collect()
     }
 
+    /// The loaded rows a removal by server position takes out, with their
+    /// positions, so the confirmation can offer putting them back.
+    fn removed_rows_at_positions(
+        &self,
+        playlist_id: &str,
+        positions: &[u32],
+    ) -> Vec<RemovedPlaylistRow> {
+        let Some(page) = self.playlist_pages.get(playlist_id) else {
+            return Vec::new();
+        };
+        let base = page.items.base_offset;
+        let mut rows: Vec<RemovedPlaylistRow> = positions
+            .iter()
+            .filter_map(|&position| {
+                let relative = position.checked_sub(base)? as usize;
+                let item = page.items.items.get(relative)?.playable()?.clone();
+                Some(RemovedPlaylistRow { position, item })
+            })
+            .collect();
+        rows.sort_by_key(|row| row.position);
+        rows.dedup_by_key(|row| row.position);
+        rows
+    }
+
+    /// The loaded rows a removal by URI takes out, with their positions.
+    fn removed_rows_with_uris(
+        &self,
+        playlist_id: &str,
+        uris: &[String],
+    ) -> Vec<RemovedPlaylistRow> {
+        let Some(page) = self.playlist_pages.get(playlist_id) else {
+            return Vec::new();
+        };
+        let base = page.items.base_offset;
+        page.items
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let item = row.playable()?;
+                uris.iter()
+                    .any(|uri| uri == item.uri())
+                    .then(|| RemovedPlaylistRow {
+                        position: base.saturating_add(index as u32),
+                        item: item.clone(),
+                    })
+            })
+            .collect()
+    }
+
     /// Removes exactly `rows` from the screen now and from Spotify through
     /// the session; the answer is the usual playlist change.
     fn remove_playlist_rows(
@@ -14496,10 +14548,15 @@ impl App {
                 uris,
                 positions,
             } => {
+                let name = self.playlist_name(&playlist_id);
                 if let Some(rows) = self.repeated_rows_to_remove(&playlist_id, &uris, &positions) {
-                    self.remove_playlist_rows(playlist_id, rows);
+                    let kept_positions: Vec<u32> = rows.iter().map(|row| row.position).collect();
+                    let kept = self.removed_rows_at_positions(&playlist_id, &kept_positions);
+                    self.remove_playlist_rows(playlist_id.clone(), rows);
+                    self.toast_playlist_removal(&playlist_id, name, kept);
                     return;
                 }
+                let kept = self.removed_rows_with_uris(&playlist_id, &uris);
                 let snapshot_id = self
                     .playlist_pages
                     .get(&playlist_id)
@@ -14527,12 +14584,29 @@ impl App {
                         count.total = count.total.saturating_sub(removed);
                     }
                 }
+                self.toast_playlist_removal(&playlist_id, name, kept);
                 self.playlist_busy = true;
                 self.backend.api(ApiRequest::RemoveFromPlaylist {
                     playlist_id,
                     uris,
                     snapshot_id,
                 });
+            }
+            Action::UndoRemoveFromPlaylist {
+                playlist_id,
+                playlist_name,
+                mut rows,
+            } => {
+                rows.sort_by_key(|row| row.position);
+                rows.dedup_by_key(|row| row.position);
+                for row in rows {
+                    self.add_to_playlist_now(
+                        playlist_id.clone(),
+                        playlist_name.clone(),
+                        vec![row.item],
+                        Some(row.position),
+                    );
+                }
             }
             Action::MoveInPlaylist {
                 playlist_id,
@@ -16005,6 +16079,27 @@ impl App {
         });
     }
 
+    /// The name a playlist shows in the library or on an open page, if either
+    /// has it loaded.
+    fn playlist_name(&self, playlist_id: &str) -> Option<String> {
+        let library = self
+            .library
+            .playlists
+            .get()
+            .into_iter()
+            .flatten()
+            .find(|playlist| playlist.id == playlist_id)
+            .map(|playlist| playlist.name.clone())
+            .filter(|name| !name.is_empty());
+        library.or_else(|| {
+            self.playlist_pages
+                .get(playlist_id)
+                .and_then(|page| page.playlist.get())
+                .map(|playlist| playlist.name.clone())
+                .filter(|name| !name.is_empty())
+        })
+    }
+
     /// The cover a playlist shows in the library or on an open page, if either
     /// has one loaded.
     fn playlist_cover(&self, playlist_id: &str) -> Option<String> {
@@ -16037,6 +16132,34 @@ impl App {
         let action = Some(ToastAction {
             label: gettext(self.locale, "View").into_owned(),
             action: Action::Open(Page::Playlist(playlist_id.to_string())),
+        });
+        self.push_toast_with_image(message, ToastKind::Info, Vec::new(), action, image);
+        self.toasts.truncate(4);
+    }
+
+    /// Confirms a removal with the playlist's cover. When the rows taken out
+    /// are known, the card offers Undo and puts them back at their old
+    /// positions.
+    fn toast_playlist_removal(
+        &mut self,
+        playlist_id: &str,
+        playlist_name: Option<String>,
+        rows: Vec<RemovedPlaylistRow>,
+    ) {
+        let name = playlist_name.unwrap_or_else(|| "playlist".to_string());
+        let message = format!("Removed from {name}");
+        if rows.is_empty() {
+            self.toast_playlist_change(playlist_id, message);
+            return;
+        }
+        let image = self.playlist_cover(playlist_id);
+        let action = Some(ToastAction {
+            label: gettext(self.locale, "Undo").into_owned(),
+            action: Action::UndoRemoveFromPlaylist {
+                playlist_id: playlist_id.to_string(),
+                playlist_name: name,
+                rows,
+            },
         });
         self.push_toast_with_image(message, ToastKind::Info, Vec::new(), action, image);
         self.toasts.truncate(4);
@@ -34277,6 +34400,143 @@ mod tests {
         assert_eq!(app.toasts.len(), 1, "the answer refreshes the same card");
         assert_eq!(app.toasts[0].id, id);
         assert_eq!(app.toasts[0].message, "Added to Night drive");
+    }
+
+    /// Removing songs confirms with the playlist's cover and an Undo button
+    /// that puts the rows back where they were through new adds.
+    #[test]
+    fn removing_songs_from_a_playlist_offers_undo_that_puts_them_back() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        app.user = Some(User {
+            id: "alice".into(),
+            ..Default::default()
+        });
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            id: "edit".into(),
+            name: "Night drive".into(),
+            images: vec![Image {
+                url: "https://img/night-drive".into(),
+                width: Some(300),
+                height: Some(300),
+            }],
+            ..Default::default()
+        }]);
+        playlist_with_rows(
+            &mut app,
+            &["spotify:track:a", "spotify:track:b", "spotify:track:c"],
+        );
+
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec!["spotify:track:a".into(), "spotify:track:c".into()],
+                positions: vec![0, 2],
+            },
+            &ctx,
+        );
+        assert_eq!(row_uris(&app), ["spotify:track:b"]);
+        let toast = app.toasts.last().expect("a confirmation");
+        assert_eq!(toast.message, "Removed from Night drive");
+        assert_eq!(toast.image.as_deref(), Some("https://img/night-drive"));
+        assert_eq!(toast.expires_at - toast.created, TOAST_ACTION_LIFETIME);
+        let action = toast.action.as_ref().expect("an Undo button");
+        assert_eq!(action.label, "Undo");
+        let Action::UndoRemoveFromPlaylist {
+            playlist_id,
+            playlist_name,
+            rows,
+        } = action.action.clone()
+        else {
+            panic!("expected an undo action");
+        };
+        assert_eq!(playlist_id, "edit");
+        assert_eq!(playlist_name, "Night drive");
+        assert_eq!(
+            rows.iter().map(|row| row.position).collect::<Vec<_>>(),
+            [0, 2]
+        );
+
+        app.apply(
+            Action::UndoRemoveFromPlaylist {
+                playlist_id,
+                playlist_name,
+                rows,
+            },
+            &ctx,
+        );
+        assert_eq!(
+            row_uris(&app),
+            ["spotify:track:a", "spotify:track:b", "spotify:track:c"]
+        );
+        let requests = app.backend.take_playlist_add_requests();
+        assert_eq!(requests.len(), 2, "one add for each removed row");
+        for (request, (uri, position)) in requests
+            .iter()
+            .zip([("spotify:track:a", 0), ("spotify:track:c", 2)])
+        {
+            match request {
+                ApiRequest::AddToPlaylist {
+                    playlist_id,
+                    playlist_name,
+                    uris,
+                    position: at,
+                } => {
+                    assert_eq!(playlist_id, "edit");
+                    assert_eq!(playlist_name, "Night drive");
+                    assert_eq!(uris, &vec![uri.to_string()]);
+                    assert_eq!(*at, Some(position));
+                }
+                other => panic!("unexpected request: {other:?}"),
+            }
+        }
+        assert_eq!(app.playlist_pages["edit"].items.total, Some(3));
+    }
+
+    /// Undoing the removal of one copy of a repeated song adds that copy back
+    /// at its old position, leaving the other copy alone.
+    #[test]
+    fn undo_of_a_repeated_song_puts_that_copy_back() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        playlist_with_rows(
+            &mut app,
+            &[
+                "spotify:track:twice",
+                "spotify:track:keep",
+                "spotify:track:twice",
+            ],
+        );
+        app.apply(
+            Action::RemoveFromPlaylist {
+                playlist_id: "edit".into(),
+                uris: vec!["spotify:track:twice".into()],
+                positions: vec![2],
+            },
+            &ctx,
+        );
+        assert_eq!(
+            row_uris(&app),
+            ["spotify:track:twice", "spotify:track:keep"]
+        );
+        let action = app.toasts[0].action.clone().expect("an Undo button");
+        app.apply(action.action, &ctx);
+        assert_eq!(
+            row_uris(&app),
+            [
+                "spotify:track:twice",
+                "spotify:track:keep",
+                "spotify:track:twice"
+            ]
+        );
+        let requests = app.backend.take_playlist_add_requests();
+        assert!(matches!(
+            requests.as_slice(),
+            [ApiRequest::AddToPlaylist { position: Some(2), uris, .. }]
+                if uris == &vec!["spotify:track:twice".to_string()]
+        ));
     }
 
     #[test]

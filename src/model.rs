@@ -1380,6 +1380,13 @@ pub struct Toast {
     pub image: Option<String>,
 }
 
+/// A row taken out of a playlist, kept so Undo can put it back where it was.
+#[derive(Clone, Debug)]
+pub struct RemovedPlaylistRow {
+    pub position: u32,
+    pub item: PlayableItem,
+}
+
 /// Actions emitted while drawing and applied afterward to avoid borrow conflicts.
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -1573,6 +1580,12 @@ pub enum Action {
         /// the view knows them; empty otherwise. With them, a song the list
         /// holds more than once loses only the picked copies.
         positions: Vec<u32>,
+    },
+    /// Put back rows just removed from a playlist, at their old positions.
+    UndoRemoveFromPlaylist {
+        playlist_id: String,
+        playlist_name: String,
+        rows: Vec<RemovedPlaylistRow>,
     },
     MoveInPlaylist {
         playlist_id: String,

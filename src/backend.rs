@@ -4980,7 +4980,7 @@ impl Worker {
         let answer = |id: String, result: Result<Option<String>, String>| {
             Event::Api(Box::new(ApiResponse::PlaylistItemsChanged {
                 id,
-                message: "Removed from playlist".to_string(),
+                message: String::new(),
                 result: result.map_err(|message| ApiError::Status { status: 0, message }),
             }))
         };
@@ -6270,7 +6270,7 @@ async fn handle(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
-            message: "Removed from playlist".to_string(),
+            message: String::new(),
         },
         ApiRequest::ReorderPlaylist {
             playlist_id,
@@ -6285,7 +6285,7 @@ async fn handle(
                 snapshot_id.as_deref()
             )),
             id: playlist_id,
-            message: String::new(),
+            message: "Playlist reordered".to_string(),
         },
         ApiRequest::FollowPlaylist { id, follow } => ApiResponse::PlaylistFollowChanged {
             result: if follow {

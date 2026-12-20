@@ -171,7 +171,9 @@ through the matches with Up and Down and adds to the highlighted playlist with
 Enter. When you add to several playlists at once, a checklist counts the
 checked playlists beside **Done** and changes nothing until you press it. A
 playlist edit confirms with the playlist's cover and a **View** button that
-opens it.
+opens it. Removing songs from a playlist confirms with its cover and an
+**Undo** button that puts the rows back at their old positions; reordering,
+sorting and removing duplicates confirm with the cover and **View** too.
 
 ## Listen Later
 

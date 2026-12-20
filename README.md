@@ -59,7 +59,8 @@
 - **Clearer notifications and playlist picking.** Toast cards slide in from the bottom-right
   with a timer bar that pauses while hovered, and a repeated confirmation refreshes the same
   card instead of stacking another. A playlist edit shows the playlist's cover and a **View**
-  button that opens it. The add-to-playlist picker filters as you type, shows each playlist's
+  button that opens it. Removing songs confirms the same way and adds an **Undo** button that
+  puts them back where they were. The add-to-playlist picker filters as you type, shows each playlist's
   cover, name and song count, counts multi-select checks beside **Done**, and creates a new
   playlist with the songs already attached.
 - **Discord Rich Presence, off by default.** Turn it on under **Settings → Discord Rich
