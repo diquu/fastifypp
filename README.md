@@ -117,7 +117,7 @@ cargo install --git https://github.com/diquu/fastifypp --locked
 ```
 
 Windows users can instead run the NSIS installer attached to the
-[v0.1.2 release](https://github.com/diquu/fastifypp/releases/tag/v0.1.2). It installs for the
+[v0.1.3 release](https://github.com/diquu/fastifypp/releases/tag/v0.1.3). It installs for the
 current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, closes a
 running fastify++ copy if needed, adds Start Menu and Desktop shortcuts with the new icon,
 refreshes the Windows icon cache, and registers an uninstaller in Windows Settings.
