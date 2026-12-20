@@ -39,6 +39,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         widgets::error_row(ui, app, &error, None);
     }
     let results = match &app.search.results {
+        // The results are shared behind an Arc, so this is a pointer clone.
         Loadable::Loaded(results) => results.clone(),
         Loadable::Loading | Loadable::NotLoaded => {
             if !pending {

@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::Color32;
@@ -10,7 +11,7 @@ use egui::Color32;
 use crate::api::PlayRequest;
 use crate::api::models::{
     Album, Artist, ArtistRef, Device, PlayableItem, PlaybackState, Playlist, PlaylistItem, Queue,
-    Show, Track, TrackCount, User, UserRef, pick_image,
+    SearchResults, Show, Track, TrackCount, User, UserRef, pick_image,
 };
 use crate::backend::{
     ApiRequest, ApiResponse, AuthStatus, Backend, Command, Event, LocalPlayback, LyricsRequest,
@@ -8556,11 +8557,11 @@ impl App {
             return;
         }
         if self.search.results_serial != *serial || self.search.results.get().is_none() {
-            self.search.results = Loadable::Loaded(Default::default());
+            self.search.results = Loadable::Loaded(Arc::new(SearchResults::default()));
             self.search.results_serial = *serial;
         }
         if let Some(results) = self.search.results.get_mut() {
-            results.playlists = Some(page.clone());
+            Arc::make_mut(results).playlists = Some(page.clone());
         }
     }
 
@@ -10392,10 +10393,11 @@ impl App {
                             .map(|track| track.uri.clone())
                             .collect();
                         self.request_contains(uris);
-                        if let Some(results) = self.search.results.get_mut()
-                            && results.next_offset(&kind) == Some(offset)
-                        {
-                            results.append(&kind, more);
+                        if let Some(results) = self.search.results.get_mut() {
+                            let results = Arc::make_mut(results);
+                            if results.next_offset(&kind) == Some(offset) {
+                                results.append(&kind, more);
+                            }
                         }
                     }
                     Err(error) => self.search_failed(&gettext(self.locale, "Search"), error),
@@ -10420,7 +10422,7 @@ impl App {
                             .collect();
                         self.request_contains(uris);
                         self.remember_search(&query);
-                        self.search.results = Loadable::Loaded(results);
+                        self.search.results = Loadable::Loaded(Arc::new(results));
                         self.search.results_serial = serial;
                         self.show_search_playlists();
                     }
@@ -27871,7 +27873,7 @@ mod tests {
             },
             ..Default::default()
         });
-        app.search.results = Loadable::Loaded(SearchResults {
+        app.search.results = Loadable::Loaded(Arc::new(SearchResults {
             episodes: Some(ApiPage {
                 items: vec![Episode {
                     show: Some(show("search-show")),
@@ -27880,7 +27882,7 @@ mod tests {
                 ..Default::default()
             }),
             ..Default::default()
-        });
+        }));
 
         assert_eq!(app.known_show("saved-show").unwrap().id, "saved-show");
         assert_eq!(app.known_show("search-show").unwrap().id, "search-show");

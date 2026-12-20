@@ -915,7 +915,8 @@ pub struct SearchState {
     pub query: String,
     pub committed: String,
     pub serial: u64,
-    pub results: Loadable<SearchResults>,
+    /// Shared so drawing a page clones a pointer, not every loaded result.
+    pub results: Loadable<Arc<SearchResults>>,
     pub results_serial: u64,
     pub playlists: Option<(u64, crate::api::models::Page<Playlist>)>,
     pub catalogue_pending: bool,

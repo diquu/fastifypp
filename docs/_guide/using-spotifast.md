@@ -258,6 +258,19 @@ Library sidebar to start playing it. A single click still opens the row's page.
 Pointing at a row's cover art also shows a play button, but only when the
 sidebar is not in compact mode.
 
+## Searching
+
+Type in the search box at the top of the window. Spotifast waits for a short
+pause before searching, so a fast typist sends fewer requests. The results
+have filters for **All**, **Songs**, **Artists**, **Albums**, **Playlists**,
+**Podcasts** and **Episodes**. **All** shows a top result and a shelf of each
+kind; a filtered view loads more results as you scroll, up to Spotify's search
+limit.
+
+With an empty search box, **Recent searches** lists the queries you used
+before. Click one to run it again, or its dismiss button to forget it. The
+palette's **Recent searches** section uses the same history.
+
 ## Playing a song from search
 
 A song picked from the search results plays on its own, and, with Autoplay on,
