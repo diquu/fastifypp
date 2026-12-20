@@ -864,9 +864,9 @@ time; pausing or seeking the current play does not create another entry.
 The same play reported both locally and by Spotify appears once.
 
 The local plays are stored in `history.jsonl` and are never uploaded. The
-sidebar's **History** page lists them newest first, 50 per page, with
-**Export CSV** and **Export JSON**. **Clear history** asks for confirmation and
-then removes every play. Settings → Storage shows the file's location and size.
+sidebar's **History** page lists them newest first, 50 per page. **Clear history**
+opens a warning first and removes nothing until you click **Confirm clear
+history**. Settings → Storage shows the file's location and size.
 
 On Windows, the main window's minimize, maximize, and close buttons share the
 top bar with Spotifast's controls. Drag an empty part of that bar to move or
@@ -883,10 +883,9 @@ song. An **Insights** row shows active days out of the last 365, the busiest
 weekday, the top artist's share of plays in the chosen period, and plays per
 active day. A 365-day activity heatmap shows how much you listened each day,
 with plays per day for the last week below it, followed by your top artists,
-albums, and songs for the chosen period. **Export report** saves the chosen
-period's summary, weekly comparison, insights, and top lists as a Markdown
-file. **Export CSV** and **Export JSON** save the full play history, not only
-the chosen period. **Clear history** asks first and then removes every play.
+albums, and songs for the chosen period. **Clear history** opens the same
+warning first and removes every play only after you click **Confirm clear
+history**.
 
 ## When Spotify won't play a song here {#audio-key}
 

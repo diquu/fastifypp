@@ -2293,7 +2293,7 @@ mod tests {
     }
 
     #[test]
-    fn demo_statistics_shows_weekly_summary_and_report_button() {
+    fn demo_statistics_shows_weekly_summary_without_exports() {
         let (ctx, mut app) = accessible_app("stats-weekly");
         let draw = |app: &mut App| -> egui::FullOutput {
             let mut output = ctx.run_ui(
@@ -2328,13 +2328,12 @@ mod tests {
             "{texts:?}"
         );
         assert!(texts.iter().any(|text| text == "Top song"), "{texts:?}");
-        assert!(
-            texts.iter().any(|text| text == "Export report"),
-            "{texts:?}"
-        );
-
-        let tree = accessible_frame_height(&ctx, &mut app, vec![], 1600.0);
-        let _export = accessible_node(&tree, "Export report", egui::accesskit::Role::Button);
+        for gone in ["Export report", "Export CSV", "Export JSON"] {
+            assert!(
+                !texts.iter().any(|text| text == gone),
+                "{gone:?} should not be shown: {texts:?}"
+            );
+        }
 
         let locale = app.locale;
         let week = app.stats_for(crate::stats::Period::Week).week;
@@ -2350,6 +2349,64 @@ mod tests {
         if let Some(song) = &week.top_song {
             assert!(texts.iter().any(|text| text == song), "{texts:?}");
         }
+        app.backend.shutdown();
+    }
+
+    /// Clearing the History page asks first: the first click only opens a
+    /// warning dialog, and the Confirm clear history button is the second
+    /// click that removes the plays.
+    #[test]
+    fn clearing_history_warns_and_needs_a_second_click() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("history-clear");
+        app.open(Page::History);
+        let frame = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
+            accessible_frame_height(ctx, app, events, 1600.0)
+        };
+        for _ in 0..3 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        let tree = frame(&ctx, &mut app, vec![]);
+        for gone in ["Export CSV", "Export JSON", "Export report"] {
+            assert!(
+                !tree
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(gone)),
+                "{gone:?} should be gone"
+            );
+        }
+        let total = app.plays.total_plays();
+        assert!(total > 0, "demo history is seeded");
+        let clear = accessible_node(&tree, "Clear history", Role::Button);
+        frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(clear, AccessibleAction::Click, None)],
+        );
+        assert!(
+            matches!(app.dialog, Some(Dialog::ConfirmClearPlayHistory)),
+            "the first click opens the warning dialog"
+        );
+        assert_eq!(app.plays.total_plays(), total, "nothing is removed yet");
+        let tree = frame(&ctx, &mut app, vec![]);
+        assert!(
+            tree.nodes.iter().any(|(_, node)| {
+                node.label()
+                    .or_else(|| node.value())
+                    .is_some_and(|text| text.contains("This can't be undone."))
+            }),
+            "the warning says the deletion cannot be undone"
+        );
+        let confirm = accessible_node(&tree, "Confirm clear history", Role::Button);
+        frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(confirm, AccessibleAction::Click, None)],
+        );
+        assert!(app.plays.is_empty(), "the second click clears the plays");
+        assert!(app.dialog.is_none());
+        app.backend.shutdown();
     }
 
     #[test]
@@ -5030,6 +5087,7 @@ mod tests {
             ],
             true,
         );
+        app.apply(Action::ShowDialog(Dialog::ConfirmClearPlayHistory), &ctx);
         app.apply(Action::ClearPlayHistory, &ctx);
         wait(
             &mut app,

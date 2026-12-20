@@ -237,8 +237,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     let body = ngettext(
                         locale,
                         // Translators: {count} is a formatted number of plays.
-                        "This removes the {count} play recorded on this computer. Statistics, streaks and the History page start over. Exported files are not affected.",
-                        "This removes all {count} plays recorded on this computer. Statistics, streaks and the History page start over. Exported files are not affected.",
+                        "This removes the {count} play recorded on this computer. Statistics, streaks and the History page start over. This can't be undone.",
+                        "This removes all {count} plays recorded on this computer. Statistics, streaks and the History page start over. This can't be undone.",
                         u32::try_from(total).unwrap_or(u32::MAX),
                     )
                     .replace("{count}", &crate::util::format_count(total));
@@ -255,7 +255,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         if theme::pill_button(
                             ui,
                             &palette,
-                            &gettext(locale, "Clear history"),
+                            &gettext(locale, "Confirm clear history"),
                             true,
                         )
                         .clicked()

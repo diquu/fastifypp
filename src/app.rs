@@ -3463,24 +3463,6 @@ impl App {
                     result,
                 } => self.handle_proxy_applied(request, config, result),
                 Event::Error(message) => self.toast_error(message),
-                Event::HistoryExported(result) => match result {
-                    Ok(Some(_)) => self.toast(gettext(self.locale, "Play history exported")),
-                    Ok(None) => {}
-                    Err(error) => self.toast_error(
-                        // Translators: {error} is an error message.
-                        gettext(self.locale, "Couldn't export the play history: {error}")
-                            .replace("{error}", &error),
-                    ),
-                },
-                Event::ReportExported(result) => match result {
-                    Ok(Some(_)) => self.toast(gettext(self.locale, "Listening report exported")),
-                    Ok(None) => {}
-                    Err(error) => self.toast_error(
-                        // Translators: {error} is an error message.
-                        gettext(self.locale, "Couldn't export the listening report: {error}")
-                            .replace("{error}", &error),
-                    ),
-                },
                 Event::Rootlist { result } => match result {
                     Ok(rootlist) => {
                         let account_id = self.user_id().map(str::to_owned).or_else(|| {
@@ -16005,20 +15987,15 @@ impl App {
                 });
             }
             Action::ClearPlayHistory => {
+                // Only the second click, on the open warning dialog, clears it.
                 if matches!(self.dialog, Some(Dialog::ConfirmClearPlayHistory)) {
                     self.dialog = None;
+                    self.storage_usage.invalidate();
+                    self.plays.clear();
+                    self.plays.save(&self.dirs.history_file());
+                    self.rebuild_recents();
+                    self.toast(gettext(self.locale, "Play history cleared"));
                 }
-                self.storage_usage.invalidate();
-                self.plays.clear();
-                self.plays.save(&self.dirs.history_file());
-                self.rebuild_recents();
-                self.toast(gettext(self.locale, "Play history cleared"));
-            }
-            Action::ExportPlayHistory(format) => {
-                self.export_play_history(format);
-            }
-            Action::ExportStatsReport(period) => {
-                self.export_stats_report(period);
             }
             Action::ClearAudioCache => {
                 if !self.clearing_audio_cache {
@@ -16334,49 +16311,6 @@ impl App {
             public: public
                 .filter(|public| original.is_none_or(|playlist| playlist.public != Some(*public))),
         }
-    }
-
-    /// Opens a save dialog for the full play history and asks the backend to
-    /// stream the chosen format into it.
-    fn export_play_history(&mut self, format: crate::history::ExportFormat) {
-        let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
-        let title = match format {
-            crate::history::ExportFormat::Csv => gettext(self.locale, "Export play history as CSV"),
-            crate::history::ExportFormat::Json => {
-                gettext(self.locale, "Export play history as JSON")
-            }
-        };
-        let filter = match format {
-            crate::history::ExportFormat::Csv => gettext(self.locale, "CSV table"),
-            crate::history::ExportFormat::Json => gettext(self.locale, "JSON"),
-        };
-        let selected = rfd::AsyncFileDialog::new()
-            .set_title(title)
-            .set_file_name(format!("fastify++-history-{today}.{}", format.extension()))
-            .add_filter(filter, &[format.extension()])
-            .save_file();
-        self.backend.send(Command::ExportHistory {
-            source: self.dirs.history_file(),
-            format,
-            selected: Box::pin(selected),
-        });
-    }
-
-    /// Opens a save dialog for a Markdown summary of the statistics for
-    /// `period` and hands the bytes to the backend to write.
-    fn export_stats_report(&mut self, period: crate::stats::Period) {
-        let stats = self.stats_for(period);
-        let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
-        let report = crate::stats::report(&stats, period, self.locale, &today);
-        let selected = rfd::AsyncFileDialog::new()
-            .set_title(gettext(self.locale, "Export listening report"))
-            .set_file_name(format!("fastify++-listening-report-{today}.md"))
-            .add_filter(gettext(self.locale, "Markdown"), &["md"])
-            .save_file();
-        self.backend.send(Command::ExportReport {
-            contents: report.into_bytes(),
-            selected: Box::pin(selected),
-        });
     }
 
     pub fn toast(&mut self, message: impl Into<String>) {
@@ -32830,6 +32764,53 @@ mod tests {
         assert!(app.saved.capacity() < saved);
         assert!(app.album_types_requested.is_empty());
         assert!(app.album_types_requested.capacity() < albums);
+    }
+
+    /// A misclick cannot wipe the play history: the clear only runs from the
+    /// open warning dialog, so opening it is the first click and confirming
+    /// there is the second.
+    #[test]
+    fn clearing_play_history_needs_the_warning_and_second_click() {
+        let ctx = egui::Context::default();
+        let mut app = test_app("clear-history-guard");
+        app.plays.record(
+            crate::api::models::Track {
+                uri: "spotify:track:a".into(),
+                ..Default::default()
+            },
+            jiff::Timestamp::now(),
+        );
+        assert_eq!(app.plays.total_plays(), 1);
+
+        app.apply(Action::ClearPlayHistory, &ctx);
+        assert_eq!(
+            app.plays.total_plays(),
+            1,
+            "a stray clear without the warning does nothing"
+        );
+        assert!(
+            !app.toasts
+                .iter()
+                .any(|toast| toast.message == "Play history cleared")
+        );
+
+        app.apply(Action::ShowDialog(Dialog::ConfirmClearPlayHistory), &ctx);
+        assert_eq!(
+            app.plays.total_plays(),
+            1,
+            "the first click only opens the warning"
+        );
+
+        app.apply(Action::ClearPlayHistory, &ctx);
+        assert!(app.plays.is_empty(), "the second click clears the plays");
+        assert!(app.dialog.is_none());
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Play history cleared")
+        );
+        let root = app.dirs.config.parent().unwrap().to_path_buf();
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

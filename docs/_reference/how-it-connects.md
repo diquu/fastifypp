@@ -281,8 +281,8 @@ song whose audio does not arrive is skipped as before.
 - Lyrics, in the cache directory, for a month. A per-song version choice or
   a forced reload asks Spotify or LRCLIB again.
 - Play history, appended to `history.jsonl` in the state directory as songs
-  are listened to. History, Statistics, export, and clearing all read or work
-  on that file. It is never uploaded.
+  are listened to. History, Statistics, and clearing all read or work on that
+  file. It is never uploaded.
 - Skin previews, in the cache directory, drawn again when cleared.
 - Liked Songs metadata, scoped to the verified account, in the cache directory.
   This behavior is available since 0.8.0.

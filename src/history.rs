@@ -6,8 +6,8 @@
 //! only after enough listening time, so skips do not fill the history.
 //!
 //! The log is kept whole on disk; only the newest few hundred plays stay in
-//! memory for Recently played. Statistics, the History page, and exports
-//! stream the file instead of loading every play into memory.
+//! memory for Recently played. Statistics and the History page stream the
+//! file instead of loading every play into memory.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
@@ -517,115 +517,6 @@ fn write_history(path: PathBuf, receiver: Receiver<HistoryOp>, failed: Arc<Atomi
     for waiter in flush_waiters {
         let _ = waiter.send(());
     }
-}
-
-/// Which file format a history export uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExportFormat {
-    Csv,
-    Json,
-}
-
-impl ExportFormat {
-    pub fn extension(self) -> &'static str {
-        match self {
-            Self::Csv => "csv",
-            Self::Json => "json",
-        }
-    }
-
-    pub fn filter_name(self) -> &'static str {
-        match self {
-            Self::Csv => "CSV table",
-            Self::Json => "JSON",
-        }
-    }
-}
-
-fn csv_field(out: &mut String, value: &str) {
-    if value.contains([',', '"', '\n', '\r']) {
-        out.push('"');
-        for character in value.chars() {
-            if character == '"' {
-                out.push('"');
-            }
-            out.push(character);
-        }
-        out.push('"');
-    } else {
-        out.push_str(value);
-    }
-}
-
-/// Writes every play as CSV rows, oldest first, streaming from the log.
-pub fn export_csv(path: &Path, writer: &mut impl std::io::Write) -> std::io::Result<()> {
-    writer.write_all(
-        b"played_at,track_uri,track_name,artists,album,album_id,duration_ms,context_type,context_uri\n",
-    )?;
-    let mut failed = None;
-    for_each_play(path, |play| {
-        if failed.is_some() {
-            return;
-        }
-        let album = play.track.album.as_ref();
-        let fields = [
-            play.played_at.as_deref().unwrap_or(""),
-            play.track.uri.as_str(),
-            play.track.name.as_str(),
-            &play.track.artist_names(),
-            album.map_or("", |album| album.name.as_str()),
-            album.map_or("", |album| album.id.as_str()),
-            &play.track.duration_ms.to_string(),
-            play.context
-                .as_ref()
-                .map_or("", |context| context.kind.as_str()),
-            play.context
-                .as_ref()
-                .map_or("", |context| context.uri.as_str()),
-        ];
-        let mut row = String::new();
-        for (index, field) in fields.iter().enumerate() {
-            if index > 0 {
-                row.push(',');
-            }
-            csv_field(&mut row, field);
-        }
-        row.push('\n');
-        if let Err(error) = writer.write_all(row.as_bytes()) {
-            failed = Some(error);
-        }
-    });
-    match failed {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
-}
-
-/// Writes every play as one JSON array, oldest first, streaming from the log.
-pub fn export_json(path: &Path, writer: &mut impl std::io::Write) -> std::io::Result<()> {
-    writer.write_all(b"[\n")?;
-    let mut failed: Option<std::io::Error> = None;
-    let mut first = true;
-    for_each_play(path, |play| {
-        if failed.is_some() {
-            return;
-        }
-        let result = (|| -> std::io::Result<()> {
-            if !first {
-                writer.write_all(b",\n")?;
-            }
-            let line = serde_json::to_vec(play).map_err(std::io::Error::other)?;
-            writer.write_all(&line)
-        })();
-        if let Err(error) = result {
-            failed = Some(error);
-        }
-        first = false;
-    });
-    if let Some(error) = failed {
-        return Err(error);
-    }
-    writer.write_all(b"\n]\n")
 }
 
 /// Visits every play in the log, oldest first, without holding the whole file
@@ -1142,43 +1033,6 @@ mod tests {
         assert!(history.flush(Duration::from_secs(10)));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn exports_stream_csv_and_json_from_the_log() {
-        let (dir, path) = temp_history("history-export");
-        let mut history = History::default();
-        let mut first = track("spotify:track:a");
-        first.name = "Hello, \"world\"".into();
-        first.duration_ms = 61_000;
-        first.artists = vec![crate::api::models::ArtistRef {
-            name: "One".into(),
-            ..Default::default()
-        }];
-        history.record(first, "2026-09-01T09:00:00Z".parse().unwrap());
-        history.record(
-            track("spotify:track:b"),
-            "2026-09-01T10:00:00Z".parse().unwrap(),
-        );
-        history.save(&path);
-        assert!(history.flush(Duration::from_secs(10)));
-
-        let mut csv = Vec::new();
-        export_csv(&path, &mut csv).unwrap();
-        let csv = String::from_utf8(csv).unwrap();
-        assert!(csv.starts_with("played_at,track_uri,track_name,"));
-        assert!(csv.contains(
-            "2026-09-01T09:00:00Z,spotify:track:a,\"Hello, \"\"world\"\"\",One,,,61000,,\n"
-        ));
-        assert!(csv.contains("2026-09-01T10:00:00Z,spotify:track:b,,,,,0,,\n"));
-
-        let mut json = Vec::new();
-        export_json(&path, &mut json).unwrap();
-        let parsed: Vec<PlayHistory> = serde_json::from_slice(&json).unwrap();
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].track.uri, "spotify:track:a");
-        assert_eq!(parsed[1].track.uri, "spotify:track:b");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

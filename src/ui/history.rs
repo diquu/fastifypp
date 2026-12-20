@@ -6,7 +6,6 @@ use egui::{Align2, CornerRadius, Sense, pos2, vec2};
 
 use crate::api::models::{PlayHistory, pick_image};
 use crate::app::App;
-use crate::history::ExportFormat;
 use crate::i18n::{Locale, gettext};
 use crate::model::{Action, Dialog, RowContext};
 use crate::theme::{self, Icon};
@@ -46,17 +45,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     theme::text(ui, subtitle, theme::regular(14.0), palette.secondary);
     ui.add_space(12.0);
 
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        if theme::soft_button(ui, &palette, None, &gettext(locale, "Export CSV"), false).clicked() {
-            app.actions
-                .push(Action::ExportPlayHistory(ExportFormat::Csv));
-        }
-        if theme::soft_button(ui, &palette, None, &gettext(locale, "Export JSON"), false).clicked()
-        {
-            app.actions
-                .push(Action::ExportPlayHistory(ExportFormat::Json));
-        }
+    ui.horizontal(|ui| {
         ui.add_enabled_ui(total > 0, |ui| {
             if theme::soft_button(
                 ui,

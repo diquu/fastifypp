@@ -34,9 +34,6 @@ Spotifast follows each platform's conventions. On Linux:
 | Last run's log | `~/.local/state/spotifast/spotifast.log`, at most 10 MiB, with the lines before them in `spotifast.1.log` | Always |
 | Crash log | `~/.local/state/spotifast/panic.log` | Always |
 
-Exported play history and listening reports go only to the file you choose in
-the save dialog.
-
 Starting with your computer (Settings > Playback on this computer) is kept
 where each system keeps it, not in `settings.json`:
 
@@ -61,10 +58,10 @@ Artwork counts the files its Clear artwork button removes; audio includes
 nested cache folders; lyrics counts fetched lyric files; skin previews counts
 the mini player's generated previews. Symbolic links are skipped. These are
 file sizes, so filesystem allocation, compression and files still open during
-playback can affect the disk space actually freed. Clear history asks for
-confirmation and then saves an empty history file rather than deleting the
-file. Sign-in credentials are managed by the system and have no file-size
-estimate here.
+playback can affect the disk space actually freed. Clear history shows a
+warning and removes nothing until you click Confirm clear history; it then
+saves an empty history file rather than deleting the file. Sign-in credentials
+are managed by the system and have no file-size estimate here.
 
 **Clear lyrics** removes fetched lyrics so the next open asks Spotify or
 LRCLIB again; a saved per-song choice or a forced reload does the same for one

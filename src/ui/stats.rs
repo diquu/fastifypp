@@ -48,24 +48,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add_enabled_ui(has_plays, |ui| {
-            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export CSV"), false)
-                .clicked()
-            {
-                app.actions
-                    .push(Action::ExportPlayHistory(crate::history::ExportFormat::Csv));
-            }
-            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export JSON"), false)
-                .clicked()
-            {
-                app.actions.push(Action::ExportPlayHistory(
-                    crate::history::ExportFormat::Json,
-                ));
-            }
-            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export report"), false)
-                .clicked()
-            {
-                app.actions.push(Action::ExportStatsReport(period));
-            }
             if theme::soft_button(
                 ui,
                 &palette,
