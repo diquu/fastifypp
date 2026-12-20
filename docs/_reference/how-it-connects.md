@@ -313,9 +313,14 @@ song whose audio does not arrive is skipped as before.
   connections. Applying proxy settings replaces that client, even when the
   policy is unchanged, so System resolves the current proxy again;
   an invalid replacement blocks requests instead of using the previous route.
-  Automatic downloads are optional; installation always waits for your click.
-  Checks and downloads do not open the update popup. The green update pill opens
-  it on request; closing the popup does not cancel a download.
+  Automatic downloads are optional; a background download installs at the
+  next start unless the update button is clicked sooner. Checks and downloads
+  do not open the update window. The update button at the top right stays
+  visible while a release is available: clicking it downloads the release when
+  needed, installs it as soon as the signed handoff is ready, and closes
+  fastify++. A copy that cannot install itself opens the update window with
+  its update command instead. Closing the update window does not cancel a
+  download.
   No Spotify credential is sent. Missing or invalid publisher signatures are
   rejected; the updater does not fall back to trusting unsigned checksums.
 

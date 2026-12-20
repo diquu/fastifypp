@@ -1658,6 +1658,9 @@ pub enum Action {
     /// Ask GitHub for the latest release and report the result to the user.
     CheckForUpdates,
     ShowUpdate,
+    /// Download the available update if needed, open its installer and
+    /// close fastify++ when the handoff succeeds.
+    UpdateNow,
     DownloadUpdate,
     InstallUpdate,
     SettingsChanged,

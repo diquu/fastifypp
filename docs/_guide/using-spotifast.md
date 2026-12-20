@@ -414,35 +414,37 @@ random token). Use the command rather than the channel itself.
 ## Updates
 
 The Windows installer, Mac app, AppImage, and portable Windows and Linux
-downloads update themselves. When Spotifast finds a new release, it
-downloads it in the background (not on a metered connection or without
-internet) and the green button at the top reads **Update ready**. Click it
-and choose **Restart to update** to install it now; otherwise it installs
-the next time Spotifast starts, before its window opens, and the new
-version opens in its place. Nothing restarts while you listen.
+downloads update themselves. While a new release is available, the app keeps
+an update button at the top right. It reads **Update to {version}**, or
+**Restart to update** once the signed download is ready. Clicking it downloads
+the installer when needed, opens it, and closes the running app so the
+installer can replace it. With **Update automatically** on, the release also
+downloads in the background (not on a metered connection or without internet)
+and installs the next time fastify++ starts, before its window opens, if you
+do not click first. Nothing restarts while you listen.
 
-Turn **Update automatically** off under **Settings > Updates** to decide each time: the green
-update button then downloads a release when you click it. A new major
-version always asks first. So does going back: if you install an older
-version than one you ran before, Spotifast still shows the newer releases
-but installs none of them on its own until one newer than the version you
-left comes out. Closing the update window keeps a download running. You can
-also check for a new release from Settings, or on macOS from the
+Turn **Update automatically** off under **Settings > Updates** to decide each
+time: the update button then downloads and installs a release only when you
+click it. A new major version and going back never install on their own. If
+you install an older version than one you ran before, fastify++ still shows the
+newer releases but installs none of them on its own until one newer than the
+version you left comes out. Closing the update window keeps a download running.
+You can also check for a new release from Settings, or on macOS from the
 application menu.
-**Release notes** in **Settings > About** opens the GitHub release page of
-the version you are running, to read what changed.
+**Release notes** in **Settings > About** opens the GitHub release page of the
+version you are running, to read what changed.
 
-Spotifast checks each download before installing it. An interrupted or damaged
+fastify++ checks each download before installing it. An interrupted or damaged
 download leaves the running app alone, and a failed startup restores the
 previous installation. Updates keep your settings and sign-ins. On macOS,
-move Spotifast to Applications before updating it.
+move fastify++ to Applications before updating it.
 
 Package-managed installations update through their package manager,
 including Homebrew, Flatpak, apt, dnf, zypper, pacman, Nix, and Cargo. They still
-show the green update button when a new release is out, once Spotifast has
-checked the release's signature. Its window says how this copy was
-installed and shows the command that updates it, with a **Copy** button;
-Spotifast never runs it for you:
+show the update button when a new release is out, once fastify++ has
+checked the release's signature. Clicking it opens a window that says how this
+copy was installed and shows the command that updates it, with a **Copy**
+button; fastify++ never runs it for you:
 
 | Installed from | Command shown |
 | --- | --- |

@@ -13005,6 +13005,10 @@ mod tests {
         const FIELD_RIGHT_INSET: f32 = 30.0;
         let (ctx, mut app) = accessible_app("topbar-badges");
         app.open(Page::Playlist("pl1".into()));
+        let installation = Installation {
+            executable: "/test/fastifypp".into(),
+            kind: Kind::Portable,
+        };
         for panel in [None, Some("queue"), Some("lyrics")] {
             app.show_queue_panel = panel == Some("queue");
             app.show_lyrics_panel = panel == Some("lyrics");
@@ -13019,17 +13023,17 @@ mod tests {
                     },
                 ),
                 (
-                    Some("Update ready"),
-                    DownloadState::Ready(Box::new(Prepared::sample(
-                        Installation {
-                            executable: "/test/fastifypp".into(),
-                            kind: Kind::Portable,
-                        },
-                        "9.9.9",
-                    ))),
+                    Some("Restart to update"),
+                    DownloadState::Ready(Box::new(Prepared::sample(installation.clone(), "9.9.9"))),
                 ),
+                (Some("Preparing to restart…"), DownloadState::Installing),
             ] {
                 app.update_download = state;
+                app.update_support = if label == Some("Update to 9.9.9") {
+                    None
+                } else {
+                    label.map(|_| Ok(installation.clone()))
+                };
                 app.update = label.map(|_| crate::updates::Release {
                     version: "9.9.9".into(),
                     url: "https://example.invalid/releases".into(),
@@ -13047,7 +13051,6 @@ mod tests {
                     ]
                 };
                 for &width in widths {
-                    let narrowest = width == widths[0];
                     let mut draw = || {
                         let mut output = ctx.run_ui(
                             egui::RawInput {
@@ -13084,6 +13087,21 @@ mod tests {
                         .rect
                         .right()
                         + FIELD_RIGHT_INSET;
+                    // No release, no update button.
+                    if label.is_none() {
+                        assert!(
+                            tree.nodes.iter().all(|(_, node)| {
+                                node.role() != Role::Button
+                                    || node.label().is_none_or(|name| {
+                                        !name.starts_with("Update to")
+                                            && !name.starts_with("Downloading update")
+                                            && !name.starts_with("Restart to update")
+                                            && !name.starts_with("Preparing to restart")
+                                    })
+                            }),
+                            "the update button appears only while a release is available"
+                        );
+                    }
                     // Collapsed to an icon a badge keeps its label for a screen
                     // reader, so it is found at every width.
                     let device = badge("Playing on").expect("the device badge");
@@ -13099,31 +13117,72 @@ mod tests {
                             "the update badge covers {} px of the search field at {width} px",
                             field - release
                         );
-                        if narrowest {
-                            let button = accessible_node(&tree, label, Role::Button);
-                            let mut output = ctx.run_ui(
-                                egui::RawInput {
-                                    screen_rect: Some(egui::Rect::from_min_size(
-                                        egui::Pos2::ZERO,
-                                        egui::vec2(width, 620.0),
-                                    )),
-                                    events: vec![accessible_action(
-                                        button,
-                                        AccessibleAction::Click,
-                                        None,
-                                    )],
-                                    ..Default::default()
-                                },
-                                |ui| app.frame_ui(ui),
-                            );
-                            output.textures_delta.clear();
-                            assert!(
-                                app.show_update,
-                                "the collapsed {label} badge must open the updater"
-                            );
-                            app.show_update = false;
-                        }
                     }
+                }
+                if let Some(label) = label {
+                    // The button sits at the top right and answers a click
+                    // from every update state, including while collapsed.
+                    let narrow_width = widths[0];
+                    let mut draw = || {
+                        let mut output = ctx.run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    egui::vec2(narrow_width, 620.0),
+                                )),
+                                ..Default::default()
+                            },
+                            |ui| app.frame_ui(ui),
+                        );
+                        output.textures_delta.clear();
+                        output
+                            .platform_output
+                            .accesskit_update
+                            .expect("screen-reader tree")
+                    };
+                    draw();
+                    let tree = draw();
+                    let button = accessible_node(&tree, label, Role::Button);
+                    app.update_install_pending = false;
+                    app.show_update = false;
+                    app.offline = label == "Update to 9.9.9";
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(narrow_width, 620.0),
+                            )),
+                            events: vec![accessible_action(button, AccessibleAction::Click, None)],
+                            ..Default::default()
+                        },
+                        |ui| app.frame_ui(ui),
+                    );
+                    output.textures_delta.clear();
+                    app.offline = false;
+                    match label {
+                        "Update to 9.9.9" => {
+                            assert!(app.update_install_pending);
+                            assert!(matches!(app.update_download, DownloadState::Idle));
+                        }
+                        "Downloading update…" => {
+                            assert!(app.update_install_pending);
+                            assert!(matches!(
+                                app.update_download,
+                                DownloadState::Downloading { .. }
+                            ));
+                        }
+                        "Restart to update" => {
+                            assert!(matches!(app.update_download, DownloadState::Installing));
+                        }
+                        "Preparing to restart…" => {
+                            assert!(matches!(app.update_download, DownloadState::Installing));
+                        }
+                        other => panic!("unexpected update label {other}"),
+                    }
+                    assert!(
+                        !app.show_update,
+                        "the {label} button downloads and installs without opening the update window"
+                    );
                 }
             }
         }

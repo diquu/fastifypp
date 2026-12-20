@@ -1035,6 +1035,9 @@ pub struct App {
     pub update_support: Option<crate::updates::Support>,
     pub update_restart_arguments: Vec<String>,
     pub update_receipt: Option<fastframe_update::Receipt>,
+    /// A click on the top-right update button asked to download, install
+    /// and close fastify++ as soon as the verified download is ready.
+    pub update_install_pending: bool,
     held_update: Option<HeldUpdate>,
     /// Winamp window state and active skin.
     pub winamp: crate::winamp::WinampState,
@@ -1694,6 +1697,7 @@ impl App {
             update_support: None,
             update_restart_arguments: Vec::new(),
             update_receipt: None,
+            update_install_pending: false,
             held_update: None,
             winamp: crate::winamp::WinampState::new(session.winamp_pos, tap, eq),
             player_bar_analyser: crate::vis::WideAnalyser::default(),
@@ -3534,13 +3538,31 @@ impl App {
                 Event::WebApp { client_id } => self.web_app = client_id,
                 Event::SharedGrant(signed_in) => self.shared_grant = signed_in,
                 Event::UpdateSupport(result) => {
-                    // A release that installs on its own downloads in the
-                    // background; a new major version, the setting off or a
-                    // person who went back waits for the update window.
-                    if result.is_ok()
+                    let installable = result.is_ok();
+                    // A click on the update button downloads now and
+                    // installs as soon as the verified download is ready.
+                    if installable && self.update_install_pending {
+                        if matches!(
+                            self.update_download,
+                            crate::updates::DownloadState::Idle
+                                | crate::updates::DownloadState::Failed(_)
+                        ) {
+                            self.show_update = false;
+                            self.actions.push(Action::DownloadUpdate);
+                        } else if matches!(
+                            self.update_download,
+                            crate::updates::DownloadState::Ready(_)
+                        ) {
+                            self.show_update = false;
+                            self.actions.push(Action::InstallUpdate);
+                        }
+                    } else if installable
                         && self.update_offer() == Some(crate::updates::Offer::Automatic)
                         && matches!(self.update_download, crate::updates::DownloadState::Idle)
                     {
+                        // A release that installs on its own downloads in the
+                        // background; a new major version, the setting off or a
+                        // person who went back waits for the update button.
                         self.take_update_step(HeldUpdate::Download);
                     }
                     // A download the release turned out not to sign for this
@@ -3552,6 +3574,10 @@ impl App {
                         )
                     {
                         self.update_download = crate::updates::DownloadState::Idle;
+                    }
+                    if result.is_err() && self.update_install_pending {
+                        self.update_install_pending = false;
+                        self.show_update = true;
                     }
                     self.update_support = Some(result);
                 }
@@ -3573,18 +3599,36 @@ impl App {
                         }
                         Err(error) => crate::updates::DownloadState::Failed(error),
                     };
+                    if self.update_install_pending {
+                        if matches!(
+                            self.update_download,
+                            crate::updates::DownloadState::Ready(_)
+                        ) {
+                            self.show_update = false;
+                            self.actions.push(Action::InstallUpdate);
+                        } else if matches!(
+                            self.update_download,
+                            crate::updates::DownloadState::Failed(_)
+                                | crate::updates::DownloadState::Idle
+                        ) {
+                            self.update_install_pending = false;
+                            self.show_update = true;
+                        }
+                    }
                 }
                 Event::UpdateInstalling(result) => match result {
                     Ok(()) => self.actions.push(Action::Quit),
                     Err(error) => {
-                        self.update_download = crate::updates::DownloadState::Failed(error)
+                        self.update_download = crate::updates::DownloadState::Failed(error);
+                        self.update_install_pending = false;
+                        self.show_update = true;
                     }
                 },
                 Event::UpdateChecked { manual, result } => {
                     self.update_checking = false;
                     match result {
                         Ok(Some(notice)) => {
-                            if manual || self.update.as_ref() != Some(&notice) {
+                            if manual {
                                 self.toast(
                                     // Translators: {version} is a version number such as 1.4.0.
                                     gettext(self.locale, "fastify++ {version} is available")
@@ -3597,6 +3641,7 @@ impl App {
                         }
                         Ok(None) => {
                             self.update = None;
+                            self.update_install_pending = false;
                             if manual {
                                 self.toast(gettext(self.locale, "fastify++ is up to date"));
                             } else {
@@ -3604,6 +3649,7 @@ impl App {
                             }
                         }
                         Err(error) if manual => {
+                            self.update_install_pending = false;
                             self.toast_error(
                                 // Translators: {error} is an error message.
                                 gettext(self.locale, "Couldn't check for updates: {error}")
@@ -3611,6 +3657,7 @@ impl App {
                             );
                         }
                         Err(error) => {
+                            self.update_install_pending = false;
                             log::debug!("could not check for a newer release: {error}");
                         }
                     }
@@ -14796,6 +14843,41 @@ impl App {
                     self.check_for_updates(false);
                 }
             }
+            Action::UpdateNow => {
+                if self.update.is_some() {
+                    if matches!(
+                        self.update_download,
+                        crate::updates::DownloadState::Ready(_)
+                    ) {
+                        self.show_update = false;
+                        self.actions.push(Action::InstallUpdate);
+                    } else if matches!(
+                        self.update_download,
+                        crate::updates::DownloadState::Downloading { .. }
+                    ) {
+                        self.update_install_pending = true;
+                        self.show_update = false;
+                    } else if !matches!(
+                        self.update_download,
+                        crate::updates::DownloadState::Installing
+                    ) {
+                        if matches!(self.update_support, Some(Ok(_))) {
+                            self.update_install_pending = true;
+                            self.show_update = false;
+                            self.actions.push(Action::DownloadUpdate);
+                        } else if matches!(self.update_support, Some(Err(_))) {
+                            self.update_install_pending = false;
+                            self.show_update = true;
+                        } else {
+                            self.update_install_pending = true;
+                            self.show_update = false;
+                            if !self.update_checking {
+                                self.check_for_updates(false);
+                            }
+                        }
+                    }
+                }
+            }
             Action::DownloadUpdate => {
                 if matches!(
                     self.update_download,
@@ -14820,6 +14902,7 @@ impl App {
                     &mut self.update_download,
                     crate::updates::DownloadState::Installing,
                 ) {
+                    self.update_install_pending = false;
                     self.backend.send(Command::InstallUpdate {
                         prepared,
                         arguments: self.update_restart_arguments.clone(),
@@ -31880,7 +31963,7 @@ mod tests {
     }
 
     #[test]
-    fn the_daily_update_check_only_announces_a_new_release() {
+    fn the_daily_update_check_announces_a_release_without_a_transient_toast() {
         let mut app = headless_app();
         app.update_checking = true;
         app.handle_backend_events(vec![Event::UpdateChecked {
@@ -31906,10 +31989,202 @@ mod tests {
             app.update.as_ref().map(|release| release.version.as_str()),
             Some("1.2.3")
         );
+        assert!(
+            app.toasts.is_empty(),
+            "the persistent update button replaces the fleeting notice"
+        );
+
+        // A check asked for by hand still answers with a toast as well.
+        app.update_checking = true;
+        app.handle_backend_events(vec![Event::UpdateChecked {
+            manual: true,
+            result: Ok(Some(crate::updates::Release {
+                version: "1.2.3".into(),
+                url: "https://github.com/crmne/spotifast/releases/tag/v1.2.3".into(),
+                published_at: None,
+            })),
+        }]);
         assert_eq!(
             app.toasts.last().map(|toast| toast.message.as_str()),
             Some("fastify++ 1.2.3 is available")
         );
+    }
+
+    #[test]
+    fn the_update_button_downloads_installs_closes_and_quits() {
+        use crate::updates::{DownloadState, Installation, Kind, Prepared};
+        let ctx = egui::Context::default();
+        let installation = Installation {
+            executable: std::path::PathBuf::from("/test/fastifypp"),
+            kind: Kind::Portable,
+        };
+        let release = || crate::updates::Release {
+            version: "1.2.3".into(),
+            url: "https://github.com/crmne/spotifast/releases/tag/v1.2.3".into(),
+            published_at: None,
+        };
+
+        // From idle, one click starts the download and remembers to install
+        // as soon as the verified download is ready.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Ok(installation.clone()));
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(app.update_install_pending);
+        assert!(matches!(app.actions.as_slice(), [Action::DownloadUpdate]));
+        assert!(!app.show_update);
+
+        // The running download finishes: installation starts by itself.
+        app.actions.clear();
+        app.update_download = DownloadState::Downloading {
+            received: 0,
+            total: 0,
+        };
+        app.handle_backend_events(vec![Event::UpdateDownloaded(Ok(Box::new(
+            Prepared::sample(installation.clone(), "1.2.3"),
+        )))]);
+        assert!(matches!(app.update_download, DownloadState::Ready(_)));
+        assert!(matches!(app.actions.as_slice(), [Action::InstallUpdate]));
+        assert!(!app.show_update);
+
+        // The handoff runs the installer and closes fastify++; once it took
+        // the update the app quits.
+        app.actions.clear();
+        app.apply(Action::InstallUpdate, &ctx);
+        assert!(matches!(app.update_download, DownloadState::Installing));
+        assert!(!app.update_install_pending);
+        app.handle_backend_events(vec![Event::UpdateInstalling(Ok(()))]);
+        assert!(matches!(app.actions.as_slice(), [Action::Quit]));
+        assert!(!app.quit_requested);
+        app.apply(Action::Quit, &ctx);
+        assert!(app.quit_requested);
+
+        // A download already waiting for a restart installs on one click.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Ok(installation.clone()));
+        app.update_download =
+            DownloadState::Ready(Box::new(Prepared::sample(installation.clone(), "1.2.3")));
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(matches!(app.actions.as_slice(), [Action::InstallUpdate]));
+        assert!(!app.show_update);
+
+        // A click while a background download is running waits for it and
+        // then installs without another click.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Ok(installation.clone()));
+        app.update_download = DownloadState::Downloading {
+            received: 1,
+            total: 10,
+        };
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(app.update_install_pending);
+        assert!(app.actions.is_empty());
+        app.handle_backend_events(vec![Event::UpdateDownloaded(Ok(Box::new(
+            Prepared::sample(installation.clone(), "1.2.3"),
+        )))]);
+        assert!(matches!(app.update_download, DownloadState::Ready(_)));
+        assert!(matches!(app.actions.as_slice(), [Action::InstallUpdate]));
+    }
+
+    #[test]
+    fn the_update_button_falls_back_to_the_update_window_when_needed() {
+        use crate::updates::{DownloadState, Installation, Kind, Notice, Prepared};
+        let ctx = egui::Context::default();
+        let installation = Installation {
+            executable: std::path::PathBuf::from("/test/fastifypp"),
+            kind: Kind::Portable,
+        };
+        let release = || crate::updates::Release {
+            version: "1.2.3".into(),
+            url: "https://github.com/crmne/spotifast/releases/tag/v1.2.3".into(),
+            published_at: None,
+        };
+
+        // A copy that can't install the release gets the window explaining
+        // how to update, and no download starts.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Err(Notice::failed("read only")));
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(app.show_update);
+        assert!(!app.update_install_pending);
+        assert!(app.actions.is_empty());
+
+        // Support is learned after the click: hold the request until the
+        // check answers, then download and install.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.offline = true;
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(app.update_install_pending);
+        assert!(app.actions.is_empty());
+        app.offline = false;
+        app.handle_backend_events(vec![Event::UpdateSupport(Ok(installation.clone()))]);
+        assert!(matches!(app.actions.as_slice(), [Action::DownloadUpdate]));
+        assert!(app.update_install_pending);
+
+        // A download failure while the click waits opens the window with
+        // the error, ready to retry, and stops waiting.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Ok(installation.clone()));
+        app.update_download = DownloadState::Downloading {
+            received: 0,
+            total: 0,
+        };
+        app.apply(Action::UpdateNow, &ctx);
+        assert!(app.update_install_pending);
+        app.handle_backend_events(vec![Event::UpdateDownloaded(
+            Err("connection reset".into()),
+        )]);
+        assert!(matches!(
+            &app.update_download,
+            DownloadState::Failed(error) if error == "connection reset"
+        ));
+        assert!(app.show_update);
+        assert!(!app.update_install_pending);
+
+        // A handoff failure also keeps the window up with the reason.
+        app.actions.clear();
+        app.update_download = DownloadState::Installing;
+        app.update_install_pending = true;
+        app.show_update = false;
+        app.handle_backend_events(vec![Event::UpdateInstalling(
+            Err("installer failed".into()),
+        )]);
+        assert!(matches!(
+            &app.update_download,
+            DownloadState::Failed(error) if error == "installer failed"
+        ));
+        assert!(app.show_update);
+        assert!(!app.update_install_pending);
+
+        // The unsupported download path opens the window with the notice.
+        let mut app = headless_app();
+        app.update = Some(release());
+        app.update_support = Some(Ok(installation.clone()));
+        app.update_download = DownloadState::Downloading {
+            received: 0,
+            total: 0,
+        };
+        app.apply(Action::UpdateNow, &ctx);
+        let notice = Notice::failed("The release has no signed download");
+        app.handle_backend_events(vec![
+            Event::UpdateSupport(Err(notice.clone())),
+            Event::UpdateDownloaded(Err("missing asset".into())),
+        ]);
+        assert!(matches!(app.update_download, DownloadState::Idle));
+        assert!(app.show_update);
+        assert!(!app.update_install_pending);
+        assert_eq!(app.update_support, Some(Err(notice)));
+        // The window still opens from the existing action as well.
+        app.show_update = false;
+        app.update_download =
+            DownloadState::Ready(Box::new(Prepared::sample(installation, "1.2.3")));
+        app.apply(Action::ShowUpdate, &ctx);
+        assert!(app.show_update);
     }
 
     fn cached_playlist_row(uri: &str) -> crate::api::models::PlaylistItem {

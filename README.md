@@ -111,8 +111,10 @@ running fastify++ copy if needed, adds Start Menu and Desktop shortcuts with the
 refreshes the Windows icon cache, and registers an uninstaller in Windows Settings.
 The installer is built from `packaging/windows/fastifypp.nsi` with NSIS 3.11.
 Releases from v0.1.1 publish a signed `checksums.txt`, so the built-in updater can verify and
-install later releases automatically, including silently on Windows. Copies installed from the
-v0.1 release need the new installer once, then update themselves.
+install later releases automatically, including silently on Windows. While a newer release is
+available, an update button stays at the top right; one click downloads the signed installer, runs
+it, and closes the running app. Copies installed from the v0.1 release need the new installer once,
+then update themselves.
 
 To try the interface with demo data and no Spotify account:
 

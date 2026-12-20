@@ -306,10 +306,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let update_galley = update.as_ref().map(|update| {
                 let label = match &app.update_download {
                     crate::updates::DownloadState::Ready(_) => {
-                        gettext(locale, "Update ready").into_owned()
+                        gettext(locale, "Restart to update").into_owned()
                     }
                     crate::updates::DownloadState::Downloading { .. } => {
                         gettext(locale, "Downloading update…").into_owned()
+                    }
+                    crate::updates::DownloadState::Installing => {
+                        gettext(locale, "Preparing to restart…").into_owned()
                     }
                     _ => {
                         // Translators: {version} is a version number such as 1.2.0.
@@ -617,7 +620,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                 }
                 // A newer release. Most people never visit a releases page,
-                // so the app says so, quietly, until they do.
+                // so the app keeps this button up while one is available and
+                // one click downloads, installs and closes the running app.
                 if let (Some(galley), Some(update)) = (update_galley, update)
                     && badge(
                         ui,
@@ -634,7 +638,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     )
                     .clicked()
                 {
-                    app.actions.push(Action::ShowUpdate);
+                    app.actions.push(Action::UpdateNow);
                 }
             });
         },
