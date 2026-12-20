@@ -17,6 +17,7 @@ pub mod listen_later;
 pub mod login;
 mod lyrics;
 pub mod new_releases;
+pub mod notifications;
 pub(super) mod palette;
 pub mod player_bar;
 mod prerelease;
@@ -330,6 +331,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                     | Page::ListenLater
                     | Page::History
                     | Page::Stats
+                    | Page::Notifications
                     | Page::Settings
             );
             // The wash belongs to the page's hero, so it scrolls away with
@@ -402,6 +404,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                                 Page::ListenLater => listen_later::show(app, ui),
                                 Page::History => history::show(app, ui),
                                 Page::Stats => stats::show(app, ui),
+                                Page::Notifications => notifications::show(app, ui),
                                 Page::Settings => settings::show(app, ui),
                             }
                         });

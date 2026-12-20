@@ -13,7 +13,7 @@ Spotifast follows each platform's conventions. On Linux:
 | What | Where | Safe to delete? |
 | --- | --- | --- |
 | Settings | `~/.config/spotifast/settings.json` | Yes, you lose preferences |
-| Recent commands and searches, Listen Later and saved Library views | `~/.config/spotifast/prefs.json` | Yes, you lose that local interface memory |
+| Recent commands and searches, Listen Later, saved Library views and recent notifications | `~/.config/spotifast/prefs.json` | Yes, you lose that local interface memory |
 | Winamp and Windows Media Player skins | `~/.config/spotifast/skins/` | Yes, you add them again |
 | Spotify grants (available since 0.8.0) | System credential store | Use Sign out in Settings |
 | Credential revocation markers (available since 0.8.0) | `~/.local/state/spotifast/credential-storage/` | Keep after a failed sign-out deletion |
@@ -451,8 +451,8 @@ main fields are:
 
 ## prefs.json
 
-The command palette's memory, Listen Later, saved Library views and the global
-shortcut switch sit beside `settings.json` in the app's config folder: on Linux
+The command palette's memory, Listen Later, saved Library views, recent
+notifications and the global shortcut switch sit beside `settings.json` in the app's config folder: on Linux
 `~/.config/spotifast/prefs.json`, on Windows
 `%APPDATA%\fastify++\config\prefs.json`, and beside `settings.json` in the
 macOS application support folder above. It is written atomically and is safe
@@ -467,10 +467,12 @@ byte order mark is accepted.
 | `listen_later` | `[]` | Local Listen Later inbox, newest first, at most 200 entries. Each entry holds `uri`, `name`, a `subtitle`, an optional artwork `image` address, `kind` (`track`, `album` or `playlist`), `state` (`inbox`, `up_next` or `done`) and `added_at` in milliseconds since the Unix epoch. Entries without a URI or name are dropped, duplicates collapse to the first, and unknown kinds or states read as `track` and `inbox` |
 | `saved_views` | `[]` | At most 24 named Library views. Each holds a stable `id`, a `name` up to 40 characters, a playlist `filter` (`all`, `by_you`, `collaborative` or `long` for playlists of 50 or more songs) and a `sort` (`name`, `owner` or `tracks`). Entries without an ID or name are dropped, duplicate IDs keep the first, and unknown filter or sort values read as `all` and `name` |
 | `pinned_views` | `[]` | IDs of saved views pinned as chips under the sidebar's **Views** control, in pin order. IDs that do not name a saved view are dropped |
+| `notifications` | `[]` | Recent confirmation and error messages shown as toasts, newest first, at most 50. Each holds the `message`, a `kind` (`info` or `error`) and `at` in milliseconds since the Unix epoch. Blank messages are dropped, unknown kinds read as `info`, and repeating the newest message and kind refreshes its time instead of adding a copy |
 | `global_hotkeys` | `true` | Register the `Ctrl+Alt` system-wide shortcuts (`Ctrl+Option` on macOS). Per-device state, so it lives here rather than in `settings.json`. On Linux they are only registered in an X11 session |
 
 `listen_later` stores only metadata, never audio, and is never sent to
-Spotify. Demo mode never writes `prefs.json` or changes its contents.
+Spotify. Notification history is local too, and holds the messages as shown.
+Demo mode never writes `prefs.json` or changes its contents.
 
 ## Command line
 

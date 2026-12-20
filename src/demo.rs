@@ -20,8 +20,8 @@ use crate::app::{App, RemoteSnapshot};
 use crate::backend::AuthStatus;
 use crate::model::*;
 use crate::prefs::{
-    ListenLaterEntry, ListenLaterKind, ListenLaterState, SavedLibraryView, SavedViewFilter,
-    SavedViewSort,
+    ListenLaterEntry, ListenLaterKind, ListenLaterState, NotificationEntry, NotificationKind,
+    SavedLibraryView, SavedViewFilter, SavedViewSort,
 };
 
 /// Cover art bundled with the demo, cycled by seed so every playlist,
@@ -446,6 +446,18 @@ pub fn populate(app: &mut App) {
         },
     ];
     app.prefs.pinned_views = vec!["view-long".into()];
+    app.prefs.notifications = vec![
+        NotificationEntry {
+            message: "Added to Night drive".into(),
+            kind: NotificationKind::Info,
+            at: now_ms - 45_000,
+        },
+        NotificationEntry {
+            message: "Couldn't add the songs".into(),
+            kind: NotificationKind::Error,
+            at: now_ms - 3_600_000,
+        },
+    ];
 
     // Playlist page.
     let mut playlist_page = PlaylistPage {
@@ -2275,6 +2287,84 @@ mod tests {
         frame(&ctx, &mut app);
         app.palette_open = true;
         frame(&ctx, &mut app);
+    }
+
+    #[test]
+    fn demo_notifications_page_lists_messages_and_clears_them() {
+        let (ctx, mut app) = accessible_app("notifications");
+        app.backend.set_offline(true);
+        let draw = |app: &mut App| -> egui::FullOutput {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.frame_ui(ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+
+        // The top bar's bell opens the page.
+        let _ = accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let nav = accessible_node(&tree, "Notifications", egui::accesskit::Role::Button);
+        let _ = accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(nav, egui::accesskit::Action::Click, None)],
+        );
+        assert_eq!(app.page(), &Page::Notifications);
+
+        let _ = draw(&mut app);
+        let output = draw(&mut app);
+        let texts: Vec<String> = menu_text(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            texts.iter().any(|text| text == "Added to Night drive"),
+            "{texts:?}"
+        );
+        assert!(
+            texts.iter().any(|text| text == "Couldn't add the songs"),
+            "{texts:?}"
+        );
+
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let clear = accessible_node(&tree, "Clear notifications", egui::accesskit::Role::Button);
+        let _ = accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(
+                clear,
+                egui::accesskit::Action::Click,
+                None,
+            )],
+        );
+        assert!(app.prefs.notifications.is_empty());
+
+        let _ = draw(&mut app);
+        let output = draw(&mut app);
+        let texts: Vec<String> = menu_text(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert!(
+            texts.iter().any(|text| text == "No notifications yet"),
+            "{texts:?}"
+        );
+        assert!(!texts.iter().any(|text| text == "Added to Night drive"));
+
+        // Demo data never writes the real preferences file.
+        let prefs = app.dirs.prefs_file();
+        let _ = std::fs::remove_file(&prefs);
+        app.save_state();
+        let _ = app.flush_files();
+        assert!(!prefs.exists(), "demo mode must not write prefs.json");
     }
 
     /// #576: the Library heading never runs under the header's buttons. It
@@ -10524,6 +10614,7 @@ mod tests {
             Page::ListenLater,
             Page::History,
             Page::Stats,
+            Page::Notifications,
             Page::Settings,
         ];
         for page in pages {

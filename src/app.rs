@@ -4273,6 +4273,7 @@ impl App {
             Page::ListenLater => {}
             Page::History => {}
             Page::Stats => {}
+            Page::Notifications => {}
             Page::Settings => {}
         }
     }
@@ -7220,6 +7221,7 @@ impl App {
             Page::ListenLater => {}
             Page::History => {}
             Page::Stats => {}
+            Page::Notifications => {}
             Page::Settings => self.refresh_autostart(),
         }
     }
@@ -14938,6 +14940,11 @@ impl App {
             Action::DismissToast(id) => {
                 self.toasts.retain(|toast| toast.id != id);
             }
+            Action::ClearNotifications => {
+                if self.prefs.clear_notifications() {
+                    self.prefs_dirty = true;
+                }
+            }
             Action::ClearSelection => {
                 self.clear_picked_rows();
             }
@@ -16274,6 +16281,7 @@ impl App {
             existing.action = action;
             return;
         }
+        self.remember_notification(&message, kind);
         self.toast_serial = self.toast_serial.wrapping_add(1);
         self.toasts.push(Toast {
             message,
@@ -16286,6 +16294,21 @@ impl App {
             action,
             image,
         });
+    }
+
+    /// Records a notification in `prefs.json` so the Notifications page can
+    /// show it again after its toast fades.
+    fn remember_notification(&mut self, message: &str, kind: ToastKind) {
+        let kind = match kind {
+            ToastKind::Info => crate::prefs::NotificationKind::Info,
+            ToastKind::Error => crate::prefs::NotificationKind::Error,
+        };
+        if self
+            .prefs
+            .add_notification(message, kind, jiff::Timestamp::now().as_millisecond())
+        {
+            self.prefs_dirty = true;
+        }
     }
 
     /// The name a playlist shows in the library or on an open page, if either
@@ -34550,6 +34573,51 @@ mod tests {
         app.toast("Queued");
         app.toast_error("Saved");
         assert_eq!(app.toasts.len(), 3);
+    }
+
+    /// New toasts are kept in the notification history; refreshing a toast
+    /// already on screen does not add a copy, and Clear saves the empty list.
+    #[test]
+    fn notifications_remember_new_toasts_and_clear() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.prefs.notifications.clear();
+        app.prefs_dirty = false;
+
+        app.toast("Saved");
+        assert_eq!(app.prefs.notifications.len(), 1);
+        assert_eq!(app.prefs.notifications[0].message, "Saved");
+        assert_eq!(
+            app.prefs.notifications[0].kind,
+            crate::prefs::NotificationKind::Info
+        );
+        assert!(app.prefs_dirty, "the history asks to be saved");
+
+        // A repeat while the toast is still on screen only refreshes it.
+        app.prefs_dirty = false;
+        app.toast("Saved");
+        assert_eq!(app.prefs.notifications.len(), 1);
+        assert!(!app.prefs_dirty);
+
+        app.toast_error("Couldn't load");
+        assert_eq!(app.prefs.notifications.len(), 2);
+        assert_eq!(app.prefs.notifications[0].message, "Couldn't load");
+        assert_eq!(
+            app.prefs.notifications[0].kind,
+            crate::prefs::NotificationKind::Error
+        );
+        assert_eq!(app.prefs.notifications[1].message, "Saved");
+
+        app.apply(Action::ClearNotifications, &ctx);
+        assert!(app.prefs.notifications.is_empty());
+        assert!(app.prefs_dirty);
+        app.prefs_dirty = false;
+        app.apply(Action::ClearNotifications, &ctx);
+        assert!(
+            !app.prefs_dirty,
+            "clearing an empty history changes nothing"
+        );
+        assert_eq!(app.toasts.len(), 2, "the live cards stay on screen");
     }
 
     /// A playlist edit is announced with the playlist's cover and a View

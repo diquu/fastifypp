@@ -229,14 +229,16 @@ fn chord_action(key: Key) -> Option<Action> {
         Key::L => Action::Open(Page::LikedSongs),
         Key::R => Action::Open(Page::History),
         Key::T => Action::Open(Page::Stats),
+        Key::N => Action::Open(Page::Notifications),
         Key::P => Action::Open(Page::Settings),
         _ => return None,
     })
 }
 
 /// Handles the `g` chords: g h Home, g s Search, g l Liked Songs, g r
-/// History, g t Statistics, g p Settings. A second key that is not one of
-/// them cancels the chord and still reaches the shortcut it belongs to;
+/// History, g t Statistics, g n Notifications, g p Settings. A second key
+/// that is not one of them cancels the chord and still reaches the shortcut
+/// it belongs to;
 /// Escape only cancels it.
 fn handle_chords(app: &mut App, ctx: &egui::Context, editing_text: bool) {
     if editing_text || app.dialog.is_some() {
@@ -1281,6 +1283,7 @@ mod tests {
             (Key::L, Action::Open(Page::LikedSongs)),
             (Key::R, Action::Open(Page::History)),
             (Key::T, Action::Open(Page::Stats)),
+            (Key::N, Action::Open(Page::Notifications)),
             (Key::P, Action::Open(Page::Settings)),
         ] {
             press(&mut app, Key::G);

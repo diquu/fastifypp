@@ -185,6 +185,15 @@ pub(super) fn commands(app: &App, locale: Locale) -> Vec<Command> {
             Action::Open(Page::Stats),
         ),
         cmd(
+            "go.notifications",
+            gettext(locale, "Notifications"),
+            go,
+            "alerts toast errors bell",
+            Icon::Bell,
+            None,
+            Action::Open(Page::Notifications),
+        ),
+        cmd(
             "go.settings",
             gettext(locale, "Settings"),
             go,

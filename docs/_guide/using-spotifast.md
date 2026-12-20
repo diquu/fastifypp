@@ -163,7 +163,11 @@ card slides in, shows a thin bar with the time left before it fades, and
 pauses while you point at it or open its menu. A repeated confirmation, such
 as Spotify's answer to an edit already confirmed on screen, refreshes the same
 card instead of stacking another. Cards can be closed with their dismiss
-button; **Undo** and other actions close the card before they run.
+button; **Undo** and other actions close the card before they run. Recent
+confirmations and errors are kept on the **Notifications** page, opened from
+the bell button in the top bar or the command palette, newest first, each
+with its local date and time. **Clear notifications** empties the list; cards
+already on screen stay until they fade or are closed.
 
 Adding songs to a playlist opens a picker with a filter field and the
 playlists you can edit, each with its cover, name and song count. **New
@@ -337,7 +341,7 @@ field to see everything again.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a searchable list of commands. It
 covers navigation (Home, Search, Liked Songs, Listen Later, History,
-Statistics, Settings), playback (play or pause, next or previous, shuffle,
+Statistics, Notifications, Settings), playback (play or pause, next or previous, shuffle,
 repeat, mute, volume), panels (queue, lyrics, full-screen lyrics, sidebar,
 mini player), and **Library** entries for playlists, albums, artists,
 podcasts and episodes, together with your saved Library views. A **Now
@@ -393,7 +397,7 @@ work. Text fields, dialogs and open menus keep Delete from acting on the list.
 
 Away from text fields, dialogs and the palette, `g` starts a two-key chord:
 press `g` then `h` for Home, `s` for Search, `l` for Liked Songs, `r` for
-History, `t` for Statistics, or `p` for Settings. The second key is accepted
+History, `t` for Statistics, `n` for Notifications, or `p` for Settings. The second key is accepted
 for about a second and a half. `Esc` cancels the chord, and any other key
 cancels it while still doing its own shortcut.
 
@@ -441,7 +445,7 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `Ctrl+K` | Command palette (with recent commands, library pages and now-playing commands) |
 | `j` / `k` | Move down / up in a song list |
 | `Shift+J` / `Shift+K` | Extend or shrink the selected songs |
-| `g` then `h` / `s` / `l` / `r` / `t` / `p` | Home / Search / Liked Songs / History / Statistics / Settings |
+| `g` then `h` / `s` / `l` / `r` / `t` / `n` / `p` | Home / Search / Liked Songs / History / Statistics / Notifications / Settings |
 | `Ctrl+B` | Show or hide the sidebar |
 | `Alt+←` / `Alt+→` | Back or forward |
 | `Page Up` / `Page Down` | Scroll the main page one page |

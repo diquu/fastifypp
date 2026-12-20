@@ -17,6 +17,8 @@ pub const MAX_RECENT_COMMANDS: usize = 8;
 pub const MAX_RECENT_SEARCHES: usize = 12;
 /// How many entries Listen Later keeps.
 pub const MAX_LISTEN_LATER: usize = 200;
+/// How many recent notifications the history keeps.
+pub const MAX_NOTIFICATIONS: usize = 50;
 /// How many saved Library views are kept.
 pub const MAX_SAVED_VIEWS: usize = 24;
 /// Longest saved view name, so a long name cannot crowd the sidebar.
@@ -80,6 +82,61 @@ impl ListenLaterState {
             _ => Self::Inbox,
         }
     }
+}
+
+/// Whether a notification reported something done or something that failed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NotificationKind {
+    #[default]
+    Info,
+    Error,
+}
+
+impl NotificationKind {
+    pub fn encode(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn decode(text: &str) -> Self {
+        match text {
+            "error" => Self::Error,
+            _ => Self::Info,
+        }
+    }
+}
+
+/// Reads unknown kinds as information, so a newer prefs file still loads.
+mod notification_kind_text {
+    use super::NotificationKind;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        kind: &NotificationKind,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(kind.encode())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<NotificationKind, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(NotificationKind::decode(&text))
+    }
+}
+
+/// One confirmation or error shown as a toast, kept for the history page.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationEntry {
+    pub message: String,
+    #[serde(with = "notification_kind_text")]
+    pub kind: NotificationKind,
+    /// Unix milliseconds when it last appeared.
+    pub at: i64,
 }
 
 /// One song, album or playlist saved to the local Listen Later inbox.
@@ -279,6 +336,8 @@ pub struct Prefs {
     pub saved_views: Vec<SavedLibraryView>,
     /// IDs of saved views pinned in the sidebar.
     pub pinned_views: Vec<String>,
+    /// Recent notifications shown as toasts, newest first.
+    pub notifications: Vec<NotificationEntry>,
     /// Whether the Ctrl+Alt system-wide shortcuts are registered. On by
     /// default; per-device state, so it lives here and not in `settings.json`.
     pub global_hotkeys: bool,
@@ -293,6 +352,7 @@ impl Default for Prefs {
             listen_later: Vec::new(),
             saved_views: Vec::new(),
             pinned_views: Vec::new(),
+            notifications: Vec::new(),
             global_hotkeys: true,
         }
     }
@@ -327,6 +387,7 @@ impl Prefs {
         prefs.listen_later = sanitize_listen_later(prefs.listen_later);
         prefs.saved_views = sanitize_saved_views(prefs.saved_views);
         prefs.pinned_views = sanitize_pinned_views(prefs.pinned_views, &prefs.saved_views);
+        prefs.notifications = sanitize_notifications(prefs.notifications);
         prefs
     }
 
@@ -506,6 +567,37 @@ impl Prefs {
     pub fn saved_view(&self, id: &str) -> Option<&SavedLibraryView> {
         self.saved_views.iter().find(|view| view.id == id)
     }
+
+    /// Records a notification shown at `at` (Unix milliseconds). The newest
+    /// entry sits first; repeating the same message and kind refreshes that
+    /// entry instead of adding a copy. Returns whether anything changed.
+    pub fn add_notification(&mut self, message: &str, kind: NotificationKind, at: i64) -> bool {
+        let Some(message) = normalize(message) else {
+            return false;
+        };
+        let at = at.max(0);
+        if let Some(first) = self.notifications.first_mut()
+            && first.kind == kind
+            && first.message == message
+        {
+            if at <= first.at {
+                return false;
+            }
+            first.at = at;
+            return true;
+        }
+        self.notifications
+            .insert(0, NotificationEntry { message, kind, at });
+        self.notifications.truncate(MAX_NOTIFICATIONS);
+        true
+    }
+
+    /// Empties the notification history. Returns whether it held anything.
+    pub fn clear_notifications(&mut self) -> bool {
+        let held = !self.notifications.is_empty();
+        self.notifications.clear();
+        held
+    }
 }
 
 /// Trims, drops empty and duplicate entries, and keeps at most `cap` of them.
@@ -546,6 +638,30 @@ fn clean_text(entry: &str, limit: usize) -> String {
 fn sanitize_address(entry: &str) -> Option<String> {
     let entry = clean_text(entry, MAX_ADDRESS_CHARS);
     (!entry.is_empty()).then_some(entry)
+}
+
+fn sanitize_notifications(entries: Vec<NotificationEntry>) -> Vec<NotificationEntry> {
+    let mut clean: Vec<NotificationEntry> =
+        Vec::with_capacity(entries.len().min(MAX_NOTIFICATIONS));
+    for mut entry in entries {
+        let Some(message) = normalize(&entry.message) else {
+            continue;
+        };
+        entry.message = message;
+        entry.at = entry.at.max(0);
+        if let Some(last) = clean.last_mut()
+            && last.kind == entry.kind
+            && last.message == entry.message
+        {
+            last.at = last.at.max(entry.at);
+            continue;
+        }
+        clean.push(entry);
+        if clean.len() == MAX_NOTIFICATIONS {
+            break;
+        }
+    }
+    clean
 }
 
 fn sanitize_listen_later_entry(mut entry: ListenLaterEntry) -> Option<ListenLaterEntry> {
@@ -839,5 +955,66 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn notification_history_dedupes_caps_and_clears() {
+        let mut prefs = Prefs::default();
+        assert!(!prefs.add_notification("   ", NotificationKind::Info, 10));
+        assert!(prefs.add_notification("a\nb", NotificationKind::Info, 10));
+        assert_eq!(prefs.notifications[0].message, "ab");
+        prefs.clear_notifications();
+
+        assert!(prefs.add_notification("Added to Night drive", NotificationKind::Info, 100));
+        assert!(!prefs.add_notification("Added to Night drive", NotificationKind::Info, 100));
+        assert!(prefs.add_notification("Added to Night drive", NotificationKind::Info, 150));
+        assert_eq!(prefs.notifications.len(), 1);
+        assert_eq!(prefs.notifications[0].at, 150);
+        assert!(prefs.add_notification("Added to Night drive", NotificationKind::Error, 200));
+        assert_eq!(prefs.notifications.len(), 2);
+        assert_eq!(prefs.notifications[0].kind, NotificationKind::Error);
+        assert_eq!(prefs.notifications[1].at, 150);
+
+        for index in 0..MAX_NOTIFICATIONS + 5 {
+            assert!(prefs.add_notification(
+                &format!("Message {index}"),
+                NotificationKind::Info,
+                index as i64,
+            ));
+        }
+        assert_eq!(prefs.notifications.len(), MAX_NOTIFICATIONS);
+        assert_eq!(
+            prefs.notifications[0].message,
+            format!("Message {}", MAX_NOTIFICATIONS + 4)
+        );
+
+        let path = temp_path("notifications");
+        std::fs::write(&path, prefs.encode().unwrap()).unwrap();
+        assert_eq!(Prefs::load(&path), prefs);
+
+        // Damaged files drop blanks, read unknown kinds as information and
+        // merge a repeated pair that sits together.
+        let raw = serde_json::json!({
+            "notifications": [
+                {"message": "  ", "kind": "error", "at": 1},
+                {"message": "Saved", "kind": "alarm", "at": 30},
+                {"message": "Saved", "kind": "info", "at": 50},
+                {"message": "Failed", "kind": "error", "at": -5},
+            ],
+        });
+        std::fs::write(&path, serde_json::to_string(&raw).unwrap()).unwrap();
+        let loaded = Prefs::load(&path);
+        assert_eq!(loaded.notifications.len(), 2);
+        assert_eq!(loaded.notifications[0].message, "Saved");
+        assert_eq!(loaded.notifications[0].kind, NotificationKind::Info);
+        assert_eq!(loaded.notifications[0].at, 50);
+        assert_eq!(loaded.notifications[1].message, "Failed");
+        assert_eq!(loaded.notifications[1].kind, NotificationKind::Error);
+        assert_eq!(loaded.notifications[1].at, 0);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+
+        assert!(prefs.clear_notifications());
+        assert!(prefs.notifications.is_empty());
+        assert!(!prefs.clear_notifications());
     }
 }

@@ -201,6 +201,7 @@ pub enum Page {
     ListenLater,
     History,
     Stats,
+    Notifications,
     Settings,
 }
 
@@ -225,6 +226,7 @@ impl Page {
             Page::ListenLater => "listen-later".into(),
             Page::History => "history".into(),
             Page::Stats => "stats".into(),
+            Page::Notifications => "notifications".into(),
             Page::Settings => "settings".into(),
         }
     }
@@ -244,6 +246,7 @@ impl Page {
             "listen-later" => Page::ListenLater,
             "history" => Page::History,
             "stats" => Page::Stats,
+            "notifications" => Page::Notifications,
             "settings" => Page::Settings,
             other => {
                 let (kind, id) = other.split_once(':')?;
@@ -1357,7 +1360,7 @@ pub enum Dialog {
     ConfirmClearPlayHistory,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastKind {
     Info,
     Error,
@@ -1686,6 +1689,8 @@ pub enum Action {
     ToggleCommandPalette,
     /// Close one notification without running its action.
     DismissToast(u64),
+    /// Empty the list of recent notifications.
+    ClearNotifications,
     LoadMore(Page),
     LoadWindow {
         page: Page,

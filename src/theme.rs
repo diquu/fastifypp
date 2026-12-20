@@ -488,6 +488,7 @@ fastframe_icons::icons! {
         ArrowRight => "arrow-right",
         AudioLines => "audio-lines",
         BadgeCheck => "badge-check",
+        Bell => "bell",
         Bookmark => "bookmark",
         BookmarkFilled => "bookmark-filled",
         Car => "car",
