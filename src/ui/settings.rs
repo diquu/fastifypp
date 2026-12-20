@@ -1263,6 +1263,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 && (!app.global_hotkeys.failed().is_empty()
                     || app.global_hotkeys.error().is_some()),
         ),
+        RowText::new(
+            gettext(locale, "Shortcut keys"),
+            gettext(locale, "Choose the keys each global shortcut uses."),
+        )
+        .when(global_supported),
     ];
     if section_matches(&needle, &global_shortcuts, &global_rows) {
         any_visible = true;
@@ -1282,6 +1287,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .inner;
                     if response.changed() {
                         app.actions.push(Action::SetGlobalHotkeys(enabled));
+                    }
+                },
+            );
+            filtered_row(
+                ui,
+                &palette,
+                &needle,
+                &global_shortcuts,
+                &global_rows[3],
+                |ui| {
+                    let change = gettext(locale, "Change shortcuts");
+                    if ui
+                        .add_enabled_ui(global_supported, |ui| {
+                            theme::soft_button(ui, &palette, Some(Icon::Pencil), &change, false)
+                        })
+                        .inner
+                        .clicked()
+                    {
+                        app.actions
+                            .push(Action::ShowDialog(Dialog::GlobalShortcuts));
                     }
                 },
             );

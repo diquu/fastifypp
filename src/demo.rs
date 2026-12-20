@@ -4780,6 +4780,41 @@ mod tests {
     }
 
     #[test]
+    fn settings_shortcut_keys_opens_the_global_shortcut_dialog_and_captures() {
+        use crate::global_hotkeys::GlobalAction;
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        if !crate::global_hotkeys::supported() {
+            return;
+        }
+        let (ctx, mut app) = accessible_app("settings-global-bindings");
+        app.open(Page::Settings);
+        accessible_frame(&ctx, &mut app, vec![]);
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let change = accessible_node(&tree, "Change shortcuts", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(change, AccessibleAction::Click, None)],
+        );
+        assert!(matches!(app.dialog, Some(Dialog::GlobalShortcuts)));
+
+        let tree = accessible_frame(&ctx, &mut app, vec![]);
+        let edit = accessible_node(&tree, "Change Play or pause", Role::Button);
+        accessible_frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(edit, AccessibleAction::Click, None)],
+        );
+        assert_eq!(
+            app.global_hotkeys.capturing(),
+            Some(GlobalAction::PlayPause)
+        );
+        app.apply(Action::CloseDialog, &ctx);
+        assert_eq!(app.global_hotkeys.capturing(), None);
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn settings_search_filters_rows_clearing_and_empty_state() {
         use egui::accesskit::{Action as AccessibleAction, Role};
         let (ctx, mut app) = accessible_app("settings-search");
@@ -10886,6 +10921,7 @@ mod tests {
         app.show_lyrics_panel = false;
         for dialog in [
             Dialog::Shortcuts,
+            Dialog::GlobalShortcuts,
             Dialog::CreatePlaylist {
                 name: "x".into(),
                 public: true,

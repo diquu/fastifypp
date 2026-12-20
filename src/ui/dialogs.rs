@@ -21,20 +21,35 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // click-outside closing, and focus kept inside.
     let mut open = true;
     let done = std::cell::Cell::new(false);
+    let reset = std::cell::Cell::new(false);
     let mut builder = fastframe_ui::Dialog::new("dialog")
         .width(420.0 + 48.0)
         .padding(24.0)
         .close_button(false)
         .centered()
         .entrance(fastframe_ui::DialogEntrance::FadeSlide);
-    if matches!(dialog, Dialog::Shortcuts) {
-        // The shortcuts list is longer than a short window is tall. Done
-        // sits in the dialog's footer, which stays in view while the list
-        // scrolls above it.
+    let global = matches!(dialog, Dialog::GlobalShortcuts);
+    let has_custom = !app.prefs.global_bindings.is_empty();
+    if matches!(dialog, Dialog::Shortcuts | Dialog::GlobalShortcuts) {
+        // The list is longer than a short window is tall. The buttons sit in
+        // the dialog's footer, which stays in view while the list scrolls
+        // above them.
         builder = builder.footer(|ui| {
             buttons(ui, |ui| {
                 if theme::pill_button(ui, &palette, &gettext(locale, "Done"), true).clicked() {
                     done.set(true);
+                }
+                if global {
+                    let reset_label = gettext(locale, "Reset to defaults");
+                    if ui
+                        .add_enabled_ui(has_custom, |ui| {
+                            theme::pill_button(ui, &palette, &reset_label, false)
+                        })
+                        .inner
+                        .clicked()
+                    {
+                        reset.set(true);
+                    }
                 }
             });
         });
@@ -312,7 +327,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                 .num_columns(2)
                                 .spacing([24.0, 8.0])
                                 .show(ui, |ui| {
-                                    for (keys, description) in crate::global_hotkeys::rows(locale) {
+                                    for (keys, description) in crate::global_hotkeys::rows(
+                                        locale,
+                                        &app.prefs.global_bindings,
+                                    ) {
                                         cell(ui, &keys, theme::semibold(13.0), palette.text);
                                         cell(
                                             ui,
@@ -323,9 +341,22 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                         ui.end_row();
                                     }
                                 });
+                            ui.add_space(8.0);
+                            if theme::soft_button(
+                                ui,
+                                &palette,
+                                Some(theme::Icon::Pencil),
+                                &gettext(locale, "Change shortcuts"),
+                                false,
+                            )
+                            .clicked()
+                            {
+                                app.actions.push(Action::ShowDialog(Dialog::GlobalShortcuts));
+                            }
                         },
                     );
                 }
+                Dialog::GlobalShortcuts => global_shortcuts_dialog(app, ui),
                 Dialog::ListenLaterTags { .. } => listen_later_tags(app, ui),
                 Dialog::PremiumNeeded => {
                     theme::text(
@@ -357,6 +388,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         });
     if let Some(surface) = &response.response {
         app.dialog_rect = Some(surface.rect);
+    }
+    if reset.get() {
+        app.actions.push(Action::ResetGlobalBindings);
     }
     if response.closed || !open || done.get() {
         app.actions.push(Action::CloseDialog);
@@ -630,6 +664,153 @@ fn create_playlist(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
+}
+
+fn global_shortcuts_dialog(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    theme::text(
+        ui,
+        gettext(locale, "Global shortcuts"),
+        theme::bold(20.0),
+        palette.text,
+    );
+    ui.add_space(4.0);
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(gettext(
+                locale,
+                "Choose the keys each global shortcut uses.",
+            ))
+            .font(theme::regular(13.0))
+            .color(palette.secondary),
+        )
+        .wrap(),
+    );
+    ui.add_space(2.0);
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(gettext(
+                locale,
+                "These work while fastify++ is in the background.",
+            ))
+            .font(theme::regular(13.0))
+            .color(palette.secondary),
+        )
+        .wrap(),
+    );
+    ui.add_space(8.0);
+    if let Some(capturing) = app.global_hotkeys.capturing() {
+        // Translators: {action} is what the shortcut being changed does, such as Play or pause.
+        let prompt = gettext(
+            locale,
+            "Press the new shortcut for {action}, or Esc to cancel.",
+        )
+        .replace("{action}", &capturing.label(locale));
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(prompt)
+                    .font(theme::medium(13.5))
+                    .color(palette.accent),
+            )
+            .wrap(),
+        );
+        ui.add_space(4.0);
+    }
+    if let Some(error) = app.global_hotkeys.capture_error() {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(error)
+                    .font(theme::regular(13.0))
+                    .color(palette.danger),
+            )
+            .wrap(),
+        );
+        ui.add_space(4.0);
+    }
+    let room = ui.clip_rect().bottom() - ui.cursor().top() - 1.0;
+    crate::autoscroll::show(
+        ui,
+        "scroll_area",
+        egui::ScrollArea::vertical()
+            .max_height(room.max(120.0))
+            .auto_shrink([false, true]),
+        egui::Vec2b::new(false, true),
+        |ui| {
+            egui::Grid::new("global-shortcut-bindings")
+                .num_columns(3)
+                .spacing([16.0, 8.0])
+                .show(ui, |ui| {
+                    for action in crate::global_hotkeys::GlobalAction::ALL {
+                        let label = action.label(locale);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(label.as_ref())
+                                    .font(theme::regular(13.5))
+                                    .color(palette.text),
+                            )
+                            .extend()
+                            .selectable(false),
+                        );
+                        let failed = app.global_hotkeys.failed().contains(&action);
+                        let capturing = app.global_hotkeys.capturing() == Some(action);
+                        let keys = if capturing {
+                            gettext(locale, "Press keys…").into_owned()
+                        } else {
+                            crate::global_hotkeys::binding_keys(crate::global_hotkeys::binding_for(
+                                action,
+                                &app.prefs.global_bindings,
+                            ))
+                        };
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(keys).font(theme::semibold(13.0)).color(
+                                        if capturing {
+                                            palette.accent
+                                        } else {
+                                            palette.text
+                                        },
+                                    ),
+                                )
+                                .extend()
+                                .selectable(false),
+                            );
+                            if failed && !capturing {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(gettext(
+                                            locale,
+                                            "In use by another app",
+                                        ))
+                                        .font(theme::regular(12.0))
+                                        .color(palette.danger),
+                                    )
+                                    .extend()
+                                    .selectable(false),
+                                );
+                            }
+                        });
+                        // Translators: {action} is what the global shortcut does, such as Play or pause.
+                        let change = gettext(locale, "Change {action}").replace("{action}", &label);
+                        if theme::icon_button(
+                            ui,
+                            theme::Icon::Pencil,
+                            15.0,
+                            palette.secondary,
+                            palette.text,
+                            &change,
+                        )
+                        .clicked()
+                        {
+                            app.global_hotkeys.start_capture(action);
+                        }
+                        ui.end_row();
+                    }
+                });
+        },
+    );
 }
 
 fn listen_later_tags(app: &mut App, ui: &mut egui::Ui) {
@@ -1066,6 +1247,82 @@ mod shortcuts_tests {
                 done.y1 <= f64::from(height),
                 "Done at {done:?} lies below a window {height} tall"
             );
+        }
+    }
+
+    #[test]
+    fn the_global_shortcuts_dialog_keeps_its_buttons_in_view_in_a_short_window() {
+        use crate::global_hotkeys::GlobalAction;
+
+        for height in [800.0, 600.0, 480.0] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            theme::install(&ctx);
+            let root = std::env::temp_dir().join(format!(
+                "spotifast-global-shortcuts-done-{}-{height}",
+                std::process::id()
+            ));
+            let mut app = App::new(
+                &Waker::default(),
+                AppDirs {
+                    config: root.join("config"),
+                    state: root.join("state"),
+                    cache: root.join("cache"),
+                },
+                Settings::default(),
+                AppOptions {
+                    media_controls: false,
+                    restore_sign_in: false,
+                    tray: false,
+                    autostart: false,
+                },
+            );
+            assert!(
+                app.prefs
+                    .set_global_binding(GlobalAction::PlayPause, "control+alt+KeyP",)
+            );
+            app.dialog = Some(Dialog::GlobalShortcuts);
+            app.global_hotkeys.start_capture(GlobalAction::Like);
+            app.global_hotkeys
+                .set_capture_error("That key cannot be used in a global shortcut.".into());
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, height));
+            let mut tree = None;
+            for _ in 0..12 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| super::show(&mut app, ui.ctx()),
+                );
+                output.textures_delta.clear();
+                tree = output.platform_output.accesskit_update;
+            }
+            let tree = tree.expect("an accessibility tree");
+            let surface = app.dialog_rect.expect("the dialog's surface");
+            for label in ["Done", "Reset to defaults"] {
+                let bounds = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, node)| {
+                        node.label() == Some(label) && node.role() == egui::accesskit::Role::Button
+                    })
+                    .unwrap_or_else(|| panic!("the {label} button"))
+                    .1
+                    .bounds()
+                    .unwrap();
+                assert!(
+                    bounds.y0 >= f64::from(surface.top())
+                        && bounds.y1 <= f64::from(surface.bottom()),
+                    "{label} at {bounds:?} lies outside the dialog {surface:?} in a window {height} tall"
+                );
+                assert!(
+                    bounds.y1 <= f64::from(height),
+                    "{label} at {bounds:?} lies below a window {height} tall"
+                );
+            }
+            app.backend.shutdown();
+            let _ = std::fs::remove_dir_all(root);
         }
     }
 }

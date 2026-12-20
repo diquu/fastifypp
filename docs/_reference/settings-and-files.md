@@ -455,7 +455,7 @@ main fields are:
 ## prefs.json
 
 The command palette's memory, Listen Later, saved Library views, recent
-notifications and the global shortcut switch sit beside `settings.json` in the app's config folder: on Linux
+notifications and the global shortcut settings sit beside `settings.json` in the app's config folder: on Linux
 `~/.config/spotifast/prefs.json`, on Windows
 `%APPDATA%\fastify++\config\prefs.json`, and beside `settings.json` in the
 macOS application support folder above. It is written atomically and is safe
@@ -471,7 +471,8 @@ byte order mark is accepted.
 | `saved_views` | `[]` | At most 24 named Library views. Each holds a stable `id`, a `name` up to 40 characters, a playlist `filter` (`all`, `by_you`, `collaborative` or `long` for playlists of 50 or more songs) and a `sort` (`name`, `owner` or `tracks`). Entries without an ID or name are dropped, duplicate IDs keep the first, and unknown filter or sort values read as `all` and `name` |
 | `pinned_views` | `[]` | IDs of saved views pinned as chips under the sidebar's **Views** control, in pin order. IDs that do not name a saved view are dropped |
 | `notifications` | `[]` | Recent confirmation and error messages shown as toasts, newest first, at most 50. Each holds the `message`, a `kind` (`info` or `error`) and `at` in milliseconds since the Unix epoch. Blank messages are dropped, unknown kinds read as `info`, and repeating the newest message and kind refreshes its time instead of adding a copy |
-| `global_hotkeys` | `true` | Register the `Ctrl+Alt` system-wide shortcuts (`Ctrl+Option` on macOS). Per-device state, so it lives here rather than in `settings.json`. On Linux they are only registered in an X11 session |
+| `global_hotkeys` | `true` | Register the system-wide shortcuts (default `Ctrl+Alt`, `Ctrl+Option` on macOS; change the keys with `global_bindings`). Per-device state, so it lives here rather than in `settings.json`. On Linux they are only registered in an X11 session |
+| `global_bindings` | `{}` | Custom global shortcut keys by action ID (`play_pause`, `next`, `previous`, `volume_up`, `volume_down`, `mute`, `like`, `shuffle`, `repeat`, `seek_forward`, `seek_backward`, `show`), stored in canonical form such as `control+alt+KeyP`. Missing actions use their defaults. Unknown IDs, malformed combos, keys without Ctrl, Alt or Cmd, overrides matching a default and conflicting overrides are dropped on load; **Reset to defaults** clears the map |
 
 `listen_later` stores only metadata, never audio, and is never sent to
 Spotify. Notification history is local too, and holds the messages as shown.

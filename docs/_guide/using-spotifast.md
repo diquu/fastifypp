@@ -491,9 +491,16 @@ hand from any app. On macOS, `Ctrl+Option` replaces `Ctrl+Alt`.
 | `Ctrl+Alt+F` | Show fastify++ |
 
 They are on by default and can be turned off under **Settings > Global
-shortcuts**. If another app already owns a shortcut, the rest still work and
-Settings says some are in use. On Linux they need an X11 session; Wayland does
-not let an app grab keys outside its own windows.
+shortcuts**. To choose different keys, use **Change shortcuts** under
+**Shortcut keys** in Settings, or **Change shortcuts** at the bottom of the
+Keyboard shortcuts dialog, then pick the pencil beside an action and press the
+new combination with Ctrl, Alt or Cmd (Shift may be added). Esc cancels and
+**Reset to defaults** restores the original keys.
+
+If another app already owns a shortcut, the rest still work; the dialog marks
+that shortcut **In use by another app** and Settings says some are in use. On
+Linux they need an X11 session; Wayland does not let an app grab keys outside
+its own windows.
 
 Repeat cycles through off, the whole list, and one song. As in Spotify's own
 apps, choosing another song while one song repeats (Next, Previous, or playing

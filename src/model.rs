@@ -1352,6 +1352,8 @@ pub enum Dialog {
         duplicate_uris: Vec<String>,
     },
     Shortcuts,
+    /// Change the keys each system-wide shortcut uses.
+    GlobalShortcuts,
     /// The signed-in account is not Premium, so nothing will play.
     PremiumNeeded,
     /// Edit the local tags of one Listen Later entry.
@@ -1529,6 +1531,13 @@ pub enum Action {
         first: String,
         second: String,
     },
+    /// Save a new key combination for one system-wide shortcut.
+    SetGlobalBinding {
+        action: crate::global_hotkeys::GlobalAction,
+        binding: String,
+    },
+    /// Put every system-wide shortcut back on its default keys.
+    ResetGlobalBindings,
     /// Replace the local tags of one Listen Later entry, with Undo.
     SetListenLaterTags {
         uri: String,

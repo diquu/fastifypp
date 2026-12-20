@@ -6,6 +6,7 @@
 //! unreadable file starts from defaults. The app writes it atomically through
 //! its [`fastframe_file::Writer`].
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -344,9 +345,12 @@ pub struct Prefs {
     pub pinned_views: Vec<String>,
     /// Recent notifications shown as toasts, newest first.
     pub notifications: Vec<NotificationEntry>,
-    /// Whether the Ctrl+Alt system-wide shortcuts are registered. On by
-    /// default; per-device state, so it lives here and not in `settings.json`.
+    /// Whether the global shortcuts are registered. On by default;
+    /// per-device state, so it lives here and not in `settings.json`.
     pub global_hotkeys: bool,
+    /// Custom global shortcuts by action id, stored as canonical key combos.
+    /// Missing actions use their defaults. Per-device, like the switch.
+    pub global_bindings: BTreeMap<String, String>,
 }
 
 impl Default for Prefs {
@@ -360,6 +364,7 @@ impl Default for Prefs {
             pinned_views: Vec::new(),
             notifications: Vec::new(),
             global_hotkeys: true,
+            global_bindings: BTreeMap::new(),
         }
     }
 }
@@ -394,6 +399,7 @@ impl Prefs {
         prefs.saved_views = sanitize_saved_views(prefs.saved_views);
         prefs.pinned_views = sanitize_pinned_views(prefs.pinned_views, &prefs.saved_views);
         prefs.notifications = sanitize_notifications(prefs.notifications);
+        prefs.global_bindings = crate::global_hotkeys::sanitize_bindings(prefs.global_bindings);
         prefs
     }
 
@@ -645,6 +651,52 @@ impl Prefs {
     pub fn clear_notifications(&mut self) -> bool {
         let held = !self.notifications.is_empty();
         self.notifications.clear();
+        held
+    }
+
+    /// Sets one global shortcut from a stored combo, accepting aliases and
+    /// saving the canonical form. Invalid, plain-key or conflicting combos
+    /// are refused, and a combo equal to the action's default removes its
+    /// override. Returns whether the call was accepted and changed anything.
+    pub fn set_global_binding(
+        &mut self,
+        action: crate::global_hotkeys::GlobalAction,
+        binding: &str,
+    ) -> bool {
+        use crate::global_hotkeys::{binding_text, conflict, parse_binding};
+
+        let Some(parsed) = parse_binding(binding) else {
+            return false;
+        };
+        let candidate = global_hotkey::hotkey::HotKey::new_with_repeat(
+            Some(parsed.mods),
+            parsed.key,
+            action.repeats(),
+        );
+        if conflict(action, candidate, &self.global_bindings).is_some() {
+            return false;
+        }
+        let mut next = self.global_bindings.clone();
+        if candidate.id() == action.default_hotkey().id() {
+            if next.remove(action.id()).is_none() {
+                return false;
+            }
+        } else {
+            let canonical = binding_text(candidate);
+            if next.get(action.id()).map(String::as_str) == Some(canonical.as_str()) {
+                return false;
+            }
+            next.insert(action.id().to_string(), canonical);
+        }
+        self.global_bindings = next;
+        true
+    }
+
+    /// Clears every custom global shortcut so the defaults apply again.
+    /// Returns whether there were any.
+    pub fn reset_global_bindings(&mut self) -> bool {
+        let held = !self.global_bindings.is_empty();
+        self.global_bindings.clear();
         held
     }
 }
@@ -1004,6 +1056,88 @@ mod tests {
             MAX_LISTEN_LATER_TAG_CHARS
         );
         assert_eq!(loaded.listen_later[0].tags, ["Road trip", "night drive"]);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn global_bindings_validate_conflicts_and_round_trip() {
+        use crate::global_hotkeys::GlobalAction;
+        let mut prefs = Prefs::default();
+        assert!(prefs.global_bindings.is_empty());
+        assert!(prefs.set_global_binding(GlobalAction::PlayPause, "control+alt+KeyP"));
+        assert_eq!(
+            prefs.global_bindings.get("play_pause").map(String::as_str),
+            Some("control+alt+KeyP")
+        );
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "control+alt+KeyP"));
+        // A combo already used by another action's default is refused.
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "control+alt+KeyM"));
+        // Plain keys and malformed combos are refused without touching the
+        // saved override.
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "KeyU"));
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "shift+KeyU"));
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "garbage"));
+        assert_eq!(
+            prefs.global_bindings.get("play_pause").map(String::as_str),
+            Some("control+alt+KeyP")
+        );
+
+        // Moving another action onto the default Play or pause frees works
+        // while the override holds that key, but Play or pause cannot return
+        // to its default until the other action moves away.
+        assert!(prefs.set_global_binding(GlobalAction::Next, "ctrl+alt+space"));
+        assert_eq!(
+            prefs.global_bindings.get("next").map(String::as_str),
+            Some("control+alt+Space")
+        );
+        assert!(!prefs.set_global_binding(GlobalAction::PlayPause, "control+alt+Space"));
+        assert_eq!(
+            prefs.global_bindings.get("next").map(String::as_str),
+            Some("control+alt+Space")
+        );
+        assert!(prefs.set_global_binding(GlobalAction::Next, "control+alt+ArrowRight"));
+        assert!(!prefs.global_bindings.contains_key("next"));
+        // An override that matches the default removes itself.
+        assert!(prefs.set_global_binding(GlobalAction::PlayPause, "control+alt+Space"));
+        assert!(prefs.global_bindings.is_empty());
+
+        assert!(prefs.set_global_binding(GlobalAction::Like, "meta+KeyL"));
+        let path = temp_path("global-bindings");
+        std::fs::write(&path, prefs.encode().unwrap()).unwrap();
+        let loaded = Prefs::load(&path);
+        assert_eq!(loaded, prefs);
+        assert_eq!(
+            loaded.global_bindings.get("like").map(String::as_str),
+            Some("meta+KeyL")
+        );
+        assert!(loaded.global_bindings.contains_key("like"));
+
+        // Damaged files drop unknown ids, plain keys and conflicts.
+        let raw = serde_json::json!({
+            "global_bindings": {
+                "play_pause": "control+alt+Space",
+                "next": "control+alt+KeyL",
+                "like": "shift+KeyL",
+                "show": "garbage",
+                "mute": "control+alt+KeyU",
+                "ghost": "control+alt+KeyG"
+            }
+        });
+        std::fs::write(&path, serde_json::to_string(&raw).unwrap()).unwrap();
+        let mut loaded = Prefs::load(&path);
+        // play_pause equals its default; next collides with like's default;
+        // like has only Shift; show does not parse; ghost is unknown.
+        assert_eq!(
+            loaded
+                .global_bindings
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["mute"]
+        );
+        assert!(loaded.reset_global_bindings());
+        assert!(loaded.global_bindings.is_empty());
+        assert!(!loaded.reset_global_bindings());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

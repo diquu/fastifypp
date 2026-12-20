@@ -33,6 +33,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         });
         return;
     }
+    // While a global shortcut is being captured, every key belongs to that
+    // capture, so the dialog can read the combination before the app does.
+    if let Some(action) = app.global_hotkeys.capturing() {
+        capture_global_shortcut(app, ctx, action);
+        return;
+    }
     // Ctrl+K opens the command palette, or closes it while it is open. A
     // palette swallows every other shortcut but its own toggle.
     let palette_key = ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::K));
@@ -216,6 +222,93 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             app.actions.push(Action::SetLyricsFullscreen(false));
         }
     }
+}
+
+/// Reads one key combination for a global shortcut, or Escape to cancel.
+/// The keys are taken from the frame's events so no shortcut or text field
+/// also acts on them while the dialog waits.
+fn capture_global_shortcut(
+    app: &mut App,
+    ctx: &egui::Context,
+    action: crate::global_hotkeys::GlobalAction,
+) {
+    use crate::global_hotkeys::{binding_text, code_from_egui, conflict, modifiers_from_egui};
+    use global_hotkey::hotkey::{HotKey, Modifiers};
+
+    let mut pressed = None;
+    let mut cancel = false;
+    ctx.input_mut(|input| {
+        input.events.retain(|event| {
+            let egui::Event::Key {
+                key,
+                pressed: down,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            if !*down {
+                return false;
+            }
+            if pressed.is_some() || cancel {
+                return false;
+            }
+            if *key == Key::Escape && modifiers.is_none() {
+                cancel = true;
+                return false;
+            }
+            // Pressing Ctrl, Alt, Shift or Cmd on its own is part of making
+            // a combination, not a key that cannot be used.
+            if matches!(
+                key,
+                Key::ShiftLeft
+                    | Key::ShiftRight
+                    | Key::ControlLeft
+                    | Key::ControlRight
+                    | Key::AltLeft
+                    | Key::AltRight
+                    | Key::SuperLeft
+                    | Key::SuperRight
+            ) {
+                return false;
+            }
+            pressed = Some((*key, *modifiers));
+            false
+        });
+    });
+    if cancel {
+        app.global_hotkeys.cancel_capture();
+        return;
+    }
+    let Some((key, modifiers)) = pressed else {
+        return;
+    };
+    let Some(code) = code_from_egui(key) else {
+        app.global_hotkeys.set_capture_error(
+            gettext(app.locale, "That key cannot be used in a global shortcut.").into_owned(),
+        );
+        return;
+    };
+    let mods = modifiers_from_egui(modifiers);
+    if !mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META) {
+        app.global_hotkeys.set_capture_error(
+            gettext(app.locale, "Include Ctrl, Alt or Cmd in the shortcut.").into_owned(),
+        );
+        return;
+    }
+    let candidate = HotKey::new(Some(mods), code);
+    if let Some(other) = conflict(action, candidate, &app.prefs.global_bindings) {
+        // Translators: {action} is what the other global shortcut does, such as Play or pause.
+        let message = gettext(app.locale, "That shortcut is already in use: {action}.")
+            .replace("{action}", &other.label(app.locale));
+        app.global_hotkeys.set_capture_error(message);
+        return;
+    }
+    app.actions.push(Action::SetGlobalBinding {
+        action,
+        binding: binding_text(candidate),
+    });
 }
 
 /// How long a `g` waits for the second key of its chord.
@@ -1363,6 +1456,133 @@ mod tests {
         output.textures_delta.clear();
         assert!(app.chord_pending.is_none());
         assert!(app.actions.is_empty(), "typing g is not a page shortcut");
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn capturing_a_global_shortcut_consumes_keys_and_explains_refusals() {
+        use crate::global_hotkeys::GlobalAction;
+
+        let root = std::env::temp_dir().join(format!(
+            "spotifast-global-capture-test-{}",
+            std::process::id()
+        ));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            state: root.join("state"),
+            cache: root.join("cache"),
+        };
+        let mut app = App::new(
+            &crate::backend::Waker::default(),
+            dirs,
+            Settings::default(),
+            AppOptions {
+                media_controls: false,
+                restore_sign_in: false,
+                tray: false,
+                autostart: false,
+            },
+        );
+        crate::demo::populate(&mut app);
+        let ctx = egui::Context::default();
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| handle(app, ui.ctx()),
+            );
+            output.textures_delta.clear();
+        };
+        let press = |key: Key, modifiers: Modifiers| {
+            vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }]
+        };
+        let ctrl_alt = Modifiers {
+            alt: true,
+            ctrl: true,
+            command: true,
+            ..Modifiers::NONE
+        };
+
+        app.global_hotkeys.start_capture(GlobalAction::PlayPause);
+        // Pressing the modifier keys on their own is part of the combo, not
+        // an unusable key.
+        frame(
+            &mut app,
+            vec![egui::Event::Key {
+                key: Key::ControlLeft,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+            }],
+        );
+        assert!(app.actions.is_empty());
+        assert!(app.global_hotkeys.capture_error().is_none());
+        // A plain shortcut key belongs to the capture, not to playback.
+        frame(&mut app, press(Key::M, Modifiers::NONE));
+        assert!(app.actions.is_empty(), "plain M must not mute");
+        assert_eq!(
+            app.global_hotkeys.capturing(),
+            Some(GlobalAction::PlayPause)
+        );
+        assert_eq!(
+            app.global_hotkeys.capture_error(),
+            Some("Include Ctrl, Alt or Cmd in the shortcut.")
+        );
+
+        // A key another global shortcut already owns is refused and named.
+        frame(&mut app, press(Key::M, ctrl_alt));
+        assert!(app.actions.is_empty());
+        assert_eq!(
+            app.global_hotkeys.capture_error(),
+            Some("That shortcut is already in use: Mute or unmute.")
+        );
+
+        // Keys without a system key code are refused too.
+        frame(&mut app, press(Key::Copy, ctrl_alt));
+        assert!(app.actions.is_empty());
+        assert_eq!(
+            app.global_hotkeys.capture_error(),
+            Some("That key cannot be used in a global shortcut.")
+        );
+
+        frame(&mut app, press(Key::P, ctrl_alt));
+        assert!(matches!(
+            app.actions.as_slice(),
+            [Action::SetGlobalBinding { action: GlobalAction::PlayPause, binding }]
+                if binding == "control+alt+KeyP"
+        ));
+        let action = app.actions.pop().expect("the captured binding");
+        app.apply(action, &ctx);
+        assert_eq!(app.global_hotkeys.capturing(), None);
+        assert_eq!(
+            app.prefs
+                .global_bindings
+                .get("play_pause")
+                .map(String::as_str),
+            Some("control+alt+KeyP")
+        );
+
+        // Escape cancels without saving and restores the earlier bindings.
+        app.global_hotkeys.start_capture(GlobalAction::Like);
+        app.global_hotkeys.set_capture_error("old".into());
+        frame(&mut app, press(Key::Escape, Modifiers::NONE));
+        assert_eq!(app.global_hotkeys.capturing(), None);
+        assert!(app.global_hotkeys.capture_error().is_none());
+        assert!(app.actions.is_empty());
+
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(root);
     }

@@ -1776,6 +1776,8 @@ impl App {
         let Some(queue) = self.control_commands.clone() else {
             return;
         };
+        self.global_hotkeys
+            .set_bindings(self.prefs.global_bindings.clone());
         self.global_hotkeys.start(queue, waker.clone());
         self.global_hotkeys.set_enabled(self.prefs.global_hotkeys);
     }
@@ -14920,6 +14922,7 @@ impl App {
                 }
             }
             Action::ShowDialog(mut dialog) => {
+                self.global_hotkeys.cancel_capture();
                 if let Dialog::EditPlaylist { id, cover, .. } = &mut dialog
                     && let Some(request) = self.cover_uploads.get(id)
                 {
@@ -14931,6 +14934,7 @@ impl App {
                 if matches!(self.dialog, Some(Dialog::PersonalAppIntro)) {
                     self.intro_answered(jiff::Timestamp::now());
                 }
+                self.global_hotkeys.cancel_capture();
                 self.dialog = self.duplicate_prompts.pop_front();
             }
             Action::CloseAudioKeyBanner => {
@@ -15672,6 +15676,27 @@ impl App {
                     self.prefs.global_hotkeys = enabled;
                     self.prefs_dirty = true;
                     self.global_hotkeys.set_enabled(enabled);
+                }
+            }
+            Action::SetGlobalBinding { action, binding } => {
+                if self.prefs.set_global_binding(action, &binding) {
+                    self.prefs_dirty = true;
+                    self.global_hotkeys
+                        .set_bindings(self.prefs.global_bindings.clone());
+                    self.toast(gettext(self.locale, "Shortcut saved"));
+                } else {
+                    // The binding was refused; restore the keys released for
+                    // capturing and leave the dialog open on its message.
+                    self.global_hotkeys
+                        .set_bindings(self.prefs.global_bindings.clone());
+                }
+            }
+            Action::ResetGlobalBindings => {
+                if self.prefs.reset_global_bindings() {
+                    self.prefs_dirty = true;
+                    self.global_hotkeys
+                        .set_bindings(self.prefs.global_bindings.clone());
+                    self.toast(gettext(self.locale, "Shortcuts reset"));
                 }
             }
             Action::SetDiscordRpc(enabled) => {
@@ -35463,6 +35488,67 @@ mod tests {
         let _ = std::fs::remove_file(&prefs_path);
         app.save_prefs();
         assert!(!prefs_path.exists());
+    }
+
+    #[test]
+    fn global_bindings_actions_save_reset_and_close_capture() {
+        use crate::global_hotkeys::{GlobalAction, binding_for};
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.apply(Action::ShowDialog(Dialog::GlobalShortcuts), &ctx);
+        app.global_hotkeys.start_capture(GlobalAction::PlayPause);
+        assert_eq!(
+            app.global_hotkeys.capturing(),
+            Some(GlobalAction::PlayPause)
+        );
+        app.apply(
+            Action::SetGlobalBinding {
+                action: GlobalAction::PlayPause,
+                binding: "control+alt+KeyP".into(),
+            },
+            &ctx,
+        );
+        assert_eq!(
+            app.prefs
+                .global_bindings
+                .get("play_pause")
+                .map(String::as_str),
+            Some("control+alt+KeyP")
+        );
+        assert_eq!(
+            binding_for(GlobalAction::PlayPause, &app.prefs.global_bindings).key,
+            global_hotkey::hotkey::Code::KeyP
+        );
+        assert!(app.prefs_dirty);
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Shortcut saved")
+        );
+        assert_eq!(app.global_hotkeys.capturing(), None);
+        assert!(matches!(app.dialog, Some(Dialog::GlobalShortcuts)));
+
+        // Closing the dialog or replacing it also ends any capture.
+        app.global_hotkeys.start_capture(GlobalAction::Like);
+        app.apply(Action::CloseDialog, &ctx);
+        assert_eq!(app.global_hotkeys.capturing(), None);
+        assert!(app.dialog.is_none());
+        app.apply(Action::ShowDialog(Dialog::GlobalShortcuts), &ctx);
+        app.global_hotkeys.start_capture(GlobalAction::Like);
+        app.apply(Action::ShowDialog(Dialog::Shortcuts), &ctx);
+        assert_eq!(app.global_hotkeys.capturing(), None);
+
+        app.apply(Action::ResetGlobalBindings, &ctx);
+        assert!(app.prefs.global_bindings.is_empty());
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Shortcuts reset")
+        );
+        app.apply(Action::ResetGlobalBindings, &ctx);
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some("Shortcuts reset"),
+            "nothing to reset leaves the earlier toast"
+        );
     }
 
     #[test]
