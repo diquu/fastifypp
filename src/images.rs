@@ -26,9 +26,11 @@ use crate::http::Http;
 ///
 /// It counts the textures of painted covers, which are on the GPU, and the
 /// encoded bytes of covers still waiting to be painted. A card's cover is
-/// scaled to the 192 or so pixels it covers and holds about 200 KB, so a page
-/// of cards stays well inside it.
-const HELD_BYTES: usize = 64 * 1024 * 1024;
+/// scaled to the 160 to 192 pixels it covers and holds about 150 KB, so a
+/// page of cards stays well inside it. The budget is deliberately modest:
+/// only recently painted art needs to stay, and everything else can be read
+/// from the disk cache again.
+const HELD_BYTES: usize = 28 * 1024 * 1024;
 const MAX_ART_BYTES: usize = 8 * 1024 * 1024;
 
 /// How long another copy of the same artwork goes on being painted without
@@ -232,9 +234,9 @@ impl ArtLoader {
             let mut failed: Vec<String> = Vec::new();
             let mut held: Vec<(String, Instant, usize)> = Vec::new();
             for (url, entry) in entries.iter() {
-                let scaled: usize = textures
-                    .get(url)
-                    .map_or(0, |copies| copies.values().map(|copy| copy.bytes).sum());
+                let copies = textures.get(url);
+                let scaled: usize =
+                    copies.map_or(0, |copies| copies.values().map(|copy| copy.bytes).sum());
                 match entry {
                     // Forget failures so a later request can retry.
                     Entry::Failed(_) => failed.push(url.clone()),
@@ -243,7 +245,12 @@ impl ArtLoader {
                         retained,
                         ..
                     } => {
-                        held.push((url.clone(), *last_used, *retained + scaled));
+                        // A painted cover's copies are the strongest signal of
+                        // what is on screen; encoded bytes wait for a paint.
+                        let painted = copies
+                            .and_then(|copies| copies.values().map(|copy| copy.painted).max())
+                            .unwrap_or(*last_used);
+                        held.push((url.clone(), painted.max(*last_used), *retained + scaled));
                     }
                     Entry::Pending => {}
                 }
@@ -400,6 +407,28 @@ impl ArtLoader {
             .unwrap_or_else(|p| p.into_inner())
             .get(url)
             .is_some_and(|copies| !copies.is_empty())
+    }
+
+    /// Artwork bytes currently held in memory, including GPU copies.
+    pub fn held_bytes(&self) -> usize {
+        let entries = self.inner.entries.lock().unwrap_or_else(|p| p.into_inner());
+        let textures = self
+            .inner
+            .textures
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        entries
+            .iter()
+            .map(|(url, entry)| match entry {
+                Entry::Ready { retained, .. } => {
+                    *retained
+                        + textures.get(url).map_or(0, |copies| {
+                            copies.values().map(|copy| copy.bytes).sum::<usize>()
+                        })
+                }
+                _ => 0,
+            })
+            .sum()
     }
 
     pub fn clear_disk_cache(&self) -> std::io::Result<u64> {
@@ -902,10 +931,10 @@ const BACKDROP_SATURATION: f32 = 1.3;
 const COVER_BLUR: f32 = 1.5;
 
 /// Largest side of a softened stand-in cover.
-const COVER_SIDE: u32 = 256;
+const COVER_SIDE: u32 = 192;
 
 /// Softened covers held at once, for library artwork seen recently.
-const HELD_COVERS: usize = 64;
+const HELD_COVERS: usize = 20;
 
 #[derive(Default)]
 pub struct LyricsBackdrop {
@@ -1912,7 +1941,10 @@ mod tests {
                         "softening must not restart the byte loader"
                     );
                     if let Some(texture) = texture {
-                        assert_eq!(texture.resolution(), [256, 256]);
+                        assert_eq!(
+                            texture.resolution(),
+                            [COVER_SIDE as usize, COVER_SIDE as usize]
+                        );
                         break;
                     }
                     tokio::time::sleep(Duration::from_millis(1)).await;
@@ -2636,7 +2668,7 @@ mod tests {
         assert_eq!(before, 40 * one);
         assert!(
             before > HELD_BYTES,
-            "640×640 cover textures must exceed 64 MiB: {before}"
+            "640×640 cover textures must exceed the artwork budget: {before}"
         );
         let ctx = egui::Context::default();
         loader.evict(&ctx);

@@ -9,6 +9,8 @@ pub const LIKED_SONGS_KEY: &str = "spotifast:liked-songs";
 
 /// The furthest a lyrics offset may move lines, earlier or later.
 pub const LYRICS_OFFSET_LIMIT_MS: i32 = 5_000;
+/// How many songs may keep their own lyrics offset, bounding the settings file.
+pub const MAX_TRACK_LYRICS_OFFSETS: usize = 4_096;
 /// Multiplier limits for lyrics text size and line spacing.
 pub const LYRICS_TEXT_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.8..=1.6;
 pub const LYRICS_LINE_SPACING_RANGE: std::ops::RangeInclusive<f32> = 0.8..=1.6;
@@ -321,6 +323,10 @@ pub struct Settings {
     /// Shift timed lyrics by this many milliseconds. Positive values show
     /// lines later, negative values show them earlier.
     pub lyrics_offset_ms: i32,
+    /// Per-song lyrics offsets in milliseconds, keyed by track URI. Each
+    /// one overrides the shared offset above for that song.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub lyrics_offsets: std::collections::BTreeMap<String, i32>,
     /// Scale for lyric text, where 1.0 is normal.
     pub lyrics_text_scale: f32,
     /// Line spacing multiplier for lyrics, where 1.0 is normal.
@@ -358,6 +364,9 @@ pub struct Settings {
     /// macOS: keep fastify++ in the Dock and Cmd-Tab. Off makes it a
     /// menu-bar app, whose menu-bar icon is the way back (#837).
     pub mac_show_in_dock: bool,
+    /// Share the playing song with Discord's local Rich Presence. Off by
+    /// default; only used while signed in.
+    pub discord_rpc: bool,
     /// Ask GitHub once a day whether a newer release exists.
     pub check_for_updates: bool,
     /// A newer release on the same major version downloads in the
@@ -503,6 +512,7 @@ impl Default for Settings {
             sidebar_width: 250.0,
             lyrics_width: 360.0,
             lyrics_offset_ms: 0,
+            lyrics_offsets: std::collections::BTreeMap::new(),
             lyrics_text_scale: 1.0,
             lyrics_line_spacing: 1.0,
             lyrics_hide_instrumental_gaps: false,
@@ -520,6 +530,7 @@ impl Default for Settings {
             tray_icon: TrayIcon::Colour,
             mac_notch_widget: false,
             mac_show_in_dock: true,
+            discord_rpc: false,
             check_for_updates: true,
             update_automatically: true,
             newest_run: None,
@@ -575,10 +586,47 @@ fn clamp_lyrics_scale(value: f32, range: &std::ops::RangeInclusive<f32>) -> f32 
 }
 
 impl Settings {
-    /// The lyrics offset within its allowed range.
+    /// The shared lyrics offset within its allowed range.
     pub fn lyrics_offset(&self) -> i32 {
         self.lyrics_offset_ms
             .clamp(-LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS)
+    }
+
+    /// The lyrics offset for `uri`: the song's own offset when it has one,
+    /// the shared offset otherwise, always within the allowed range.
+    pub fn lyrics_offset_for(&self, uri: Option<&str>) -> i32 {
+        uri.and_then(|uri| self.lyrics_offsets.get(uri))
+            .copied()
+            .unwrap_or(self.lyrics_offset_ms)
+            .clamp(-LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS)
+    }
+
+    /// Whether this song keeps an offset of its own.
+    pub fn has_lyrics_offset(&self, uri: &str) -> bool {
+        self.lyrics_offsets.contains_key(uri)
+    }
+
+    /// Gives this song its own offset, or removes the override when the
+    /// value matches the shared offset. Returns whether anything changed.
+    pub fn set_lyrics_offset(&mut self, uri: &str, offset_ms: i32) -> bool {
+        let offset_ms = offset_ms.clamp(-LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS);
+        if offset_ms == self.lyrics_offset() {
+            return self.clear_lyrics_offset(uri);
+        }
+        if !self.lyrics_offsets.contains_key(uri)
+            && self.lyrics_offsets.len() >= MAX_TRACK_LYRICS_OFFSETS
+        {
+            // Keep the settings file bounded by making room in key order.
+            if let Some(oldest) = self.lyrics_offsets.keys().next().cloned() {
+                self.lyrics_offsets.remove(&oldest);
+            }
+        }
+        self.lyrics_offsets.insert(uri.to_string(), offset_ms) != Some(offset_ms)
+    }
+
+    /// Goes back to the shared offset for this song.
+    pub fn clear_lyrics_offset(&mut self, uri: &str) -> bool {
+        self.lyrics_offsets.remove(uri).is_some()
     }
 
     /// The lyrics text scale, falling back to normal for invalid values.
@@ -2045,5 +2093,52 @@ mod session_tests {
         assert_eq!(read.lyrics_text_scale, 1.25);
         assert_eq!(read.lyrics_line_spacing, 1.15);
         assert!(read.lyrics_hide_instrumental_gaps);
+    }
+
+    #[test]
+    fn track_lyrics_offsets_override_the_shared_offset_and_reset() {
+        use super::Settings;
+        let mut settings = Settings {
+            lyrics_offset_ms: 500,
+            ..Settings::default()
+        };
+        assert_eq!(settings.lyrics_offset_for(Some("spotify:track:a")), 500);
+        assert_eq!(settings.lyrics_offset_for(None), 500);
+        assert!(!settings.has_lyrics_offset("spotify:track:a"));
+
+        assert!(settings.set_lyrics_offset("spotify:track:a", 750));
+        assert!(
+            !settings.set_lyrics_offset("spotify:track:a", 750),
+            "no change"
+        );
+        assert!(settings.has_lyrics_offset("spotify:track:a"));
+        assert_eq!(settings.lyrics_offset_for(Some("spotify:track:a")), 750);
+        assert_eq!(settings.lyrics_offset_for(Some("spotify:track:b")), 500);
+
+        // Matching the shared offset removes the override instead of keeping
+        // a copy that would stop following the shared control.
+        assert!(settings.set_lyrics_offset("spotify:track:a", 500));
+        assert!(!settings.has_lyrics_offset("spotify:track:a"));
+        assert_eq!(settings.lyrics_offset_for(Some("spotify:track:a")), 500);
+
+        assert!(settings.set_lyrics_offset("spotify:track:a", -9_000));
+        assert_eq!(
+            settings.lyrics_offsets.get("spotify:track:a"),
+            Some(&-5_000)
+        );
+        assert!(settings.clear_lyrics_offset("spotify:track:a"));
+        assert!(!settings.clear_lyrics_offset("spotify:track:a"));
+
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(
+            !json.contains("lyrics_offsets"),
+            "an empty map is not written"
+        );
+        settings.set_lyrics_offset("spotify:track:a", -250);
+        let read: Settings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(read.lyrics_offsets.get("spotify:track:a"), Some(&-250));
+        let old: Settings = serde_json::from_str(r#"{"volume": 37}"#).unwrap();
+        assert!(old.lyrics_offsets.is_empty());
     }
 }

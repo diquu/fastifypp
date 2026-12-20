@@ -2262,22 +2262,31 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
 
     let storage = gettext(locale, "Storage");
+    let folder_note = |folder: std::path::PathBuf| {
+        // Translators: {folder} is the path of a cache folder.
+        gettext(locale, "Stored in {folder}").replace("{folder}", &folder.display().to_string())
+    };
     let mut storage_rows = [
         RowText::new(
             gettext(locale, "Artwork cache"),
-            // Translators: {folder} is the path of a cache folder.
-            gettext(locale, "Stored in {folder}")
-                .replace("{folder}", &app.dirs.art_cache_dir().display().to_string()),
+            folder_note(app.dirs.art_cache_dir()),
         ),
         RowText::new(
-            audio_cache.clone(),
-            // Translators: {folder} is the path of a cache folder.
-            gettext(locale, "Stored in {folder}").replace(
-                "{folder}",
-                &app.dirs.audio_cache_dir().display().to_string(),
-            ),
+            gettext(locale, "Audio cache"),
+            folder_note(app.dirs.audio_cache_dir()),
         )
         .when(built_in),
+        RowText::new(
+            gettext(locale, "Lyrics cache"),
+            gettext(
+                locale,
+                "Fetched lyrics are kept here so they load offline or without asking LRCLIB again. A per-track choice or reload asks again.",
+            ),
+        ),
+        RowText::new(
+            gettext(locale, "Skin previews"),
+            folder_note(app.dirs.skin_preview_dir()),
+        ),
         RowText::new(
             gettext(locale, "Play history"),
             gettext(
@@ -2341,15 +2350,42 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui,
                     &palette,
                     Some(Icon::Trash),
+                    &gettext(locale, "Clear lyrics"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::ClearLyricsCache);
+                }
+            });
+            filtered_row(ui, &palette, &needle, &storage, &storage_rows[3], |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::Trash),
+                    &gettext(locale, "Clear previews"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::ClearSkinPreviews);
+                }
+            });
+            filtered_row(ui, &palette, &needle, &storage, &storage_rows[4], |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::Trash),
                     &gettext(locale, "Clear history"),
                     false,
                 )
                 .clicked()
                 {
-                    app.actions.push(Action::ClearPlayHistory);
+                    app.actions
+                        .push(Action::ShowDialog(Dialog::ConfirmClearPlayHistory));
                 }
             });
-            filtered_row(ui, &palette, &needle, &storage, &storage_rows[3], |_| {});
+            filtered_row(ui, &palette, &needle, &storage, &storage_rows[5], |_| {});
         });
     }
 
@@ -2397,6 +2433,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .changed()
                 {
                     changed = true;
+                }
+            });
+        });
+    }
+
+    let discord = gettext(locale, "Discord Rich Presence");
+    let discord_share = gettext(locale, "Share what you are playing on Discord");
+    let discord_detail = gettext(
+        locale,
+        "Off by default. While on, fastify++ sends the song, artist, album, artwork link, and playback position to the Discord app on this computer, through its local connection. Discord may show the Spotify link on your profile. Nothing is sent while signed out or when Discord is not running.",
+    );
+    let discord_rows = [RowText::new(discord_share.clone(), discord_detail.clone())];
+    if section_matches(&needle, &discord, &discord_rows) {
+        any_visible = true;
+        section(ui, &palette, &discord, |ui| {
+            filtered_row(ui, &palette, &needle, &discord, &discord_rows[0], |ui| {
+                let mut enabled = app.settings.discord_rpc;
+                if widgets::switch(ui, &palette, &discord_share, &mut enabled).changed() {
+                    app.actions.push(Action::SetDiscordRpc(enabled));
                 }
             });
         });

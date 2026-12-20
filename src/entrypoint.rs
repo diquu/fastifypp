@@ -421,8 +421,11 @@ pub(crate) fn run() -> eframe::Result<()> {
     } else {
         None
     };
-    let default_filter = if cli.verbose {
-        "info,librespot=info,fastifypp=debug"
+    let default_filter = if spotifast::diagnostics::enabled() {
+        // Opt-in memory and cache snapshots, plus debug detail for reports.
+        spotifast::diagnostics::DIAGNOSTICS_FILTER
+    } else if cli.verbose {
+        "info,librespot=info,fastifypp=debug,spotifast=debug"
     } else {
         // Which system face draws each script the interface font lacks,
         // one line per script at startup, for reports of odd-looking text.

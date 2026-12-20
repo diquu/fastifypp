@@ -113,7 +113,7 @@ pub fn duplicate_removals(items: &[Option<PlayableItem>]) -> Vec<(u32, String)> 
             removals.push((position as u32, uri.to_string()));
         }
     }
-    removals.sort_unstable_by(|left, right| right.0.cmp(&left.0));
+    removals.sort_unstable_by_key(|left| std::cmp::Reverse(left.0));
     removals
 }
 

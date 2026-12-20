@@ -819,6 +819,145 @@ fn paint_active_card(
     super::glass::paint_card(painter, rect, super::glass::CARD_RADIUS, fill, &faded);
 }
 
+/// How far one click moves the lyrics offset, matching the Settings step.
+const OFFSET_STEP_MS: i32 = 250;
+
+/// Formats a lyrics offset in milliseconds as `+0.25 s`, `-0.25 s` or
+/// `0.00 s`.
+fn format_offset(offset_ms: i32) -> String {
+    if offset_ms == 0 {
+        "0.00 s".to_string()
+    } else {
+        format!("{:+.2} s", f64::from(offset_ms) / 1000.0)
+    }
+}
+
+/// The words of one version as a menu row: its kind, length and album.
+fn version_label(locale: crate::i18n::Locale, version: &crate::lyrics::Version) -> String {
+    let mut label = if version.lyrics.instrumental {
+        gettext(locale, "Instrumental").into_owned()
+    } else if version.lyrics.synced {
+        gettext(locale, "Synced").into_owned()
+    } else {
+        gettext(locale, "Plain lyrics").into_owned()
+    };
+    if version.duration_secs > 0 {
+        let minutes = version.duration_secs / 60;
+        let seconds = version.duration_secs % 60;
+        label.push_str(&format!(" · {minutes}:{seconds:02}"));
+    }
+    if !version.album.is_empty() {
+        label.push_str(" · ");
+        label.push_str(&version.album);
+    }
+    label
+}
+
+/// Offset, reload and version controls in the lyrics headers.
+fn tools_row(app: &mut App, ui: &mut egui::Ui, palette: &crate::theme::Palette, fullscreen: bool) {
+    let locale = app.locale;
+    let offset = app.current_lyrics_offset();
+    let track_offset = app.current_track_has_lyrics_offset();
+    let color = palette.secondary;
+    if theme::icon_button(
+        ui,
+        Icon::Minus,
+        16.0,
+        color,
+        palette.text,
+        &gettext(locale, "0.25 s earlier"),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::StepLyricsOffset(-OFFSET_STEP_MS));
+    }
+    let label = gettext(locale, "Offset {offset}").replace("{offset}", &format_offset(offset));
+    let response = theme::text(
+        ui,
+        label,
+        theme::medium(12.0),
+        if track_offset { palette.accent } else { color },
+    );
+    let tip = if track_offset {
+        gettext(locale, "This song has its own offset.").into_owned()
+    } else {
+        gettext(locale, "Shared by every song unless changed for this one.").into_owned()
+    };
+    response.on_hover_text(tip);
+    if theme::icon_button(
+        ui,
+        Icon::Plus,
+        16.0,
+        color,
+        palette.text,
+        &gettext(locale, "0.25 s later"),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::StepLyricsOffset(OFFSET_STEP_MS));
+    }
+    if track_offset
+        && theme::soft_button(ui, palette, None, &gettext(locale, "Reset offset"), false).clicked()
+    {
+        app.actions.push(Action::ResetLyricsOffset);
+    }
+    if theme::icon_button(
+        ui,
+        Icon::Refresh,
+        16.0,
+        color,
+        palette.text,
+        &gettext(locale, "Reload lyrics"),
+    )
+    .clicked()
+    {
+        app.actions.push(Action::ReloadLyrics);
+    }
+    if app.lyrics_source == crate::lyrics::Source::Lrclib
+        && matches!(&app.lyrics, Loadable::Loaded(Some(_)))
+    {
+        versions_button(app, ui, palette, fullscreen);
+    }
+}
+
+/// A button naming the version on screen; its menu lists every version
+/// found for the track.
+fn versions_button(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    palette: &crate::theme::Palette,
+    fullscreen: bool,
+) {
+    let locale = app.locale;
+    let total = app.lyrics_versions.len();
+    if total <= 1 {
+        return;
+    }
+    let current = app.lyrics_version.min(total - 1);
+    let label = gettext(locale, "Version {number} of {total}")
+        .replace("{number}", &(current + 1).to_string())
+        .replace("{total}", &total.to_string());
+    let button = theme::soft_button(ui, palette, Some(Icon::ListMusic), &label, false);
+    let labels: Vec<String> = app
+        .lyrics_versions
+        .iter()
+        .map(|version| version_label(locale, version))
+        .collect();
+    fastframe_ui::Menu::new()
+        .id(ui.make_persistent_id(("lyrics-versions-menu", fullscreen)))
+        .min_width(210.0)
+        .max_width(340.0)
+        .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+        .show(&button, |menu| {
+            for (index, label) in labels.iter().enumerate() {
+                let icon = (index == current).then_some(Icon::Check);
+                if widgets::menu_item(menu, palette, icon, label) {
+                    app.actions.push(Action::PickLyricsVersion(index));
+                }
+            }
+        });
+}
+
 /// A share button with a menu that copies the current lyric card to the
 /// clipboard or saves it as a PNG.
 fn share_card_button(app: &mut App, ui: &mut egui::Ui) {
@@ -959,7 +1098,13 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
         });
-        ui.add_space(8.0);
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.add_space(4.0);
+            tools_row(app, ui, &palette, false);
+        });
+        ui.add_space(6.0);
         contents(app, ui);
     });
     let current_width = response.response.rect.width();
@@ -1026,7 +1171,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(8.0);
             if theme::pill_button(ui, &palette, &gettext(app.locale, "Try again"), false).clicked()
             {
-                app.request_lyrics();
+                app.actions.push(Action::RetryLyrics);
             }
             return;
         }
@@ -1053,7 +1198,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
         Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
     };
 
-    let offset_ms = app.settings.lyrics_offset();
+    let offset_ms = app.current_lyrics_offset();
     let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
     let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
     let text_scale = app.settings.lyrics_scale();
@@ -1562,6 +1707,8 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
             theme::bold(18.0),
             palette.text,
         );
+        ui.add_space(14.0);
+        tools_row(app, ui, &palette, true);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if theme::icon_button(
                 ui,
@@ -1693,7 +1840,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
         themed.accent_hover = blend(themed.accent, Color32::WHITE, 0.30);
         themed
     };
-    let offset_ms = app.settings.lyrics_offset();
+    let offset_ms = app.current_lyrics_offset();
     let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
     let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
     let text_scale = app.settings.lyrics_scale();
@@ -2466,7 +2613,7 @@ mod tests {
         let button_id = |tree: &TreeUpdate, label: &str| {
             tree.nodes
                 .iter()
-                .find(|(_, node)| node.label().as_deref() == Some(label))
+                .find(|(_, node)| node.label() == Some(label))
                 .unwrap_or_else(|| {
                     panic!(
                         "no {label:?} control; labels: {:?}",

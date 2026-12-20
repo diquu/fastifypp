@@ -1568,18 +1568,24 @@ pub fn context_menu_items(
                 ui.ui().set_min_width(220.0);
                 ui.ui().set_max_width(300.0);
                 for (label, sort) in [
-                    ("Sort by title", crate::playlist_tools::PlaylistSort::Title),
                     (
-                        "Sort by artist",
+                        gettext(locale, "Sort by title"),
+                        crate::playlist_tools::PlaylistSort::Title,
+                    ),
+                    (
+                        gettext(locale, "Sort by artist"),
                         crate::playlist_tools::PlaylistSort::Artist,
                     ),
-                    ("Sort by album", crate::playlist_tools::PlaylistSort::Album),
                     (
-                        "Sort by duration",
+                        gettext(locale, "Sort by album"),
+                        crate::playlist_tools::PlaylistSort::Album,
+                    ),
+                    (
+                        gettext(locale, "Sort by duration"),
                         crate::playlist_tools::PlaylistSort::Duration,
                     ),
                 ] {
-                    if menu_item(ui, &palette, Some(Icon::ListMusic), &gettext(locale, label)) {
+                    if menu_item(ui, &palette, Some(Icon::ListMusic), &label) {
                         app.actions.push(Action::SortPlaylist {
                             playlist_id: playlist.id.clone(),
                             sort,
@@ -3438,11 +3444,13 @@ pub fn thin_slider_at(
     slider_at(
         ui,
         palette,
-        id,
-        label,
-        value,
-        rect,
-        wheel_step,
+        &SliderSpec {
+            id,
+            label,
+            value,
+            rect,
+            wheel_step,
+        },
         |painter, palette, shown, active| {
             let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0));
             let track_color = if palette.dark {
@@ -3579,21 +3587,24 @@ fn add_wave_cap(
 /// over `WAVE_FEATHER_PIXELS` on each edge, with round caps. Drawing the
 /// wave as this mesh keeps every curve anti-aliased at any scale, and lets
 /// the played and unplayed ribbons share the same curve exactly.
-fn add_wave_ribbon(
-    mesh: &mut egui::Mesh,
+/// Geometry shared by both ribbons of one wavy slider.
+#[derive(Clone, Copy)]
+struct WaveRibbon {
     rect: Rect,
-    from: f32,
-    to: f32,
     amplitude: f32,
     time: f64,
     pixels_per_point: f32,
-    color: Color32,
-) {
+}
+
+fn add_wave_ribbon(mesh: &mut egui::Mesh, wave: &WaveRibbon, from: f32, to: f32, color: Color32) {
+    let rect = wave.rect;
+    let amplitude = wave.amplitude;
+    let time = wave.time;
     let span = to - from;
     if span <= 0.0 {
         return;
     }
-    let ppp = pixels_per_point.max(0.5);
+    let ppp = wave.pixels_per_point.max(0.5);
     let half = WAVE_THICKNESS / 2.0;
     let feather = WAVE_FEATHER_PIXELS / ppp;
     let sample_step = WAVE_SAMPLE_PIXELS / ppp;
@@ -3657,11 +3668,13 @@ pub fn wavy_slider_at(
     slider_at(
         ui,
         palette,
-        id,
-        label,
-        value,
-        rect,
-        wheel_step,
+        &SliderSpec {
+            id,
+            label,
+            value,
+            rect,
+            wheel_step,
+        },
         |painter, palette, shown, active| {
             // The shared indicator clock paces 60 fps, holds the wave still
             // while the window is in the background and waits for reduced
@@ -3681,28 +3694,22 @@ pub fn wavy_slider_at(
             let left = rect.left();
             let right = rect.right();
             let fill_right = left + rect.width() * shown.clamp(0.0, 1.0);
-            let mut track = egui::Mesh::default();
-            add_wave_ribbon(
-                &mut track,
+            let wave = WaveRibbon {
                 rect,
-                left,
-                right,
                 amplitude,
                 time,
-                ppp,
-                track_color,
-            );
+                pixels_per_point: ppp,
+            };
+            let mut track = egui::Mesh::default();
+            add_wave_ribbon(&mut track, &wave, left, right, track_color);
             painter.add(egui::Shape::mesh(track));
             if fill_right > left + 0.1 {
                 let mut played = egui::Mesh::default();
                 add_wave_ribbon(
                     &mut played,
-                    rect,
+                    &wave,
                     left,
                     fill_right,
-                    amplitude,
-                    time,
-                    ppp,
                     if active { palette.accent } else { palette.text },
                 );
                 painter.add(egui::Shape::mesh(played));
@@ -3718,6 +3725,15 @@ pub fn wavy_slider_at(
     )
 }
 
+/// The position and state of one slider gesture.
+struct SliderSpec<'a> {
+    id: egui::Id,
+    label: &'a str,
+    value: f32,
+    rect: Rect,
+    wheel_step: Option<f32>,
+}
+
 /// The shared interaction of both thin sliders: press preview, drag,
 /// release, click, wheel, arrow keys and accessibility all map to a fraction
 /// of `rect`'s width, then `paint` draws the shown value. `active` is true
@@ -3725,13 +3741,13 @@ pub fn wavy_slider_at(
 fn slider_at(
     ui: &Ui,
     palette: &Palette,
-    id: egui::Id,
-    label: &str,
-    value: f32,
-    rect: Rect,
-    wheel_step: Option<f32>,
+    spec: &SliderSpec<'_>,
     paint: impl FnOnce(&egui::Painter, &Palette, f32, bool),
 ) -> SliderEvent {
+    let id = spec.id;
+    let value = spec.value;
+    let rect = spec.rect;
+    let wheel_step = spec.wheel_step;
     let response = ui.interact(rect, id, Sense::click_and_drag());
     let dragging_value = ui.data(|data| data.get_temp::<f32>(id));
     let pointer_value = response
@@ -3803,8 +3819,9 @@ fn slider_at(
         SliderEvent::Committed(v) => *v,
         SliderEvent::None => dragging_value.unwrap_or(value),
     };
-    response
-        .widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(shown) * 100.0, label));
+    response.widget_info(|| {
+        egui::WidgetInfo::slider(ui.is_enabled(), f64::from(shown) * 100.0, spec.label)
+    });
     ui.ctx().accesskit_node_builder(response.id, |node| {
         use egui::accesskit::Action;
         node.set_min_numeric_value(0.0);
@@ -5109,12 +5126,14 @@ mod tests {
         let ppp = 1.0;
         let rest_track_color = Color32::from_white_alpha(50);
         // The tallest active wave, feathers and handle fill the band.
-        assert!(
-            WAVE_ACTIVE_AMPLITUDE + WAVE_THICKNESS / 2.0 + WAVE_FEATHER_PIXELS
-                <= WAVY_SLIDER_HEIGHT / 2.0
-        );
-        assert!(WAVE_ACTIVE_AMPLITUDE + WAVE_HANDLE_RADIUS <= WAVY_SLIDER_HEIGHT / 2.0);
-        assert!(WAVE_REST_AMPLITUDE < WAVE_ACTIVE_AMPLITUDE);
+        const {
+            assert!(
+                WAVE_ACTIVE_AMPLITUDE + WAVE_THICKNESS / 2.0 + WAVE_FEATHER_PIXELS
+                    <= WAVY_SLIDER_HEIGHT / 2.0
+            );
+            assert!(WAVE_ACTIVE_AMPLITUDE + WAVE_HANDLE_RADIUS <= WAVY_SLIDER_HEIGHT / 2.0);
+            assert!(WAVE_REST_AMPLITUDE < WAVE_ACTIVE_AMPLITUDE);
+        }
 
         let ctx = egui::Context::default();
         // Warm the context so only the widget's own pacing is measured.
@@ -5160,7 +5179,9 @@ mod tests {
             (WAVE_THICKNESS..=3.5).contains(&WAVE_THICKNESS),
             "the ribbon is a slim line, not a thick band: {WAVE_THICKNESS}"
         );
-        assert!(WAVE_SPEED <= 2.5, "the swell drifts gently: {WAVE_SPEED}");
+        const {
+            assert!(WAVE_SPEED <= 2.5);
+        }
         assert!(
             full_band >= WAVY_SLIDER_HEIGHT * 0.70,
             "the wave fills its band instead of sitting in a thin line: {full_band} of {WAVY_SLIDER_HEIGHT}"

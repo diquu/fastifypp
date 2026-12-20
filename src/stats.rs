@@ -1,16 +1,23 @@
 //! Local listening statistics, computed from the play history.
 //!
-//! Only plays recorded on this computer count. A period filters the plays by
-//! their timestamp; the daily chart always shows the last seven local days.
+//! Only plays recorded on this computer count. A period filters the totals and
+//! top lists; the heatmap always covers the last 365 local days, and streaks
+//! come from every dated play on disk. Long histories are streamed from the
+//! JSON Lines log instead of being loaded into memory.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use crate::api::models::{Album, ArtistRef, Image, PlayHistory, Track};
 use crate::i18n::{Locale, gettext};
+
+/// Days shown in the activity heatmap.
+pub const HEATMAP_DAYS: usize = 365;
 
 /// How far back the statistics look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -82,8 +89,18 @@ pub struct DayTotal {
     pub date: String,
     pub day: i8,
     pub month: i8,
+    /// Monday is 0 through Sunday is 6.
+    pub weekday: i8,
     pub plays: u32,
     pub ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Streaks {
+    /// Consecutive days with a play ending today or yesterday.
+    pub current: u32,
+    /// The longest consecutive run of days with a play.
+    pub longest: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -94,6 +111,9 @@ pub struct Stats {
     pub albums: Vec<AlbumTotal>,
     /// Seven days ending today, oldest first.
     pub days: Vec<DayTotal>,
+    /// 365 days ending today, oldest first, for the heatmap.
+    pub heatmap: Vec<DayTotal>,
+    pub streaks: Streaks,
 }
 
 /// How many entries each top list keeps.
@@ -134,149 +154,246 @@ fn album_key(album: &Album) -> String {
     }
 }
 
-/// Computes the selected period's totals and top lists, plus the daily chart
-/// for the last seven local days ending at `now`.
-pub fn compute(plays: &[PlayHistory], period: Period, now: Timestamp, tz: TimeZone) -> Stats {
-    let now_second = now.as_second();
-    let cutoff = period
-        .window()
-        .map(|window| now_second.saturating_sub(window));
-    let today = now.to_zoned(tz.clone()).date();
-    let mut days: Vec<DayTotal> = (0..7)
+fn day_range(today: Date, count: usize) -> Vec<DayTotal> {
+    (0..count)
         .rev()
         .map(|days_ago| {
             let date = today
-                .checked_sub(jiff::Span::new().days(days_ago))
+                .checked_sub(jiff::Span::new().days(days_ago as i64))
                 .unwrap_or(today);
             DayTotal {
                 date: date.to_string(),
                 day: date.day(),
                 month: date.month(),
+                weekday: date.weekday().to_monday_zero_offset(),
                 plays: 0,
                 ms: 0,
             }
         })
-        .collect();
-    let day_index: HashMap<String, usize> = days
-        .iter()
-        .enumerate()
-        .map(|(index, day)| (day.date.clone(), index))
-        .collect();
+        .collect()
+}
 
-    let mut totals = Totals::default();
-    let mut seen_artists: HashSet<String> = HashSet::new();
-    let mut seen_tracks: HashSet<String> = HashSet::new();
-    let mut seen_albums: HashSet<String> = HashSet::new();
-    let mut artists: HashMap<String, ArtistTotal> = HashMap::new();
-    let mut tracks: HashMap<String, TrackTotal> = HashMap::new();
-    let mut albums: HashMap<String, AlbumTotal> = HashMap::new();
+struct Accumulator {
+    cutoff: Option<i64>,
+    tz: TimeZone,
+    totals: Totals,
+    seen_artists: HashSet<String>,
+    seen_tracks: HashSet<String>,
+    seen_albums: HashSet<String>,
+    artists: HashMap<String, ArtistTotal>,
+    tracks: HashMap<String, TrackTotal>,
+    albums: HashMap<String, AlbumTotal>,
+    days: Vec<DayTotal>,
+    day_index: HashMap<Date, usize>,
+    heatmap: Vec<DayTotal>,
+    heatmap_index: HashMap<Date, usize>,
+    played_dates: BTreeSet<Date>,
+    today: Date,
+}
 
-    for play in plays {
+impl Accumulator {
+    fn new(period: Period, now: Timestamp, tz: TimeZone) -> Self {
+        let cutoff = period
+            .window()
+            .map(|window| now.as_second().saturating_sub(window));
+        let today = now.to_zoned(tz.clone()).date();
+        let days = day_range(today, 7);
+        let heatmap = day_range(today, HEATMAP_DAYS);
+        let parse = |day: &DayTotal| day.date.parse::<Date>().expect("a formatted date");
+        let day_index = days
+            .iter()
+            .enumerate()
+            .map(|(index, day)| (parse(day), index))
+            .collect();
+        let heatmap_index = heatmap
+            .iter()
+            .enumerate()
+            .map(|(index, day)| (parse(day), index))
+            .collect();
+        Self {
+            cutoff,
+            tz,
+            totals: Totals::default(),
+            seen_artists: HashSet::new(),
+            seen_tracks: HashSet::new(),
+            seen_albums: HashSet::new(),
+            artists: HashMap::new(),
+            tracks: HashMap::new(),
+            albums: HashMap::new(),
+            days,
+            day_index,
+            heatmap,
+            heatmap_index,
+            played_dates: BTreeSet::new(),
+            today,
+        }
+    }
+
+    fn add(&mut self, play: &PlayHistory) {
         let time = play_time(play);
-        let in_period = match cutoff {
+        let local_date = time.map(|time| time.to_zoned(self.tz.clone()).date());
+        if let Some(date) = local_date {
+            self.played_dates.insert(date);
+            let ms = u64::from(play.track.duration_ms);
+            if let Some(&index) = self.heatmap_index.get(&date) {
+                self.heatmap[index].plays += 1;
+                self.heatmap[index].ms += ms;
+            }
+            if let Some(&index) = self.day_index.get(&date) {
+                self.days[index].plays += 1;
+                self.days[index].ms += ms;
+            }
+        }
+        let in_period = match self.cutoff {
             None => true,
             Some(cutoff) => time.is_some_and(|time| time.as_second() >= cutoff),
         };
-        if in_period {
-            let track = &play.track;
-            let ms = u64::from(track.duration_ms);
-            totals.plays += 1;
-            totals.ms += ms;
-            seen_tracks.insert(track_key(track));
-            if !track.name.is_empty() {
-                tracks
-                    .entry(track_key(track))
-                    .and_modify(|total| total.plays += 1)
-                    .or_insert_with(|| TrackTotal {
-                        track: track.clone(),
-                        plays: 1,
-                    });
-            }
-            if let Some(album) = track.album.as_ref().filter(|album| !album.name.is_empty()) {
-                let key = album_key(album);
-                seen_albums.insert(key.clone());
-                let artist = track.artist_names();
-                albums
-                    .entry(key)
-                    .and_modify(|total| total.plays += 1)
-                    .or_insert_with(|| AlbumTotal {
-                        id: album.id.clone(),
-                        name: album.name.clone(),
-                        artist,
-                        images: album.images.clone(),
-                        plays: 1,
-                    });
-            }
-            for artist in &track.artists {
-                if artist.name.is_empty() {
-                    continue;
-                }
-                let key = artist_key(artist);
-                seen_artists.insert(key.clone());
-                artists
-                    .entry(key)
-                    .and_modify(|total| total.plays += 1)
-                    .or_insert_with(|| ArtistTotal {
-                        id: artist.id.clone().filter(|id| !id.is_empty()),
-                        name: artist.name.clone(),
-                        plays: 1,
-                    });
-            }
+        if !in_period {
+            return;
         }
-        // The chart does not depend on the selected period.
-        if let Some(time) = time {
-            let date = time.to_zoned(tz.clone()).date().to_string();
-            if let Some(&index) = day_index.get(&date) {
-                days[index].plays += 1;
-                days[index].ms += u64::from(play.track.duration_ms);
+        let track = &play.track;
+        let ms = u64::from(track.duration_ms);
+        self.totals.plays += 1;
+        self.totals.ms += ms;
+        self.seen_tracks.insert(track_key(track));
+        if !track.name.is_empty() {
+            self.tracks
+                .entry(track_key(track))
+                .and_modify(|total| total.plays += 1)
+                .or_insert_with(|| TrackTotal {
+                    track: track.clone(),
+                    plays: 1,
+                });
+        }
+        if let Some(album) = track.album.as_ref().filter(|album| !album.name.is_empty()) {
+            let key = album_key(album);
+            self.seen_albums.insert(key.clone());
+            let artist = track.artist_names();
+            self.albums
+                .entry(key)
+                .and_modify(|total| total.plays += 1)
+                .or_insert_with(|| AlbumTotal {
+                    id: album.id.clone(),
+                    name: album.name.clone(),
+                    artist,
+                    images: album.images.clone(),
+                    plays: 1,
+                });
+        }
+        for artist in &track.artists {
+            if artist.name.is_empty() {
+                continue;
             }
+            let key = artist_key(artist);
+            self.seen_artists.insert(key.clone());
+            self.artists
+                .entry(key)
+                .and_modify(|total| total.plays += 1)
+                .or_insert_with(|| ArtistTotal {
+                    id: artist.id.clone().filter(|id| !id.is_empty()),
+                    name: artist.name.clone(),
+                    plays: 1,
+                });
         }
     }
 
-    totals.artists = seen_artists.len();
-    totals.tracks = seen_tracks.len();
-    totals.albums = seen_albums.len();
+    fn finish(self) -> Stats {
+        let mut totals = self.totals;
+        totals.artists = self.seen_artists.len();
+        totals.tracks = self.seen_tracks.len();
+        totals.albums = self.seen_albums.len();
 
-    let mut artists: Vec<ArtistTotal> = artists.into_values().collect();
-    artists.sort_by(|a, b| {
-        b.plays
-            .cmp(&a.plays)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
-    artists.truncate(ARTISTS_KEPT);
+        let mut artists: Vec<ArtistTotal> = self.artists.into_values().collect();
+        artists.sort_by(|a, b| {
+            b.plays
+                .cmp(&a.plays)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        artists.truncate(ARTISTS_KEPT);
 
-    let mut tracks: Vec<TrackTotal> = tracks.into_values().collect();
-    tracks.sort_by(|a, b| {
-        b.plays.cmp(&a.plays).then_with(|| {
-            a.track
-                .name
-                .to_lowercase()
-                .cmp(&b.track.name.to_lowercase())
-                .then_with(|| {
-                    a.track
-                        .artist_names()
-                        .to_lowercase()
-                        .cmp(&b.track.artist_names().to_lowercase())
-                })
-        })
-    });
-    tracks.truncate(TRACKS_KEPT);
+        let mut tracks: Vec<TrackTotal> = self.tracks.into_values().collect();
+        tracks.sort_by(|a, b| {
+            b.plays.cmp(&a.plays).then_with(|| {
+                a.track
+                    .name
+                    .to_lowercase()
+                    .cmp(&b.track.name.to_lowercase())
+                    .then_with(|| {
+                        a.track
+                            .artist_names()
+                            .to_lowercase()
+                            .cmp(&b.track.artist_names().to_lowercase())
+                    })
+            })
+        });
+        tracks.truncate(TRACKS_KEPT);
 
-    let mut albums: Vec<AlbumTotal> = albums.into_values().collect();
-    albums.sort_by(|a, b| {
-        b.plays
-            .cmp(&a.plays)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
-    albums.truncate(ALBUMS_KEPT);
+        let mut albums: Vec<AlbumTotal> = self.albums.into_values().collect();
+        albums.sort_by(|a, b| {
+            b.plays
+                .cmp(&a.plays)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        albums.truncate(ALBUMS_KEPT);
 
-    Stats {
-        totals,
-        artists,
-        tracks,
-        albums,
-        days,
+        Stats {
+            totals,
+            artists,
+            tracks,
+            albums,
+            days: self.days,
+            heatmap: self.heatmap,
+            streaks: streaks(&self.played_dates, self.today),
+        }
     }
+}
+
+fn streaks(dates: &BTreeSet<Date>, today: Date) -> Streaks {
+    let mut longest = 0_u32;
+    let mut run = 0_u32;
+    let mut previous: Option<Date> = None;
+    for &date in dates {
+        let consecutive = previous.is_some_and(|previous| {
+            previous
+                .checked_add(jiff::Span::new().days(1))
+                .is_ok_and(|next| next == date)
+        });
+        run = if consecutive { run + 1 } else { 1 };
+        longest = longest.max(run);
+        previous = Some(date);
+    }
+    let mut current = 0_u32;
+    let mut cursor = if dates.contains(&today) {
+        Some(today)
+    } else {
+        today.yesterday().ok().filter(|date| dates.contains(date))
+    };
+    while let Some(date) = cursor {
+        if !dates.contains(&date) {
+            break;
+        }
+        current += 1;
+        cursor = date.yesterday().ok();
+    }
+    Streaks { current, longest }
+}
+
+/// Computes the selected period's totals and top lists, plus the heatmap and
+/// streaks, from plays already in memory.
+pub fn compute(plays: &[PlayHistory], period: Period, now: Timestamp, tz: TimeZone) -> Stats {
+    let mut accumulator = Accumulator::new(period, now, tz);
+    for play in plays {
+        accumulator.add(play);
+    }
+    accumulator.finish()
+}
+
+/// Computes the same statistics by streaming the play history log from disk,
+/// so the whole history takes part without being held in memory.
+pub fn compute_path(path: &Path, period: Period, now: Timestamp, tz: TimeZone) -> Stats {
+    let mut accumulator = Accumulator::new(period, now, tz);
+    crate::history::for_each_play(path, |play| accumulator.add(play));
+    accumulator.finish()
 }
 
 #[cfg(test)]
@@ -502,5 +619,138 @@ mod tests {
         let stats = compute(&plays, Period::Week, now, TimeZone::UTC);
         assert_eq!(stats.artists.len(), ARTISTS_KEPT);
         assert_eq!(stats.tracks.len(), TRACKS_KEPT);
+    }
+
+    #[test]
+    fn heatmap_covers_365_local_days_and_keeps_period_independent() {
+        let now = at("2026-12-19T12:00:00Z");
+        let plays = vec![
+            play(
+                "spotify:track:a",
+                "A",
+                "One",
+                "2026-12-19T01:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:b",
+                "B",
+                "Two",
+                "2026-12-19T02:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:c",
+                "C",
+                "Three",
+                "2026-12-18T23:00:00Z",
+                60_000,
+            ),
+            // Outside the heatmap but inside all-time stats.
+            play(
+                "spotify:track:d",
+                "D",
+                "Four",
+                "2025-01-01T12:00:00Z",
+                60_000,
+            ),
+        ];
+        let stats = compute(&plays, Period::Week, now, TimeZone::UTC);
+        assert_eq!(stats.heatmap.len(), HEATMAP_DAYS);
+        assert_eq!(stats.heatmap.last().unwrap().date, "2026-12-19");
+        assert_eq!(stats.heatmap.last().unwrap().plays, 2);
+        assert_eq!(stats.heatmap[HEATMAP_DAYS - 2].date, "2026-12-18");
+        assert_eq!(stats.heatmap[HEATMAP_DAYS - 2].plays, 1);
+        assert_eq!(stats.days[6].plays, 2);
+        assert_eq!(stats.heatmap[0].date, "2025-12-20");
+        let first = &stats.heatmap[0];
+        assert_eq!(first.weekday, 5, "2025-12-20 is a Saturday, Monday is 0");
+    }
+
+    #[test]
+    fn streaks_count_consecutive_days_and_allow_today_to_be_quiet() {
+        let now = at("2026-12-19T12:00:00Z");
+        let make = |dates: &[&str]| -> Vec<PlayHistory> {
+            dates
+                .iter()
+                .map(|date| {
+                    play(
+                        "spotify:track:a",
+                        "A",
+                        "One",
+                        &format!("{date}T12:00:00Z"),
+                        60_000,
+                    )
+                })
+                .collect()
+        };
+        let tz = TimeZone::UTC;
+        let played_today = make(&["2026-12-19", "2026-12-18", "2026-12-17", "2026-12-10"]);
+        let stats = compute(&played_today, Period::All, now, tz.clone());
+        assert_eq!(stats.streaks.current, 3);
+        assert_eq!(stats.streaks.longest, 3);
+
+        let yesterday = make(&["2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15"]);
+        let stats = compute(&yesterday, Period::All, now, tz.clone());
+        assert_eq!(stats.streaks.current, 4);
+        assert_eq!(stats.streaks.longest, 4);
+
+        let stale = make(&["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-14"]);
+        let stats = compute(&stale, Period::All, now, tz.clone());
+        assert_eq!(stats.streaks.current, 0);
+        assert_eq!(stats.streaks.longest, 3);
+
+        let same_day = make(&["2026-12-19", "2026-12-19", "2026-12-19"]);
+        assert_eq!(
+            compute(&same_day, Period::All, now, tz).streaks,
+            Streaks {
+                current: 1,
+                longest: 1
+            }
+        );
+    }
+
+    #[test]
+    fn stats_stream_from_the_history_log() {
+        let dir =
+            std::env::temp_dir().join(format!("fastifypp-stats-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("history.jsonl");
+        let plays = vec![
+            play(
+                "spotify:track:a",
+                "A",
+                "One",
+                "2026-12-19T01:00:00Z",
+                60_000,
+            ),
+            play(
+                "spotify:track:b",
+                "B",
+                "Two",
+                "2026-12-18T02:00:00Z",
+                90_000,
+            ),
+            play(
+                "spotify:track:a",
+                "A",
+                "One",
+                "2026-12-17T03:00:00Z",
+                60_000,
+            ),
+        ];
+        let mut bytes = Vec::new();
+        for play in &plays {
+            bytes.extend_from_slice(serde_json::to_string(play).unwrap().as_bytes());
+            bytes.push(b'\n');
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let now = at("2026-12-19T12:00:00Z");
+        let streamed = compute_path(&path, Period::Week, now, TimeZone::UTC);
+        let in_memory = compute(&plays, Period::Week, now, TimeZone::UTC);
+        assert_eq!(streamed, in_memory);
+        assert_eq!(streamed.totals.plays, 3);
+        assert_eq!(streamed.streaks.current, 3);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

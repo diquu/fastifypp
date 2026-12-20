@@ -898,6 +898,51 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
                     app.actions.push(Action::StartSleepTimer(minutes));
                 }
             }
+            menu_separator(menu, &palette);
+            let locale = app.locale;
+            let input_id = egui::Id::unique("sleep-timer-custom-minutes");
+            let mut start = None;
+            {
+                let ui = menu.ui();
+                ui.add_space(4.0);
+                let mut text = ui
+                    .data(|data| data.get_temp::<String>(input_id))
+                    .unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut text)
+                            .id(input_id)
+                            .hint_text(gettext(locale, "1 to 1440 min"))
+                            .desired_width(118.0)
+                            .font(theme::regular(13.0)),
+                    );
+                    if field.changed() {
+                        text = text
+                            .chars()
+                            .filter(|c| c.is_ascii_digit())
+                            .take(4)
+                            .collect();
+                    }
+                    let valid = crate::sleep_timer::parse_custom_minutes(&text);
+                    ui.add_enabled_ui(valid.is_some(), |ui| {
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Start"), true)
+                            .clicked()
+                        {
+                            start = valid;
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                if start.is_some() {
+                    text.clear();
+                }
+                ui.data_mut(|data| data.insert_temp(input_id, text));
+            }
+            if let Some(minutes) = start {
+                app.actions.push(Action::StartSleepTimer(minutes));
+                menu.close();
+            }
         });
     // The Listening activity button is the first to go in a narrow window,
     // so it never crowds the transport.

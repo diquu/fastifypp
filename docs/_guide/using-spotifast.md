@@ -262,6 +262,16 @@ The Settings page has its own search field under the title. Type to narrow
 the page to matching rows; sections without matches disappear. Clear the
 field to see everything again.
 
+## Command palette
+
+Press `Ctrl+K` (`Cmd+K` on macOS) to open a searchable list of commands. It
+covers navigation (Home, Search, Liked Songs, History, Statistics, Settings),
+playback (play or pause, next or previous, shuffle, repeat, mute, volume), and
+panels (queue, lyrics, full-screen lyrics, sidebar, mini player). Type to
+narrow the list by command name or group; the arrow keys move the selection,
+`Enter` runs it, and `Esc` closes the palette. Commands with a shortcut show it
+on the right. The palette yields to an open dialog and to text fields.
+
 ## Keyboard and screen readers
 
 Right-click a search, filter, settings or playlist-editing text field for
@@ -326,7 +336,9 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `S` / `R` | Shuffle / cycle repeat |
 | `Q` | Queue panel, or the queue column in full screen |
 | `F` | Enter or leave full screen lyrics |
+| `L` | Lyrics panel |
 | `Ctrl+F` or `/` | Search |
+| `Ctrl+K` | Command palette |
 | `Ctrl+B` | Show or hide the sidebar |
 | `Alt+←` / `Alt+→` | Back or forward |
 | `Page Up` / `Page Down` | Scroll the main page one page |
@@ -680,12 +692,25 @@ shorter than a minute. A newly loaded local repeat earns its own listening
 time; pausing or seeking the current play does not create another entry.
 The same play reported both locally and by Spotify appears once.
 
-The local list is stored in `history.json` and is never uploaded. Settings →
-Storage shows its location and has a **Clear history** button.
+The local plays are stored in `history.jsonl` and are never uploaded. The
+sidebar's **History** page lists them newest first, 50 per page, with
+**Export CSV** and **Export JSON**. **Clear history** asks for confirmation and
+then removes every play. Settings → Storage shows the file's location and size.
 
 On Windows, the main window's minimize, maximize, and close buttons share the
 top bar with Spotifast's controls. Drag an empty part of that bar to move or
 snap the window, and drag a window edge or corner to resize it.
+
+## Statistics
+
+The sidebar's **Statistics** page summarises the plays recorded on this
+computer. Choose the last 7 days, 30 days, 12 months, or all time to see
+listening time, plays, artists, and songs, plus the current and longest daily
+streaks. A 365-day activity heatmap shows how much you listened each day, with
+plays per day for the last week below it, followed by your top artists, albums,
+and songs for the chosen period. **Export CSV** and **Export JSON** save the
+full play history, not only the chosen period. **Clear history** asks first
+and then removes every play.
 
 ## When Spotify won't play a song here {#audio-key}
 
@@ -733,6 +758,15 @@ album or artist it plays from.
 The panel needs playback on this computer, since only that session can read
 it. In a very narrow window the people button gives way so the playback
 controls keep their room; widen the window to bring it back.
+
+## Sleep timer
+
+The clock button in the player bar starts a sleep timer. Choose 5, 10, 15, 30,
+45, 60, 90, or 120 minutes, or type a length from 1 to 1,440 minutes and choose
+**Start**. While a timer runs, the button shows the time left, and its menu
+offers **Cancel sleep timer**. During the last 12 seconds the local volume
+fades out smoothly, then playback pauses. The timer pauses only local
+playback; music playing on another device is left alone.
 
 ## Sleep while playing
 
@@ -841,6 +875,13 @@ Scrolling to the end of synced lyrics removes the empty room once the lines
 below the sung line fill the view. Near the end, just enough room remains for
 the sung line to reach its follow position about a fifth of the way down.
 Untimed lyrics stop with only a small margin below the last line.
+
+The tools in the lyrics panel and in full screen shift timing for the current
+song in 0.25-second steps, reset that song to the shared offset, and reload
+lyrics that arrived wrong or late. When LRCLIB returns several versions, a
+**Version** button lists them with their kind, length, and album. A per-song
+offset is saved with the song, takes priority over the shared **Lyrics
+offset** in Settings, and survives restarts.
 
 The expand button in the lyrics panel or at the right of the player bar, or
 **F** when no text field has focus, opens lyrics in full screen. A narrow

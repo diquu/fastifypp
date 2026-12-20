@@ -31,7 +31,9 @@ current release.
   the cache directory and can be deleted at any time.
 - **Log.** `spotifast.log` records errors and diagnostics. It stays on your
   computer and never contains credentials; share it only if you choose to
-  attach it to a bug report.
+  attach it to a bug report. Setting `FASTIFYPP_DIAGNOSTICS=1` before starting
+  the app adds periodic memory and cache counters to the same local log. It
+  turns on no upload and adds no setting.
 
 [Settings & Files](/settings-and-files/) lists every location and what is safe
 to delete. **Sign out** in Settings removes the stored credentials and the
@@ -68,18 +70,18 @@ Spotifast connects only to the services below.
   sent.
 - **Your local network.** Spotifast looks for Spotify Connect speakers over
   mDNS and talks to the ones you choose.
-- **Discord, when it is running.** fastify++ sends the playing song's title,
-  artists, album, cover URL, length and position, a localized activity name
-  ("music with fastify++" or its translation), a fastify++ logo URL, a pause
-  badge when playback is paused, and buttons linking to the track on Spotify
-  and to the fastify++ releases page on GitHub to the Discord desktop app on
-  this computer, over Discord's local IPC socket. Discord then decides what to
-  show on your profile and to your friends, and fetches the image links
-  (including the logo from jsDelivr, which serves this repository's assets);
-  nothing goes to a fastify++ server. The card updates when the interface
-  language changes. Set `FASTIFYPP_DISCORD_RPC=0` before starting the app to
-  turn this off, or `FASTIFYPP_DISCORD_CLIENT_ID` to use your own Discord
-  application.
+- **Discord, only when you turn it on.** Discord Rich Presence is off by
+  default and is enabled in Settings. While it is on, signed in, and Discord is
+  running, fastify++ sends the playing song's title, artists, album, cover URL,
+  length and position, a localized activity name ("music with fastify++" or its
+  translation), a pause badge when playback is paused, and buttons linking to
+  the track on Spotify and to the fastify++ releases page on GitHub to the
+  Discord desktop app on this computer, over Discord's local IPC socket.
+  Discord then decides what to show on your profile and to your friends, and
+  fetches the cover from Spotify's image servers; nothing goes to a fastify++
+  server. The card updates when the interface language changes. Turn it off in
+  Settings, or set `FASTIFYPP_DISCORD_RPC=0` before starting the app. Set
+  `FASTIFYPP_DISCORD_CLIENT_ID` to use your own Discord application.
 
 Links you open from the app, such as the Winamp Skin Museum or this website,
 open in your browser.

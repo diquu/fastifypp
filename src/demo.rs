@@ -786,6 +786,31 @@ pub fn populate(app: &mut App) {
             app.track_cache.insert(id.clone(), track.clone());
         }
     }
+    #[cfg(any(test, feature = "demo"))]
+    seed_demo_history(app, &tracks);
+}
+
+/// Fills the demo's local play history with about four months of plays so
+/// History and Statistics have something to show in captures and UI reviews.
+#[cfg(any(test, feature = "demo"))]
+fn seed_demo_history(app: &mut App, tracks: &[Track]) {
+    let now = jiff::Timestamp::now();
+    for day in (0..=120i64).rev() {
+        if day % 9 == 0 {
+            continue;
+        }
+        let count = (day * 5 + 2) % 6 + 1;
+        for slot in (0..count).rev() {
+            let Ok(at) = now.checked_sub(jiff::SignedDuration::from_hours(day * 24 + slot * 2 + 1))
+            else {
+                continue;
+            };
+            let index = (day as usize * 3 + slot as usize * 7) % tracks.len();
+            app.plays.record(tracks[index].clone(), at);
+        }
+    }
+    app.plays.save(&app.dirs.history_file());
+    let _ = app.plays.flush(std::time::Duration::from_secs(2));
 }
 
 #[cfg(feature = "demo")]
@@ -1629,6 +1654,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
             "settings-updates" => {
                 app.winamp.demo_settings_filter = Some("Update automatically".into());
             }
+            // Settings filtered down to the storage rows or the Discord switch.
+            "settings-storage" => {
+                app.open(Page::Settings);
+                app.winamp.demo_settings_filter = Some("Storage".into());
+            }
+            "settings-discord" => {
+                app.open(Page::Settings);
+                app.winamp.demo_settings_filter = Some("Discord".into());
+            }
+            // The command palette, empty and with a query typed.
+            "palette" => {
+                app.palette_open = true;
+                app.palette_query.clear();
+                app.palette_selected = 0;
+            }
+            "palette-filtered" => {
+                app.palette_open = true;
+                app.palette_query = "lyrics".into();
+                app.palette_selected = 0;
+            }
             // The update window of a copy that can't update itself, for
             // each way fastify++ is installed.
             "update-aur" | "update-homebrew" | "update-apt" | "update-copr" | "update-nixos"
@@ -2127,6 +2172,26 @@ mod tests {
         // These frames never advance the clock or take pictures.
         app.reveal_theme_changes = false;
         (ctx, app)
+    }
+
+    #[test]
+    fn demo_history_feeds_history_and_statistics() {
+        let (ctx, mut app) = accessible_app("demo-history");
+        let total = app.plays.total_plays();
+        assert!(total > 100, "seeded plays: {total}");
+        assert!(app.plays.kept_in_memory());
+        let stats = app.stats_for(crate::stats::Period::All);
+        assert_eq!(stats.totals.plays, total as u32);
+        assert!(!stats.tracks.is_empty());
+        let path = app.dirs.history_file();
+        assert!(path.exists(), "history file missing: {}", path.display());
+        assert!(!crate::history::page(&path, 0, 50).is_empty());
+        app.open(Page::History);
+        frame(&ctx, &mut app);
+        app.open(Page::Stats);
+        frame(&ctx, &mut app);
+        app.palette_open = true;
+        frame(&ctx, &mut app);
     }
 
     /// #576: the Library heading never runs under the header's buttons. It
@@ -4446,12 +4511,12 @@ mod tests {
         std::fs::write(app.dirs.art_cache_dir().join("sample"), [0; 13]).unwrap();
         std::fs::write(app.dirs.audio_cache_dir().join("nested/sample"), [0; 27]).unwrap();
         app.plays.record(track(0), jiff::Timestamp::now());
-        let history = serde_json::to_vec(app.plays.plays()).unwrap();
-        let history_size = history.len() as u64;
-        std::fs::write(app.dirs.history_file(), history).unwrap();
+        app.plays.save(&app.dirs.history_file());
+        assert!(app.plays.flush(std::time::Duration::from_secs(10)));
+        let history_size = std::fs::metadata(app.dirs.history_file()).unwrap().len();
         // `art: false` leaves the artwork cache out of the comparison: a demo
         // cover fetched while the audio cache clears can land in it.
-        let wait = |app: &mut App, expected: [Size; 3], art: bool| {
+        let wait = |app: &mut App, expected: [Size; 5], art: bool| {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
             loop {
                 let text = settings_text(&ctx, app, "Storage");
@@ -4469,7 +4534,13 @@ mod tests {
         };
         let text = wait(
             &mut app,
-            [Size::Bytes(13), Size::Bytes(27), Size::Bytes(history_size)],
+            [
+                Size::Bytes(13),
+                Size::Bytes(27),
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(history_size),
+            ],
             true,
         );
         for label in [
@@ -4487,13 +4558,25 @@ mod tests {
         app.apply(Action::ClearArtCache, &ctx);
         wait(
             &mut app,
-            [Size::Bytes(0), Size::Bytes(27), Size::Bytes(history_size)],
+            [
+                Size::Bytes(0),
+                Size::Bytes(27),
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(history_size),
+            ],
             true,
         );
         app.apply(Action::ClearPlayHistory, &ctx);
         wait(
             &mut app,
-            [Size::Bytes(0), Size::Bytes(27), Size::Bytes(2)],
+            [
+                Size::Bytes(0),
+                Size::Bytes(27),
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(0),
+            ],
             true,
         );
         assert!(app.plays.is_empty());
@@ -4512,7 +4595,13 @@ mod tests {
         }
         wait(
             &mut app,
-            [Size::Bytes(0), Size::Bytes(0), Size::Bytes(2)],
+            [
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(0),
+                Size::Bytes(0),
+            ],
             false,
         );
         app.backend.shutdown();
@@ -9243,17 +9332,16 @@ mod tests {
         let (ctx, mut app) = accessible_app("soloist-processing");
         app.settings.soloist_enabled = true;
         app.soloist_audio = true;
-        for title in ["Equalizer"] {
-            let text = settings_text(&ctx, &mut app, title);
-            // Windows can observe the owned process but cannot apply EQ to
-            // its audible output.
-            let supported = title != "Equalizer" || !cfg!(target_os = "windows");
-            assert_eq!(
-                text.iter().filter(|label| *label == title).count() > 1,
-                supported,
-                "{title}: {text:?}"
-            );
-        }
+        let title = "Equalizer";
+        let text = settings_text(&ctx, &mut app, title);
+        // Windows can observe the owned process but cannot apply EQ to
+        // its audible output.
+        let supported = !cfg!(target_os = "windows");
+        assert_eq!(
+            text.iter().filter(|label| *label == title).count() > 1,
+            supported,
+            "{title}: {text:?}"
+        );
         let text = settings_text(&ctx, &mut app, "Normalize volume");
         assert!(
             !text
@@ -9976,6 +10064,7 @@ mod tests {
             Page::Artist("art0".into()),
             Page::Show("sh0".into()),
             Page::Queue,
+            Page::History,
             Page::Stats,
             Page::Settings,
         ];
@@ -9986,6 +10075,9 @@ mod tests {
             }
             assert_eq!(app.page(), &page);
         }
+        app.palette_open = true;
+        frame(&ctx, &mut app);
+        app.palette_open = false;
         app.settings.sidebar_visible = false;
         frame(&ctx, &mut app);
         app.settings.sidebar_visible = true;
@@ -11754,7 +11846,7 @@ mod tests {
         // right under Liked Songs, between what were the first two
         // unpinned playlists.
         let mut dropped = false;
-        for step in 0..40 {
+        for step in 0..60 {
             let pos = egui::pos2(120.0, 100.0 + step as f32 * 10.0);
             egui::DragAndDrop::set_payload(
                 &ctx,

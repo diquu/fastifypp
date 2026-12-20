@@ -105,6 +105,78 @@ fn episode_retained_bytes(episode: &Episode) -> usize {
         + image_retained_bytes(&episode.images)
 }
 
+fn playlist_retained_bytes(playlist: &Playlist) -> usize {
+    std::mem::size_of::<Playlist>()
+        + playlist.id.len()
+        + playlist.name.len()
+        + playlist.uri.len()
+        + playlist.description.as_ref().map(String::len).unwrap_or(0)
+        + image_retained_bytes(&playlist.images)
+        + playlist.owner.id.as_ref().map(String::len).unwrap_or(0)
+        + playlist
+            .owner
+            .display_name
+            .as_ref()
+            .map(String::len)
+            .unwrap_or(0)
+        + playlist.owner.uri.as_ref().map(String::len).unwrap_or(0)
+        + playlist.snapshot_id.as_ref().map(String::len).unwrap_or(0)
+}
+
+fn artist_retained_bytes(artist: &Artist) -> usize {
+    std::mem::size_of::<Artist>()
+        + artist.id.len()
+        + artist.name.len()
+        + artist.uri.len()
+        + image_retained_bytes(&artist.images)
+        + artist.genres.iter().map(String::len).sum::<usize>()
+}
+
+fn show_retained_bytes(show: &Show) -> usize {
+    std::mem::size_of::<Show>()
+        + show.id.len()
+        + show.name.len()
+        + show.uri.len()
+        + show.publisher.len()
+        + show.description.len()
+        + image_retained_bytes(&show.images)
+}
+
+fn playlist_item_retained_bytes(item: &PlaylistItem) -> usize {
+    std::mem::size_of::<PlaylistItem>()
+        + item.added_at.as_ref().map(String::len).unwrap_or(0)
+        + item
+            .added_by
+            .as_ref()
+            .and_then(|user| user.id.as_ref())
+            .map(String::len)
+            .unwrap_or(0)
+        + item.item.as_ref().map(playable_retained_bytes).unwrap_or(0)
+        + item
+            .track
+            .as_ref()
+            .map(playable_retained_bytes)
+            .unwrap_or(0)
+}
+
+/// Heap held by a paged list: its visible items and any saved scroll windows.
+fn paged_retained_bytes<T>(
+    list: &PagedList<T>,
+    item_bytes: impl Fn(&T) -> usize,
+    struct_size: usize,
+) -> usize {
+    let items =
+        list.items.capacity() * struct_size + list.items.iter().map(&item_bytes).sum::<usize>();
+    let windows = list
+        .windows
+        .values()
+        .map(|window| {
+            window.capacity() * struct_size + window.iter().map(&item_bytes).sum::<usize>()
+        })
+        .sum::<usize>();
+    items + windows
+}
+
 /// Every screen the central panel can show.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
@@ -126,6 +198,7 @@ pub enum Page {
     /// seed's URI.
     Radio(String),
     Queue,
+    History,
     Stats,
     Settings,
 }
@@ -148,6 +221,7 @@ impl Page {
             Page::Show(id) => format!("show:{id}"),
             Page::Radio(seed) => format!("radio:{seed}"),
             Page::Queue => "queue".into(),
+            Page::History => "history".into(),
             Page::Stats => "stats".into(),
             Page::Settings => "settings".into(),
         }
@@ -165,6 +239,7 @@ impl Page {
             "podcasts" => Page::Podcasts,
             "episodes" => Page::Episodes,
             "queue" => Page::Queue,
+            "history" => Page::History,
             "stats" => Page::Stats,
             "settings" => Page::Settings,
             other => {
@@ -913,6 +988,46 @@ pub struct PlaylistPage {
     pub snapshot_recheck_at: Option<Instant>,
 }
 
+impl PlaylistPage {
+    /// Heap bytes this cached page keeps alive, for the page-cache budget.
+    pub fn retained_bytes(&self) -> usize {
+        let metadata = self
+            .playlist
+            .get()
+            .map(playlist_retained_bytes)
+            .unwrap_or(0);
+        let pending = self
+            .pending_cache
+            .as_ref()
+            .map(|cache| {
+                cache.items.capacity() * std::mem::size_of::<PlaylistItem>()
+                    + cache
+                        .items
+                        .iter()
+                        .map(playlist_item_retained_bytes)
+                        .sum::<usize>()
+                    + cache.snapshot.len()
+            })
+            .unwrap_or(0);
+        std::mem::size_of::<Self>()
+            + metadata
+            + paged_retained_bytes(
+                &self.items,
+                playlist_item_retained_bytes,
+                std::mem::size_of::<PlaylistItem>(),
+            )
+            + pending
+            + self.filter.capacity()
+            + self.contributors.iter().map(String::len).sum::<usize>()
+            + self.local_additions.iter().map(String::len).sum::<usize>()
+            + self
+                .optimistic_snapshot
+                .as_ref()
+                .map(String::len)
+                .unwrap_or(0)
+    }
+}
+
 /// A contiguous playlist prefix on disk, valid for exactly one snapshot.
 #[derive(Clone, Debug)]
 pub struct PlaylistCache {
@@ -939,6 +1054,19 @@ pub struct AlbumPage {
     pub album: Loadable<Album>,
     pub prerelease: Option<crate::prerelease::Prerelease>,
     pub tracks: PagedList<Track>,
+}
+
+impl AlbumPage {
+    /// Heap bytes this cached page keeps alive, for the page-cache budget.
+    pub fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.album.get().map(album_retained_bytes).unwrap_or(0)
+            + paged_retained_bytes(
+                &self.tracks,
+                track_retained_bytes,
+                std::mem::size_of::<Track>(),
+            )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -996,6 +1124,42 @@ pub struct ArtistPage {
     pub show_all_top: bool,
 }
 
+impl ArtistPage {
+    /// Heap bytes this cached page keeps alive, for the page-cache budget.
+    pub fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.artist.get().map(artist_retained_bytes).unwrap_or(0)
+            + self
+                .top_tracks
+                .get()
+                .map(|tracks| {
+                    tracks.capacity() * std::mem::size_of::<Track>()
+                        + tracks.iter().map(track_retained_bytes).sum::<usize>()
+                })
+                .unwrap_or(0)
+            + self
+                .albums
+                .iter()
+                .map(|(group, list)| {
+                    group.len()
+                        + paged_retained_bytes(
+                            list,
+                            album_retained_bytes,
+                            std::mem::size_of::<Album>(),
+                        )
+                })
+                .sum::<usize>()
+            + self
+                .related
+                .get()
+                .map(|artists| {
+                    artists.capacity() * std::mem::size_of::<Artist>()
+                        + artists.iter().map(artist_retained_bytes).sum::<usize>()
+                })
+                .unwrap_or(0)
+    }
+}
+
 /// A radio page: the songs Spotify mixed for its seed, which are the songs
 /// its Play button plays.
 #[derive(Default)]
@@ -1011,10 +1175,52 @@ pub struct RadioPage {
     pub refreshing: bool,
 }
 
+impl RadioPage {
+    /// Heap bytes this cached page keeps alive, for the page-cache budget.
+    pub fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self
+                .songs
+                .get()
+                .map(|songs| {
+                    songs.capacity() * std::mem::size_of::<Track>()
+                        + songs.iter().map(track_retained_bytes).sum::<usize>()
+                })
+                .unwrap_or(0)
+            + self.name.as_ref().map(String::len).unwrap_or(0)
+            + image_retained_bytes(&self.images)
+    }
+}
+
 #[derive(Default)]
 pub struct ShowPage {
     pub show: Loadable<Show>,
     pub episodes: PagedList<Episode>,
+}
+
+impl ShowPage {
+    /// Heap bytes this cached page keeps alive, for the page-cache budget.
+    pub fn retained_bytes(&self) -> usize {
+        let show = self.show.get();
+        std::mem::size_of::<Self>()
+            + show.map(show_retained_bytes).unwrap_or(0)
+            + show
+                .and_then(|show| show.episodes.as_ref())
+                .map(|episodes| {
+                    episodes.items.capacity() * std::mem::size_of::<Episode>()
+                        + episodes
+                            .items
+                            .iter()
+                            .map(episode_retained_bytes)
+                            .sum::<usize>()
+                })
+                .unwrap_or(0)
+            + paged_retained_bytes(
+                &self.episodes,
+                episode_retained_bytes,
+                std::mem::size_of::<Episode>(),
+            )
+    }
 }
 
 /// A table's sort, chosen by clicking a column heading.
@@ -1135,6 +1341,8 @@ pub enum Dialog {
     PremiumNeeded,
     /// Introduce personal Spotify apps to eligible listeners once.
     PersonalAppIntro,
+    /// Ask before removing every locally recorded play.
+    ConfirmClearPlayHistory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1390,6 +1598,8 @@ pub enum Action {
     SetSearchFilter(SearchFilter),
     SetTopPeriod(TopPeriod),
     FocusSearch,
+    /// Open or close the command palette.
+    ToggleCommandPalette,
     LoadMore(Page),
     LoadWindow {
         page: Page,
@@ -1430,6 +1640,14 @@ pub enum Action {
     FollowLyrics,
     PauseLyricsFollow,
     RetryLyrics,
+    /// Ask the sources for the lyrics again, skipping cached answers.
+    ReloadLyrics,
+    /// Move the playing song's lyrics offset by this many milliseconds.
+    StepLyricsOffset(i32),
+    /// Drop the playing song's own offset and use the shared one again.
+    ResetLyricsOffset,
+    /// Show another of the track's found lyrics versions.
+    PickLyricsVersion(usize),
     /// Render the current lyric line as a share card and copy the PNG to
     /// the clipboard.
     CopyLyricCard,
@@ -1443,6 +1661,8 @@ pub enum Action {
     DownloadUpdate,
     InstallUpdate,
     SettingsChanged,
+    /// Turn Discord Rich Presence sharing on or off.
+    SetDiscordRpc(bool),
     SetTheme(crate::settings::ThemeChoice),
     /// Draw the interface in this language from the next frame on.
     SetLanguage(crate::settings::LanguageChoice),
@@ -1481,8 +1701,14 @@ pub enum Action {
     HideWindow,
     ClearArtCache,
     ClearAudioCache,
+    /// Clear cached LRCLIB and Spotify lyrics files.
+    ClearLyricsCache,
+    /// Clear cached skin preview pictures.
+    ClearSkinPreviews,
     /// Clear local play history.
     ClearPlayHistory,
+    /// Export every locally recorded play as CSV or JSON.
+    ExportPlayHistory(crate::history::ExportFormat),
     /// Open or close the Winamp window.
     ToggleWinampWindow,
     /// The pointer or a key on a view of a Windows Media Player skin.

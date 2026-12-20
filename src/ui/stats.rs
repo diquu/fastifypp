@@ -1,4 +1,5 @@
-//! The Statistics page: local listening totals, a daily chart, and top lists.
+//! The Statistics page: local listening totals, streaks, a yearly heatmap,
+//! a daily chart, and top lists.
 
 use std::sync::Arc;
 
@@ -6,9 +7,9 @@ use egui::{Align2, CornerRadius, Rect, Sense, pos2, vec2};
 
 use crate::api::models::{PlayableItem, pick_image};
 use crate::app::App;
-use crate::i18n::{Locale, gettext, ngettext};
-use crate::model::{Action, Page, RowContext};
-use crate::stats::{self, Period, Stats};
+use crate::i18n::{Locale, gettext, ngettext, pgettext};
+use crate::model::{Action, Dialog, Page, RowContext};
+use crate::stats::{Period, Stats};
 use crate::theme::{self, Icon};
 use crate::util::format_count;
 
@@ -36,6 +37,39 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     );
     ui.add_space(12.0);
 
+    let has_plays = !app.plays.is_empty();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add_enabled_ui(has_plays, |ui| {
+            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export CSV"), false)
+                .clicked()
+            {
+                app.actions
+                    .push(Action::ExportPlayHistory(crate::history::ExportFormat::Csv));
+            }
+            if theme::soft_button(ui, &palette, None, &gettext(locale, "Export JSON"), false)
+                .clicked()
+            {
+                app.actions.push(Action::ExportPlayHistory(
+                    crate::history::ExportFormat::Json,
+                ));
+            }
+            if theme::soft_button(
+                ui,
+                &palette,
+                Some(Icon::Trash),
+                &gettext(locale, "Clear history"),
+                false,
+            )
+            .clicked()
+            {
+                app.actions
+                    .push(Action::ShowDialog(Dialog::ConfirmClearPlayHistory));
+            }
+        });
+    });
+    ui.add_space(12.0);
+
     let period_id = egui::Id::unique("stats-period");
     let mut period = ui
         .data(|data| data.get_temp::<Period>(period_id))
@@ -54,7 +88,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     ui.add_space(12.0);
 
-    if app.plays.is_empty() {
+    if !has_plays {
         widgets::empty_state(
             ui,
             &palette,
@@ -68,9 +102,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
 
-    let now = jiff::Timestamp::now();
-    let stats = stats::compute(app.plays.plays(), period, now, jiff::tz::TimeZone::system());
-    summary(app, ui, &stats);
+    let stats = app.stats_for(period);
+    summary(&palette, locale, ui, &stats);
     ui.add_space(18.0);
     if stats.totals.plays == 0 {
         theme::text(
@@ -88,6 +121,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         );
         ui.add_space(10.0);
     }
+    heatmap(ui, &palette, locale, &stats);
+    ui.add_space(18.0);
     chart(app, ui, &stats);
     ui.add_space(18.0);
 
@@ -119,6 +154,17 @@ fn plural_plays(locale: Locale, count: u32) -> String {
     .replace("{count}", &format_count(u64::from(count)))
 }
 
+fn streak_days(locale: Locale, count: u32) -> String {
+    ngettext(
+        locale,
+        // Translators: Keep {count} exactly as written. It becomes a number of days.
+        "{count} day",
+        "{count} days",
+        count,
+    )
+    .replace("{count}", &format_count(u64::from(count)))
+}
+
 /// `2 hr 13 min` or `45 min` from a listening total.
 fn listening_time(locale: Locale, ms: u64) -> String {
     let minutes = (ms / 60_000).max(u64::from(ms > 0));
@@ -133,9 +179,7 @@ fn listening_time(locale: Locale, ms: u64) -> String {
     }
 }
 
-fn summary(app: &App, ui: &mut egui::Ui, stats: &Stats) {
-    let palette = app.palette;
-    let locale = app.locale;
+fn summary(palette: &crate::theme::Palette, locale: Locale, ui: &mut egui::Ui, stats: &Stats) {
     let cards = [
         (
             gettext(locale, "Listening time").into_owned(),
@@ -153,11 +197,19 @@ fn summary(app: &App, ui: &mut egui::Ui, stats: &Stats) {
             gettext(locale, "Songs").into_owned(),
             format_count(stats.totals.tracks as u64),
         ),
+        (
+            gettext(locale, "Current streak").into_owned(),
+            streak_days(locale, stats.streaks.current),
+        ),
+        (
+            gettext(locale, "Longest streak").into_owned(),
+            streak_days(locale, stats.streaks.longest),
+        ),
     ];
     let available = ui.available_width();
-    let columns = if available >= 660.0 {
-        4
-    } else if available >= 380.0 {
+    let columns = if available >= 820.0 {
+        3
+    } else if available >= 460.0 {
         2
     } else {
         1
@@ -177,7 +229,7 @@ fn summary(app: &App, ui: &mut egui::Ui, stats: &Stats) {
                 let radius = 12;
                 ui.painter()
                     .rect_filled(rect, CornerRadius::same(radius), palette.surface);
-                super::glass::paint_glass_finish(ui.painter(), rect, radius, &palette);
+                super::glass::paint_glass_finish(ui.painter(), rect, radius, palette);
                 crate::bidi::paint_line(
                     &ui.painter().with_clip_rect(rect),
                     rect.left() + 14.0,
@@ -203,6 +255,157 @@ fn summary(app: &App, ui: &mut egui::Ui, stats: &Stats) {
             }
         });
     }
+}
+
+fn month_short(locale: Locale, month: i8) -> std::borrow::Cow<'static, str> {
+    match month {
+        1 => pgettext(locale, "month", "Jan"),
+        2 => pgettext(locale, "month", "Feb"),
+        3 => pgettext(locale, "month", "Mar"),
+        4 => pgettext(locale, "month", "Apr"),
+        5 => pgettext(locale, "month", "May"),
+        6 => pgettext(locale, "month", "Jun"),
+        7 => pgettext(locale, "month", "Jul"),
+        8 => pgettext(locale, "month", "Aug"),
+        9 => pgettext(locale, "month", "Sep"),
+        10 => pgettext(locale, "month", "Oct"),
+        11 => pgettext(locale, "month", "Nov"),
+        12 => pgettext(locale, "month", "Dec"),
+        _ => std::borrow::Cow::Borrowed(""),
+    }
+}
+
+fn heatmap(ui: &mut egui::Ui, palette: &crate::theme::Palette, locale: Locale, stats: &Stats) {
+    theme::section_title(ui, palette, &gettext(locale, "Activity"));
+    ui.add_space(2.0);
+    theme::text(
+        ui,
+        gettext(locale, "Plays per day over the last year."),
+        theme::regular(13.0),
+        palette.secondary,
+    );
+    ui.add_space(6.0);
+    let days = &stats.heatmap;
+    if days.is_empty() {
+        return;
+    }
+    let first_weekday = (days[0].weekday.max(0)) as usize;
+    let columns = (first_weekday + days.len()).div_ceil(7);
+    let max_plays = days.iter().map(|day| day.plays).max().unwrap_or(0).max(1);
+    let width = ui.available_width();
+    let padding = 16.0;
+    let gap = 3.0;
+    let cell =
+        ((width - padding * 2.0 - gap * (columns as f32 - 1.0)) / columns as f32).clamp(4.0, 13.0);
+    let grid_width = columns as f32 * cell + (columns as f32 - 1.0) * gap;
+    let rows = 7.0_f32;
+    let grid_height = rows * cell + (rows - 1.0) * gap;
+    let label_band = 16.0;
+    let legend_band = 20.0;
+    let height = padding * 2.0 + label_band + grid_height + legend_band;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let label = gettext(locale, "Activity: plays per day over the last year.");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label.clone()));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(12), palette.surface);
+    super::glass::paint_glass_finish(painter, rect, 12, palette);
+    let left = rect.left() + padding;
+    let top = rect.top() + padding + label_band;
+    let mut last_label_column: Option<usize> = None;
+    for (index, day) in days.iter().enumerate() {
+        let slot = (day.weekday.max(0) as usize) + index;
+        let column = slot / 7;
+        let row = slot % 7;
+        let x = left + column as f32 * (cell + gap);
+        let y = top + row as f32 * (cell + gap);
+        let cell_rect = Rect::from_min_size(pos2(x, y), vec2(cell, cell));
+        let color = if day.plays == 0 {
+            palette.surface_hover
+        } else {
+            let ratio = day.plays as f32 / max_plays as f32;
+            if ratio > 0.75 {
+                palette.accent
+            } else if ratio > 0.5 {
+                palette.accent.gamma_multiply(0.72)
+            } else if ratio > 0.25 {
+                palette.accent.gamma_multiply(0.5)
+            } else {
+                palette.accent.gamma_multiply(0.3)
+            }
+        };
+        let radius = (cell * 0.24).round().clamp(1.0, 3.0) as u8;
+        painter.rect_filled(cell_rect, CornerRadius::same(radius), color);
+        let hit = ui.interact(
+            cell_rect.expand(gap * 0.5),
+            ui.make_persistent_id(("stats-heat", day.date.as_str())),
+            Sense::hover(),
+        );
+        hit.on_hover_text(format!(
+            "{}: {}",
+            crate::util::format_date(locale, &day.date),
+            plural_plays(locale, day.plays)
+        ));
+        if cell >= 7.0 && day.day <= 7 {
+            let fresh = last_label_column.is_none_or(|last| column >= last + 3);
+            if fresh {
+                painter.text(
+                    pos2(x, rect.top() + padding - 1.0),
+                    Align2::LEFT_TOP,
+                    month_short(locale, day.month),
+                    theme::regular(10.5),
+                    palette.secondary,
+                );
+                last_label_column = Some(column);
+            }
+        }
+    }
+    // Legend: Less [five swatches] More, right-aligned to the grid.
+    let swatch = 10.0;
+    let swatch_gap = 3.0;
+    let legend_y = rect.bottom() - padding - swatch;
+    let legend_mid = legend_y + swatch / 2.0;
+    let more = gettext(locale, "More");
+    let less = gettext(locale, "Less");
+    let right = left + grid_width;
+    let more_galley =
+        painter.layout_no_wrap(more.into_owned(), theme::regular(10.5), palette.secondary);
+    let more_width = more_galley.size().x;
+    painter.galley(
+        pos2(right - more_width, legend_mid - more_galley.size().y / 2.0),
+        more_galley,
+        palette.secondary,
+    );
+    let swatches_width = 5.0 * swatch + 4.0 * swatch_gap;
+    let swatches_left = right - more_width - 6.0 - swatches_width;
+    let colors = [
+        palette.surface_hover,
+        palette.accent.gamma_multiply(0.3),
+        palette.accent.gamma_multiply(0.5),
+        palette.accent.gamma_multiply(0.72),
+        palette.accent,
+    ];
+    for (index, color) in colors.into_iter().enumerate() {
+        let x = swatches_left + index as f32 * (swatch + swatch_gap);
+        painter.rect_filled(
+            Rect::from_min_size(pos2(x, legend_y), vec2(swatch, swatch)),
+            CornerRadius::same(2),
+            color,
+        );
+    }
+    let less_galley =
+        painter.layout_no_wrap(less.into_owned(), theme::regular(10.5), palette.secondary);
+    let less_width = less_galley.size().x;
+    painter.galley(
+        pos2(
+            swatches_left - 6.0 - less_width,
+            legend_mid - less_galley.size().y / 2.0,
+        ),
+        less_galley,
+        palette.secondary,
+    );
 }
 
 fn chart(app: &App, ui: &mut egui::Ui, stats: &Stats) {

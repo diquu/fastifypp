@@ -27,15 +27,15 @@ impl From<io::Result<u64>> for Size {
 /// starting another, so a pre-clear measurement cannot restore old sizes.
 #[derive(Default)]
 pub(crate) struct Usage {
-    pub sizes: [Size; 3],
-    pending: Option<Receiver<[Size; 3]>>,
+    pub sizes: [Size; 5],
+    pending: Option<Receiver<[Size; 5]>>,
     checked: Option<Instant>,
     invalidated: bool,
 }
 
 impl Usage {
     pub fn invalidate(&mut self) {
-        self.sizes = [Size::Checking; 3];
+        self.sizes = [Size::Checking; 5];
         self.checked = None;
         self.invalidated = true;
     }
@@ -55,7 +55,7 @@ impl Usage {
                 Err(TryRecvError::Disconnected) => {
                     self.pending = None;
                     if !self.invalidated {
-                        self.sizes = [Size::Unavailable; 3];
+                        self.sizes = [Size::Unavailable; 5];
                         self.checked = Some(Instant::now());
                     }
                 }
@@ -78,6 +78,8 @@ impl Usage {
                         // Clear artwork removes only files directly in this folder.
                         measure(&dirs.art_cache_dir(), false).into(),
                         measure(&dirs.audio_cache_dir(), true).into(),
+                        measure(&dirs.lyrics_cache_dir(), true).into(),
+                        measure(&dirs.skin_preview_dir(), true).into(),
                         measure(&dirs.history_file(), false).into(),
                     ];
                     let _ = send.send(sizes);
@@ -86,7 +88,7 @@ impl Usage {
                 Ok(_) => self.pending = Some(receive),
                 Err(error) => {
                     log::warn!("could not start storage measurement: {error}");
-                    self.sizes = [Size::Unavailable; 3];
+                    self.sizes = [Size::Unavailable; 5];
                     self.checked = Some(Instant::now());
                 }
             }
@@ -126,6 +128,33 @@ fn measure(path: &Path, recursive: bool) -> io::Result<u64> {
         }
     }
     Ok(total)
+}
+
+/// Removes regular files under a disposable cache folder without following
+/// links, keeping the folder itself so the app can write into it again.
+/// Missing files are skipped. Returns the bytes removed.
+pub(crate) fn clear_cache_directory(root: &Path) -> io::Result<u64> {
+    let mut cleared = 0_u64;
+    let mut paths = vec![root.to_owned()];
+    while let Some(path) = paths.pop() {
+        let metadata = match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path)? {
+                paths.push(entry?.path());
+            }
+        } else if metadata.is_file() {
+            match std::fs::remove_file(&path) {
+                Ok(()) => cleared += metadata.len(),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(cleared)
 }
 
 /// What clearing the audio cache did.
@@ -349,12 +378,12 @@ mod tests {
     fn invalidation_discards_an_answer_from_before_clearing() {
         let (send, receive) = mpsc::channel();
         let mut usage = Usage {
-            sizes: [Size::Bytes(100); 3],
+            sizes: [Size::Bytes(100); 5],
             pending: Some(receive),
             ..Usage::default()
         };
         usage.invalidate();
-        send.send([Size::Bytes(100); 3]).unwrap();
+        send.send([Size::Bytes(100); 5]).unwrap();
         let dir = TestDir::new();
         let dirs = AppDirs {
             config: dir.path().join("config"),
@@ -362,7 +391,7 @@ mod tests {
             cache: dir.path().join("cache"),
         };
         usage.update(&dirs, &egui::Context::default());
-        assert_eq!(usage.sizes, [Size::Checking; 3]);
+        assert_eq!(usage.sizes, [Size::Checking; 5]);
         assert!(usage.pending.is_some());
     }
 
@@ -482,5 +511,22 @@ mod tests {
         );
         assert!(stray.exists());
         assert_eq!(measure(dir.path(), true).unwrap(), 7);
+    }
+
+    #[test]
+    fn clearing_a_cache_directory_keeps_links_and_other_folders() {
+        let dir = TestDir::new();
+        let cache = dir.path().join("lyrics");
+        std::fs::create_dir_all(cache.join("nested")).unwrap();
+        std::fs::write(cache.join("one.json"), [0; 13]).unwrap();
+        std::fs::write(cache.join("nested/two.json"), [0; 27]).unwrap();
+        assert_eq!(clear_cache_directory(&cache).unwrap(), 40);
+        assert!(cache.exists());
+        assert_eq!(measure(&cache, true).unwrap(), 0);
+        assert_eq!(clear_cache_directory(&cache).unwrap(), 0);
+        assert_eq!(
+            clear_cache_directory(&dir.path().join("missing")).unwrap(),
+            0
+        );
     }
 }

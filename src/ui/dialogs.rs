@@ -153,6 +153,48 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                     });
                 }
+                Dialog::ConfirmClearPlayHistory => {
+                    let total = app.plays.total_plays();
+                    theme::text(
+                        ui,
+                        gettext(locale, "Clear play history?"),
+                        theme::bold(20.0),
+                        palette.text,
+                    );
+                    ui.add_space(8.0);
+                    let body = ngettext(
+                        locale,
+                        // Translators: {count} is a formatted number of plays.
+                        "This removes the {count} play recorded on this computer. Statistics, streaks and the History page start over. Exported files are not affected.",
+                        "This removes all {count} plays recorded on this computer. Statistics, streaks and the History page start over. Exported files are not affected.",
+                        u32::try_from(total).unwrap_or(u32::MAX),
+                    )
+                    .replace("{count}", &crate::util::format_count(total));
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(body)
+                                .font(theme::regular(14.0))
+                                .color(palette.secondary),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(20.0);
+                    buttons(ui, |ui| {
+                        if theme::pill_button(
+                            ui,
+                            &palette,
+                            &gettext(locale, "Clear history"),
+                            true,
+                        )
+                        .clicked()
+                        {
+                            app.actions.push(Action::ClearPlayHistory);
+                        }
+                        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+                            app.actions.push(Action::CloseDialog);
+                        }
+                    });
+                }
                 Dialog::Shortcuts => {
                     theme::text(ui, gettext(locale, "Keyboard shortcuts"), theme::bold(20.0), palette.text);
                     ui.add_space(12.0);

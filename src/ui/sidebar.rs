@@ -1059,6 +1059,17 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
     if nav_row(
         ui,
         &palette,
+        Icon::Clock,
+        &gettext(locale, "History"),
+        page == Page::History,
+    )
+    .clicked()
+    {
+        app.actions.push(Action::Open(Page::History));
+    }
+    if nav_row(
+        ui,
+        &palette,
         Icon::TrendingUp,
         &gettext(locale, "Statistics"),
         page == Page::Stats,

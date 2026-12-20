@@ -3,7 +3,20 @@
 use std::time::{Duration, Instant};
 
 /// Minutes offered by the player bar's sleep timer menu.
-pub const PRESETS_MINUTES: [u32; 4] = [15, 30, 45, 60];
+pub const PRESETS_MINUTES: [u32; 8] = [5, 10, 15, 30, 45, 60, 90, 120];
+/// The range a custom sleep timer may be set to, in minutes.
+pub const CUSTOM_MINUTES: std::ops::RangeInclusive<u32> = 1..=1440;
+
+/// A typed custom timer length, from one minute to a whole day. Anything
+/// else, including an empty field or digits past the range, is `None`.
+pub fn parse_custom_minutes(text: &str) -> Option<u32> {
+    let text = text.trim();
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let minutes: u32 = text.parse().ok()?;
+    CUSTOM_MINUTES.contains(&minutes).then_some(minutes)
+}
 /// How long the local volume fades out before playback pauses.
 pub const FADE: Duration = Duration::from_secs(12);
 /// How often the fade advances while it runs.
@@ -99,8 +112,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn presets_are_the_four_common_lengths() {
-        assert_eq!(PRESETS_MINUTES, [15, 30, 45, 60]);
+    fn presets_cover_short_evenings_and_long_nights() {
+        assert_eq!(PRESETS_MINUTES, [5, 10, 15, 30, 45, 60, 90, 120]);
+        for minutes in PRESETS_MINUTES {
+            assert!(CUSTOM_MINUTES.contains(&minutes), "{minutes}");
+        }
+    }
+
+    #[test]
+    fn custom_minutes_are_parsed_only_inside_the_allowed_range() {
+        assert_eq!(parse_custom_minutes("1"), Some(1));
+        assert_eq!(parse_custom_minutes("45"), Some(45));
+        assert_eq!(parse_custom_minutes(" 90 "), Some(90));
+        assert_eq!(parse_custom_minutes("015"), Some(15));
+        assert_eq!(parse_custom_minutes("1440"), Some(1440));
+        assert_eq!(parse_custom_minutes(""), None);
+        assert_eq!(parse_custom_minutes("   "), None);
+        assert_eq!(parse_custom_minutes("0"), None);
+        assert_eq!(parse_custom_minutes("1441"), None);
+        assert_eq!(parse_custom_minutes("-5"), None);
+        assert_eq!(parse_custom_minutes("+5"), None);
+        assert_eq!(parse_custom_minutes("1.5"), None);
+        assert_eq!(parse_custom_minutes("12 min"), None);
+        assert_eq!(parse_custom_minutes("abc"), None);
+        assert_eq!(parse_custom_minutes("99999999999999999999"), None);
     }
 
     #[test]

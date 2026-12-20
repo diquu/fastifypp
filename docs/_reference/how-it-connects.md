@@ -278,7 +278,12 @@ song whose audio does not arrive is skipped as before.
   when a song starts, even when no view on screen is showing it. Linux MPRIS
   carries the Spotify artwork URL for the desktop to resolve and asks for
   nothing extra.
-- Lyrics, in the cache directory, for a month.
+- Lyrics, in the cache directory, for a month. A per-song version choice or
+  a forced reload asks Spotify or LRCLIB again.
+- Play history, appended to `history.jsonl` in the state directory as songs
+  are listened to. History, Statistics, export, and clearing all read or work
+  on that file. It is never uploaded.
+- Skin previews, in the cache directory, drawn again when cleared.
 - Liked Songs metadata, scoped to the verified account, in the cache directory.
   This behavior is available since 0.8.0.
   Cached pages less than 15 minutes old need no repeat request. Older cached
@@ -288,7 +293,8 @@ song whose audio does not arrive is skipped as before.
 - Spotifast has no telemetry, analytics, or hosted service. When the lyrics
   panel is open and neither Spotify nor a local file has lyrics, it sends
   the track's artist, title, album, and length to
-  [lrclib.net](https://lrclib.net). It also checks
+  [lrclib.net](https://lrclib.net), and fetches a track's alternate versions
+  from the same service when you reload or pick one. It also checks
   api.github.com once a day for updates. You can turn off automatic checks in
   Settings, or request one there at any time. On macOS, **Check for Updates**
   is also in the application menu. On a connection the system reports as
@@ -325,6 +331,10 @@ song whose audio does not arrive is skipped as before.
   A Developer ID installation also requires the same signing team and a passing
   macOS security assessment. Apps running from a disk image or an App Translocation
   directory must be moved to a writable installation directory first.
+- Discord Rich Presence is off by default and starts only when enabled in
+  Settings, signed in, and Discord is running. It talks only to the Discord
+  desktop app on this computer over Discord's local IPC socket; see
+  [privacy](/privacy/) for what the card contains.
 
 ## Collection loading and artwork
 

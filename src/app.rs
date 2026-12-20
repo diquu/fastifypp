@@ -366,6 +366,13 @@ enum HeldUpdate {
     Download,
 }
 
+struct StatsCache {
+    revision: u64,
+    period: crate::stats::Period,
+    today: String,
+    stats: crate::stats::Stats,
+}
+
 /// How the application is being started.
 #[derive(Clone, Copy, Debug)]
 pub struct AppOptions {
@@ -455,6 +462,10 @@ pub struct App {
     media_controls: Option<MediaControls>,
     /// Discord's local Rich Presence, when the desktop app is available.
     discord: Option<crate::discord::Presence>,
+    /// When the last opt-in diagnostics memory snapshot was written.
+    diagnostics_at: Option<Instant>,
+    /// The last computed listening statistics, reused until plays or the day change.
+    stats_cache: Option<StatsCache>,
     /// The desktop's light or dark preference, for "Follow system".
     #[cfg(target_os = "linux")]
     pub(crate) system_appearance: Option<crate::appearance::SystemAppearance>,
@@ -778,6 +789,12 @@ pub struct App {
     pending_copy_image: Option<egui::ColorImage>,
     /// The track the lyrics below are for.
     pub lyrics_uri: Option<String>,
+    /// Every version found for the track's lyrics, best first.
+    pub lyrics_versions: Vec<crate::lyrics::Version>,
+    /// Which of `lyrics_versions` is on screen.
+    pub lyrics_version: usize,
+    /// Where the lyrics on screen came from.
+    pub lyrics_source: crate::lyrics::Source,
     /// How many of `LYRICS_RETRIES` this song has used.
     lyrics_retries: usize,
     /// When to ask again for lyrics a busy service didn't answer for.
@@ -792,6 +809,11 @@ pub struct App {
     /// positioned itself at all for this track.
     pub lyrics_line_shown: Option<Option<usize>>,
     pub show_devices: bool,
+    /// Whether the Ctrl+K command palette is open, and what is typed into
+    /// it and highlighted.
+    pub palette_open: bool,
+    pub palette_query: String,
+    pub palette_selected: usize,
     pub toasts: Vec<Toast>,
     toast_serial: u64,
     pub actions: Vec<Action>,
@@ -1240,7 +1262,10 @@ impl App {
         // The legacy password file has no endpoint of its own. Keep the old
         // settings beside it until migration binds that password in the store.
         settings.proxy_password_legacy |= dirs.proxy_secret_file().try_exists().unwrap_or(true);
-        let plays = crate::history::History::load(&dirs.history_file());
+        let mut plays = crate::history::History::load(&dirs.history_file());
+        if plays.needs_save() {
+            plays.save(&dirs.history_file());
+        }
         let tap = crate::vis::AudioTap::new();
         let eq = crate::eq::shared();
         if let Ok(mut shared) = eq.lock() {
@@ -1287,10 +1312,9 @@ impl App {
             .media_controls
             .then(|| MediaControls::start(media_app(), move || wake.wake()));
         // A demo or isolated test run must not put its invented songs on a
-        // real Discord profile.
+        // real Discord profile. Rich Presence is opt-in and off by default.
         #[cfg(not(test))]
-        let discord = options
-            .restore_sign_in
+        let discord = (options.restore_sign_in && settings.discord_rpc)
             .then(crate::discord::Presence::start)
             .flatten();
         #[cfg(test)]
@@ -1355,6 +1379,8 @@ impl App {
             backend,
             media_controls,
             discord,
+            diagnostics_at: None,
+            stats_cache: None,
             #[cfg(target_os = "linux")]
             system_appearance,
             media_art: None,
@@ -1543,12 +1569,18 @@ impl App {
             share_card: Default::default(),
             pending_copy_image: None,
             lyrics_uri: None,
+            lyrics_versions: Vec::new(),
+            lyrics_version: 0,
+            lyrics_source: crate::lyrics::Source::Lrclib,
             lyrics_retries: 0,
             lyrics_retry_at: None,
             lyrics: Loadable::NotLoaded,
             lyrics_following: true,
             lyrics_line_shown: None,
             show_devices: false,
+            palette_open: false,
+            palette_query: String::new(),
+            palette_selected: 0,
             toasts: Vec::new(),
             toast_serial: 0,
             actions: Vec::new(),
@@ -3080,7 +3112,7 @@ impl App {
             return None;
         };
         let position =
-            crate::lyrics::shifted_position(now.position_ms, self.settings.lyrics_offset_ms);
+            crate::lyrics::shifted_position(now.position_ms, self.current_lyrics_offset());
         let line = crate::share_card::current_line(lyrics, position)?;
         Some(crate::share_card::Card {
             line,
@@ -3355,6 +3387,15 @@ impl App {
                     result,
                 } => self.handle_proxy_applied(request, config, result),
                 Event::Error(message) => self.toast_error(message),
+                Event::HistoryExported(result) => match result {
+                    Ok(Some(_)) => self.toast(gettext(self.locale, "Play history exported")),
+                    Ok(None) => {}
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't export the play history: {error}")
+                            .replace("{error}", &error),
+                    ),
+                },
                 Event::Rootlist { result } => match result {
                     Ok(rootlist) => {
                         let account_id = self.user_id().map(str::to_owned).or_else(|| {
@@ -3378,10 +3419,29 @@ impl App {
                 },
                 Event::Lyrics { uri, result } => {
                     if self.lyrics_uri.as_deref() == Some(uri.as_str()) {
-                        self.lyrics = match result {
-                            Ok(found) => Loadable::Loaded(found),
-                            Err(error) => self.lyrics_failed(error, Instant::now()),
-                        };
+                        match result {
+                            Ok(answer) => {
+                                let crate::lyrics::Answer {
+                                    versions,
+                                    selected,
+                                    source,
+                                } = answer;
+                                let selected = if versions.is_empty() {
+                                    0
+                                } else {
+                                    selected.min(versions.len() - 1)
+                                };
+                                let lyrics =
+                                    versions.get(selected).map(|version| version.lyrics.clone());
+                                self.lyrics_source = source;
+                                self.lyrics_version = selected;
+                                self.lyrics_versions = versions;
+                                self.lyrics = Loadable::Loaded(lyrics);
+                            }
+                            Err(error) => {
+                                self.lyrics = self.lyrics_failed(error, Instant::now());
+                            }
+                        }
                     }
                 }
                 Event::PlaylistCache {
@@ -3788,6 +3848,7 @@ impl App {
         match &status {
             AuthStatus::Connected { .. } => {
                 self.sign_in_url = None;
+                self.sync_discord_worker();
                 if self.settings.soloist_enabled {
                     self.soloist_status_at = Instant::now();
                     self.backend.send(Command::Soloist {
@@ -3806,6 +3867,7 @@ impl App {
             }
             AuthStatus::WaitingForBrowser { url } => self.sign_in_url = Some(url.clone()),
             AuthStatus::SignedOut => {
+                self.discord = None;
                 self.soloist_key.clear();
                 self.soloist_device_id = None;
                 self.soloist_status = crate::soloist::Status::Off;
@@ -4107,6 +4169,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::History => {}
             Page::Stats => {}
             Page::Settings => {}
         }
@@ -4260,6 +4323,34 @@ impl App {
             .values()
             .map(TableRowsCache::retained_bytes)
             .sum()
+    }
+
+    /// Heap bytes held by cached playlist, album, artist, show, and radio pages.
+    pub fn page_cache_retained_bytes(&self) -> usize {
+        self.playlist_pages
+            .values()
+            .map(PlaylistPage::retained_bytes)
+            .sum::<usize>()
+            + self
+                .album_pages
+                .values()
+                .map(AlbumPage::retained_bytes)
+                .sum::<usize>()
+            + self
+                .artist_pages
+                .values()
+                .map(ArtistPage::retained_bytes)
+                .sum::<usize>()
+            + self
+                .show_pages
+                .values()
+                .map(ShowPage::retained_bytes)
+                .sum::<usize>()
+            + self
+                .radio_pages
+                .values()
+                .map(RadioPage::retained_bytes)
+                .sum::<usize>()
     }
 
     fn handle_local(&mut self, state: LocalState) {
@@ -4889,13 +4980,65 @@ impl App {
         self.request_lyrics();
     }
 
+    /// The track whose lyrics the offset controls act on.
+    fn lyrics_track_uri(&self) -> Option<String> {
+        self.now_playing()
+            .map(|now| now.uri)
+            .or_else(|| self.lyrics_uri.clone())
+    }
+
+    /// The lyrics offset in force for what is playing, including the song's
+    /// own offset when it has one.
+    pub fn current_lyrics_offset(&self) -> i32 {
+        let uri = self.lyrics_track_uri();
+        self.settings.lyrics_offset_for(uri.as_deref())
+    }
+
+    /// Whether the playing song keeps an offset of its own.
+    pub fn current_track_has_lyrics_offset(&self) -> bool {
+        self.lyrics_track_uri()
+            .is_some_and(|uri| self.settings.has_lyrics_offset(&uri))
+    }
+
+    fn lyrics_query(now: &NowPlaying) -> crate::lyrics::Query {
+        crate::lyrics::Query {
+            artist: now
+                .artists
+                .first()
+                .map(|artist| artist.name.clone())
+                .unwrap_or_default(),
+            title: now.title.clone(),
+            album: now.album_name.clone(),
+            duration_ms: now.duration_ms,
+        }
+    }
+
+    /// The lookup for the track whose lyrics are shown, while it still plays.
+    fn current_lyrics_query(&self) -> Option<crate::lyrics::Query> {
+        let now = self.now_playing()?;
+        (self.lyrics_uri.as_deref() == Some(now.uri.as_str())).then(|| Self::lyrics_query(&now))
+    }
+
     /// Asks for the playing track's lyrics unless they are here or on the
     /// way. Podcasts have no lyrics to ask for.
     pub fn request_lyrics(&mut self) {
+        self.request_lyrics_with(false);
+    }
+
+    /// Asks the sources for the track's lyrics again, skipping the answers
+    /// kept on disk.
+    pub fn reload_lyrics(&mut self) {
+        self.lyrics_retries = 0;
+        self.lyrics_retry_at = None;
+        self.request_lyrics_with(true);
+    }
+
+    fn request_lyrics_with(&mut self, force: bool) {
         let Some(now) = self.now_playing() else {
             return;
         };
-        if self.lyrics_uri.as_deref() == Some(now.uri.as_str())
+        if !force
+            && self.lyrics_uri.as_deref() == Some(now.uri.as_str())
             && !matches!(self.lyrics, Loadable::NotLoaded | Loadable::Failed(_))
         {
             return;
@@ -4907,25 +5050,21 @@ impl App {
         self.lyrics_uri = Some(now.uri.clone());
         self.lyrics_following = true;
         self.lyrics_line_shown = None;
+        self.lyrics_versions.clear();
+        self.lyrics_version = 0;
+        self.lyrics_source = crate::lyrics::Source::Lrclib;
         if now.is_episode || self.offline {
             self.lyrics = Loadable::Loaded(None);
             return;
         }
         self.lyrics = Loadable::Loading;
         let local_file = self.local_file(&now.uri).map(std::path::Path::to_path_buf);
+        let query = Self::lyrics_query(&now);
         self.backend.send(Command::Lyrics(Box::new(LyricsRequest {
             uri: now.uri,
-            query: crate::lyrics::Query {
-                artist: now
-                    .artists
-                    .first()
-                    .map(|artist| artist.name.clone())
-                    .unwrap_or_default(),
-                title: now.title,
-                album: now.album_name,
-                duration_ms: now.duration_ms,
-            },
+            query,
             local_file,
+            force,
         })));
     }
 
@@ -6211,7 +6350,100 @@ impl App {
             *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
             self.control_devices_stale = false;
         }
+        self.sync_discord_worker();
         self.sync_discord_presence();
+        self.log_diagnostics();
+    }
+
+    /// Writes one opt-in diagnostics snapshot at start and then once a minute.
+    fn log_diagnostics(&mut self) {
+        if !crate::diagnostics::enabled() {
+            return;
+        }
+        let now = Instant::now();
+        if self.diagnostics_at.is_some_and(|at| {
+            now.saturating_duration_since(at) < crate::diagnostics::SNAPSHOT_INTERVAL
+        }) {
+            return;
+        }
+        self.diagnostics_at = Some(now);
+        let art_bytes = self.backend.art().held_bytes();
+        let page_bytes = self.page_cache_retained_bytes();
+        let table_bytes: usize = self
+            .table_rows
+            .values()
+            .map(crate::model::TableRowsCache::retained_bytes)
+            .sum();
+        let recent_plays = self.plays.plays().len();
+        let history_plays = self.plays.total_plays();
+        let previews = self.winamp.previews.texture_count();
+        match crate::diagnostics::process_memory() {
+            Some((working_set, virtual_memory)) => log::info!(
+                target: "fastifypp::diagnostics",
+                "memory working_set_mb={:.1} virtual_mb={:.1} history_plays={} recent_plays={} art_cache_mb={:.1} page_cache_mb={:.1} table_cache_mb={:.1} skin_previews={}",
+                working_set as f64 / (1024.0 * 1024.0),
+                virtual_memory as f64 / (1024.0 * 1024.0),
+                history_plays,
+                recent_plays,
+                art_bytes as f64 / (1024.0 * 1024.0),
+                page_bytes as f64 / (1024.0 * 1024.0),
+                table_bytes as f64 / (1024.0 * 1024.0),
+                previews,
+            ),
+            None => log::info!(
+                target: "fastifypp::diagnostics",
+                "memory unavailable history_plays={} recent_plays={} art_cache_bytes={} page_cache_bytes={} table_cache_bytes={} skin_previews={}",
+                history_plays,
+                recent_plays,
+                art_bytes,
+                page_bytes,
+                table_bytes,
+                previews,
+            ),
+        }
+    }
+
+    /// Statistics for `period`, computed from all recorded plays and reused
+    /// until a play is added or cleared, the period changes, or the day rolls
+    /// over. Long histories stream from the JSON Lines log.
+    pub fn stats_for(&mut self, period: crate::stats::Period) -> crate::stats::Stats {
+        let now = jiff::Timestamp::now();
+        let tz = jiff::tz::TimeZone::system();
+        let today = now.to_zoned(tz.clone()).date().to_string();
+        let revision = self.plays.revision();
+        if let Some(cache) = &self.stats_cache
+            && cache.revision == revision
+            && cache.period == period
+            && cache.today == today
+        {
+            return cache.stats.clone();
+        }
+        let stats = if self.plays.kept_in_memory() {
+            crate::stats::compute(self.plays.plays(), period, now, tz)
+        } else {
+            crate::stats::compute_path(&self.dirs.history_file(), period, now, tz)
+        };
+        self.stats_cache = Some(StatsCache {
+            revision,
+            period,
+            today,
+            stats: stats.clone(),
+        });
+        stats
+    }
+
+    /// Starts or stops the Discord Rich Presence worker as the opt-in setting
+    /// and sign-in state require. In tests and demos no worker is ever made.
+    fn sync_discord_worker(&mut self) {
+        #[cfg(not(test))]
+        {
+            let wanted = self.settings.discord_rpc && self.is_connected();
+            if wanted && self.discord.is_none() {
+                self.discord = crate::discord::Presence::start();
+            } else if !wanted && self.discord.is_some() {
+                self.discord = None;
+            }
+        }
     }
 
     /// Mirrors the playing song into Discord's local Rich Presence. Best
@@ -6858,6 +7090,7 @@ impl App {
                     self.refresh_queue(true);
                 }
             }
+            Page::History => {}
             Page::Stats => {}
             Page::Settings => self.refresh_autostart(),
         }
@@ -10831,6 +11064,91 @@ impl App {
             Page::Radio(seed) => self.radio_pages.contains_key(seed),
             _ => true,
         });
+
+        // Count limits alone let a few very large pages hold many megabytes.
+        // Trim the least recently used unprotected pages until the whole page
+        // cache fits its byte budget.
+        const PAGE_CACHE_BUDGET_BYTES: usize = 12 * 1024 * 1024;
+        let mut total = self.page_cache_retained_bytes();
+        if total > PAGE_CACHE_BUDGET_BYTES {
+            enum CachePage {
+                Playlist(String),
+                Album(String),
+                Artist(String),
+                Show(String),
+                Radio(String),
+            }
+            let mut victims: Vec<(Option<Instant>, usize, CachePage)> = Vec::new();
+            for (id, page) in &self.playlist_pages {
+                if !protected_playlists.contains(id) {
+                    victims.push((
+                        self.page_used.get(&Page::Playlist(id.clone())).copied(),
+                        page.retained_bytes(),
+                        CachePage::Playlist(id.clone()),
+                    ));
+                }
+            }
+            for (id, page) in &self.album_pages {
+                if !protected_albums.contains(id) {
+                    victims.push((
+                        self.page_used.get(&Page::Album(id.clone())).copied(),
+                        page.retained_bytes(),
+                        CachePage::Album(id.clone()),
+                    ));
+                }
+            }
+            for (id, page) in &self.artist_pages {
+                if !protected_artists.contains(id) {
+                    victims.push((
+                        self.page_used.get(&Page::Artist(id.clone())).copied(),
+                        page.retained_bytes(),
+                        CachePage::Artist(id.clone()),
+                    ));
+                }
+            }
+            for (id, page) in &self.show_pages {
+                if !protected_shows.contains(id) {
+                    victims.push((
+                        self.page_used.get(&Page::Show(id.clone())).copied(),
+                        page.retained_bytes(),
+                        CachePage::Show(id.clone()),
+                    ));
+                }
+            }
+            for (seed, page) in &self.radio_pages {
+                if !protected_radios.contains(seed) {
+                    victims.push((
+                        self.page_used.get(&Page::Radio(seed.clone())).copied(),
+                        page.retained_bytes(),
+                        CachePage::Radio(seed.clone()),
+                    ));
+                }
+            }
+            victims.sort_by_key(|(used, _, _)| *used);
+            for (_, bytes, victim) in victims {
+                if total <= PAGE_CACHE_BUDGET_BYTES {
+                    break;
+                }
+                let removed = match victim {
+                    CachePage::Playlist(id) => self.playlist_pages.remove(&id).is_some(),
+                    CachePage::Album(id) => self.album_pages.remove(&id).is_some(),
+                    CachePage::Artist(id) => self.artist_pages.remove(&id).is_some(),
+                    CachePage::Show(id) => self.show_pages.remove(&id).is_some(),
+                    CachePage::Radio(seed) => self.radio_pages.remove(&seed).is_some(),
+                };
+                if removed {
+                    total = total.saturating_sub(bytes);
+                }
+            }
+            self.page_used.retain(|page, _| match page {
+                Page::Playlist(id) => self.playlist_pages.contains_key(id),
+                Page::Album(id) => self.album_pages.contains_key(id),
+                Page::Artist(id) => self.artist_pages.contains_key(id),
+                Page::Show(id) => self.show_pages.contains_key(id),
+                Page::Radio(seed) => self.radio_pages.contains_key(seed),
+                _ => true,
+            });
+        }
         if self.track_cache.len() > MAX_TRACK_CACHE {
             let playing = self.now_playing().and_then(|now| now.id);
             let overflow = self.track_cache.len() - MAX_TRACK_CACHE;
@@ -11839,7 +12157,7 @@ impl App {
     }
 
     fn start_sleep_timer(&mut self, minutes: u32) {
-        if minutes == 0 {
+        if !crate::sleep_timer::CUSTOM_MINUTES.contains(&minutes) {
             return;
         }
         self.cancel_sleep_timer();
@@ -14255,6 +14573,16 @@ impl App {
                     self.open(Page::Search);
                 }
             }
+            Action::ToggleCommandPalette => {
+                if self.palette_open {
+                    crate::ui::palette::close(self);
+                } else if self.dialog.is_none() {
+                    self.palette_open = true;
+                    self.palette_query.clear();
+                    self.palette_selected = 0;
+                    self.show_devices = false;
+                }
+            }
             Action::LoadMore(page) => self.load_more(page),
             Action::LoadWindow { page, position } => self.load_window(page, position),
             Action::RetryWindow(page) => self.retry_window(page),
@@ -14414,9 +14742,35 @@ impl App {
                 self.lyrics_line_shown = None;
             }
             Action::PauseLyricsFollow => self.lyrics_following = false,
-            Action::RetryLyrics => {
-                self.lyrics_retries = 0;
-                self.request_lyrics();
+            Action::RetryLyrics | Action::ReloadLyrics => self.reload_lyrics(),
+            Action::StepLyricsOffset(delta) => {
+                if let Some(uri) = self.lyrics_track_uri() {
+                    let limit = crate::settings::LYRICS_OFFSET_LIMIT_MS;
+                    let next = (self.current_lyrics_offset() + delta).clamp(-limit, limit);
+                    if self.settings.set_lyrics_offset(&uri, next) {
+                        self.mark_settings_dirty();
+                    }
+                }
+            }
+            Action::ResetLyricsOffset => {
+                if let Some(uri) = self.lyrics_track_uri()
+                    && self.settings.clear_lyrics_offset(&uri)
+                {
+                    self.mark_settings_dirty();
+                }
+            }
+            Action::PickLyricsVersion(index) => {
+                if index < self.lyrics_versions.len() {
+                    self.lyrics_version = index;
+                    self.lyrics =
+                        Loadable::Loaded(Some(self.lyrics_versions[index].lyrics.clone()));
+                    if let Some(query) = self.current_lyrics_query() {
+                        self.backend.send(Command::RememberLyricsVersion {
+                            query,
+                            selected: index,
+                        });
+                    }
+                }
             }
             Action::CopyLyricCard => {
                 self.share_lyric_card(crate::share_card::Destination::Clipboard);
@@ -14594,6 +14948,12 @@ impl App {
             Action::SettingsChanged => {
                 self.settings_dirty = true;
                 ctx.set_theme(self.theme_preference());
+            }
+            Action::SetDiscordRpc(enabled) => {
+                self.settings.discord_rpc = enabled;
+                self.mark_settings_dirty();
+                self.sync_discord_worker();
+                self.sync_discord_presence();
             }
             Action::SetStartWithComputer(start) => {
                 self.autostart_wanted = Some(start);
@@ -14796,16 +15156,47 @@ impl App {
                 });
             }
             Action::ClearPlayHistory => {
+                if matches!(self.dialog, Some(Dialog::ConfirmClearPlayHistory)) {
+                    self.dialog = None;
+                }
                 self.storage_usage.invalidate();
                 self.plays.clear();
-                self.plays.save(&self.files, &self.dirs.history_file());
+                self.plays.save(&self.dirs.history_file());
                 self.rebuild_recents();
                 self.toast(gettext(self.locale, "Play history cleared"));
+            }
+            Action::ExportPlayHistory(format) => {
+                self.export_play_history(format);
             }
             Action::ClearAudioCache => {
                 if !self.clearing_audio_cache {
                     self.clearing_audio_cache = true;
                     self.backend.send(Command::ClearAudioCache);
+                }
+            }
+            Action::ClearLyricsCache => {
+                self.storage_usage.invalidate();
+                match crate::storage::clear_cache_directory(&self.dirs.lyrics_cache_dir()) {
+                    Ok(_) => self.toast(gettext(self.locale, "Lyrics cache cleared")),
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't clear the lyrics cache: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
+                }
+            }
+            Action::ClearSkinPreviews => {
+                self.storage_usage.invalidate();
+                match crate::storage::clear_cache_directory(&self.dirs.skin_preview_dir()) {
+                    Ok(_) => {
+                        self.winamp.previews.clear();
+                        self.toast(gettext(self.locale, "Skin previews cleared"));
+                    }
+                    Err(error) => self.toast_error(
+                        // Translators: {error} is an error message.
+                        gettext(self.locale, "Couldn't clear skin previews: {error}")
+                            .replace("{error}", &error.to_string()),
+                    ),
                 }
             }
             Action::ClearArtCache => {
@@ -15091,6 +15482,32 @@ impl App {
             public: public
                 .filter(|public| original.is_none_or(|playlist| playlist.public != Some(*public))),
         }
+    }
+
+    /// Opens a save dialog for the full play history and asks the backend to
+    /// stream the chosen format into it.
+    fn export_play_history(&mut self, format: crate::history::ExportFormat) {
+        let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+        let title = match format {
+            crate::history::ExportFormat::Csv => gettext(self.locale, "Export play history as CSV"),
+            crate::history::ExportFormat::Json => {
+                gettext(self.locale, "Export play history as JSON")
+            }
+        };
+        let filter = match format {
+            crate::history::ExportFormat::Csv => gettext(self.locale, "CSV table"),
+            crate::history::ExportFormat::Json => gettext(self.locale, "JSON"),
+        };
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title(title)
+            .set_file_name(format!("fastify++-history-{today}.{}", format.extension()))
+            .add_filter(filter, &[format.extension()])
+            .save_file();
+        self.backend.send(Command::ExportHistory {
+            source: self.dirs.history_file(),
+            format,
+            selected: Box::pin(selected),
+        });
     }
 
     pub fn toast(&mut self, message: impl Into<String>) {
@@ -15602,11 +16019,12 @@ impl App {
             match event {
                 Event::Suspending(ack) | Event::EndingSession(ack) => {
                     self.save_state();
-                    self.plays.save(&self.files, &self.dirs.history_file());
+                    self.plays.save(&self.dirs.history_file());
                     // The system may stop for good after this: the writes
                     // reach the disk before it is told to go ahead, within
                     // the time the system is held for.
                     self.files.flush(SUSPEND_FLUSH_TIMEOUT);
+                    self.plays.flush(SUSPEND_FLUSH_TIMEOUT);
                     ack.done();
                 }
                 Event::Resumed | _ => {}
@@ -15783,7 +16201,7 @@ impl App {
         listening.recorded = true;
         self.plays
             .record(crate::history::played_track(&now), jiff::Timestamp::now());
-        self.plays.save(&self.files, &self.dirs.history_file());
+        self.plays.save(&self.dirs.history_file());
         self.rebuild_recents();
     }
 
@@ -16104,7 +16522,9 @@ impl App {
     /// Waits, for a bounded time, until every handed-over file write is on
     /// the disk. Exit calls it; nothing else should. A timeout is logged.
     pub fn flush_files(&self) -> bool {
-        self.files.flush(fastframe_file::FLUSH_TIMEOUT)
+        let files = self.files.flush(fastframe_file::FLUSH_TIMEOUT);
+        let history = self.plays.flush(fastframe_file::FLUSH_TIMEOUT);
+        files && history
     }
 
     /// Final teardown at real quit.
@@ -18604,6 +19024,104 @@ mod tests {
     }
 
     #[test]
+    fn a_song_keeps_its_own_lyrics_offset_until_reset_to_the_shared_one() {
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:a".into(),
+            ..Default::default()
+        });
+        app.local.playback = Playback::Playing;
+        app.settings.lyrics_offset_ms = 250;
+        assert_eq!(app.current_lyrics_offset(), 250);
+        assert!(!app.current_track_has_lyrics_offset());
+
+        app.apply(Action::StepLyricsOffset(250), &ctx);
+        assert_eq!(app.current_lyrics_offset(), 500);
+        assert!(app.current_track_has_lyrics_offset());
+        assert_eq!(app.settings.lyrics_offset_for(Some("spotify:track:b")), 250);
+        assert!(app.settings_dirty);
+
+        // Moving the shared offset leaves the song's own value alone.
+        app.settings.lyrics_offset_ms = -250;
+        assert_eq!(app.current_lyrics_offset(), 500);
+        app.apply(Action::StepLyricsOffset(250), &ctx);
+        assert_eq!(app.current_lyrics_offset(), 750);
+
+        // Stepping onto the shared value drops the override.
+        app.settings.lyrics_offset_ms = 500;
+        app.apply(Action::StepLyricsOffset(-250), &ctx);
+        assert!(!app.current_track_has_lyrics_offset());
+        assert_eq!(app.current_lyrics_offset(), 500);
+
+        app.apply(Action::StepLyricsOffset(-250), &ctx);
+        assert!(app.current_track_has_lyrics_offset());
+        app.apply(Action::ResetLyricsOffset, &ctx);
+        assert!(!app.current_track_has_lyrics_offset());
+        assert_eq!(app.current_lyrics_offset(), 500);
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn picking_a_version_swaps_the_lyrics_and_reloading_clears_the_list() {
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        app.local.track = Some(crate::player::LocalTrack {
+            uri: "spotify:track:a".into(),
+            ..Default::default()
+        });
+        app.local.playback = Playback::Playing;
+        app.lyrics_uri = Some("spotify:track:a".into());
+        let synced = crate::lyrics::Lyrics {
+            lines: vec![crate::lyrics::Line {
+                at_ms: Some(1_000),
+                text: "first".into(),
+            }],
+            synced: true,
+            instrumental: false,
+        };
+        let plain = crate::lyrics::Lyrics {
+            lines: vec![crate::lyrics::Line {
+                at_ms: None,
+                text: "second".into(),
+            }],
+            synced: false,
+            instrumental: false,
+        };
+        app.lyrics_source = crate::lyrics::Source::Lrclib;
+        app.lyrics_versions = vec![
+            crate::lyrics::Version {
+                lyrics: synced.clone(),
+                duration_secs: 120,
+                album: "Album".into(),
+            },
+            crate::lyrics::Version {
+                lyrics: plain.clone(),
+                duration_secs: 121,
+                album: String::new(),
+            },
+        ];
+        app.lyrics_version = 0;
+        app.lyrics = Loadable::Loaded(Some(synced));
+
+        app.apply(Action::PickLyricsVersion(1), &ctx);
+        assert_eq!(app.lyrics_version, 1);
+        assert_eq!(app.lyrics, Loadable::Loaded(Some(plain)));
+        assert!(!app.current_track_has_lyrics_offset());
+
+        // An index past the list is ignored.
+        app.apply(Action::PickLyricsVersion(9), &ctx);
+        assert_eq!(app.lyrics_version, 1);
+
+        app.settings.lyrics_offset_ms = 250;
+        app.apply(Action::ReloadLyrics, &ctx);
+        assert_eq!(app.lyrics, Loadable::Loading);
+        assert!(app.lyrics_versions.is_empty());
+        assert_eq!(app.lyrics_version, 0);
+        app.backend.shutdown();
+    }
+
+    #[test]
     fn track_change_requests_lyrics_with_fullscreen_queue_open() {
         let mut app = headless_app();
         let ctx = egui::Context::default();
@@ -21069,7 +21587,7 @@ mod tests {
         );
         app.save_state();
         app.flush_files();
-        app.plays.save(&app.files, &app.dirs.history_file());
+        app.plays.save(&app.dirs.history_file());
         assert!(app.flush_files());
         assert_eq!(
             Settings::load(&app.dirs.settings_file()).theme,
@@ -25530,7 +26048,7 @@ mod tests {
         // from: the header shows Pause and the sidebar lights Liked Songs.
         assert_eq!(app.playing_context_uri().as_deref(), Some(liked.as_str()));
         assert_eq!(
-            app.playing_from().map(|from| from.page).flatten(),
+            app.playing_from().and_then(|from| from.page),
             Some(Page::LikedSongs)
         );
 
@@ -30155,6 +30673,109 @@ mod tests {
         );
     }
 
+    #[test]
+    fn page_cache_byte_budget_evicts_the_least_recently_used_large_page() {
+        use crate::api::models::{PlayableItem, PlaylistItem, Track};
+        use crate::model::PagedList;
+        let mut app = headless_app();
+        let big = || {
+            let name = "x".repeat(10 * 1024);
+            let items = (0..820)
+                .map(|i| PlaylistItem {
+                    item: Some(PlayableItem::Track(Track {
+                        uri: format!("spotify:track:{i}"),
+                        name: name.clone(),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>();
+            PlaylistPage {
+                items: PagedList {
+                    items,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        };
+        app.playlist_pages
+            .insert("current".into(), PlaylistPage::default());
+        app.open(Page::Playlist("current".into()));
+        // These arrive after navigation, as pages loaded in the background do.
+        app.playlist_pages.insert("old".into(), big());
+        app.playlist_pages.insert("middle".into(), big());
+        let now = Instant::now();
+        app.page_used
+            .insert(Page::Playlist("old".into()), now - Duration::from_secs(20));
+        app.page_used.insert(
+            Page::Playlist("middle".into()),
+            now - Duration::from_secs(10),
+        );
+        app.page_used.insert(Page::Playlist("current".into()), now);
+        let before = app.page_cache_retained_bytes();
+        assert!(
+            before > 12 * 1024 * 1024,
+            "the fixture exceeds the budget: {before}"
+        );
+        app.evict_stale_pages();
+        let after = app.page_cache_retained_bytes();
+        assert!(
+            after <= 12 * 1024 * 1024,
+            "trimmed under the budget: {after}"
+        );
+        assert!(!app.playlist_pages.contains_key("old"), "oldest goes first");
+        assert!(
+            app.playlist_pages.contains_key("middle"),
+            "the next recent page stays"
+        );
+        assert!(
+            app.playlist_pages.contains_key("current"),
+            "the open page is protected"
+        );
+        assert!(!app.page_used.contains_key(&Page::Playlist("old".into())));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn clearing_lyrics_and_skin_previews_empties_their_folders_and_reports() {
+        let mut app = headless_app();
+        let ctx = egui::Context::default();
+        let lyrics = app.dirs.lyrics_cache_dir();
+        std::fs::create_dir_all(&lyrics).unwrap();
+        std::fs::write(lyrics.join("track.json"), b"{}").unwrap();
+        let previews = app.dirs.skin_preview_dir();
+        std::fs::create_dir_all(&previews).unwrap();
+        std::fs::write(previews.join("skin.png"), b"png").unwrap();
+
+        app.apply(Action::ClearLyricsCache, &ctx);
+        assert!(
+            !lyrics.exists() || std::fs::read_dir(&lyrics).unwrap().next().is_none(),
+            "the lyrics cache folder is emptied"
+        );
+        assert!(
+            app.toasts
+                .last()
+                .is_some_and(|toast| toast.message == "Lyrics cache cleared"),
+            "{:?}",
+            app.toasts
+        );
+
+        app.apply(Action::ClearSkinPreviews, &ctx);
+        assert!(
+            !previews.exists() || std::fs::read_dir(&previews).unwrap().next().is_none(),
+            "the skin preview folder is emptied"
+        );
+        assert_eq!(app.winamp.previews.texture_count(), 0);
+        assert!(
+            app.toasts
+                .last()
+                .is_some_and(|toast| toast.message == "Skin previews cleared"),
+            "{:?}",
+            app.toasts
+        );
+        app.backend.shutdown();
+    }
+
     /// Playing music keeps the saved resume point fresh on its own, so a
     /// session that ends without a goodbye resumes close to where it was.
     #[test]
@@ -34514,6 +35135,7 @@ mod tests {
         let mut app = headless_app();
         app.attach(&ctx);
         crate::demo::populate(&mut app);
+        app.plays = crate::history::History::default();
         app.remote = None;
         app.selected_device = None;
         app.local.connected = false;
@@ -39513,6 +40135,20 @@ mod tests {
         let mut app = local_playing_app("sleep-timer-target");
         app.apply(Action::StartSleepTimer(0), &ctx);
         assert!(app.sleep_timer.is_none());
+        app.apply(Action::StartSleepTimer(1441), &ctx);
+        assert!(app.sleep_timer.is_none(), "past a day is not a timer");
+        app.apply(Action::StartSleepTimer(1), &ctx);
+        assert_eq!(
+            app.sleep_timer.as_ref().map(|state| state.timer.minutes()),
+            Some(1),
+            "one minute is the shortest custom timer"
+        );
+        app.apply(Action::StartSleepTimer(1440), &ctx);
+        assert_eq!(
+            app.sleep_timer.as_ref().map(|state| state.timer.minutes()),
+            Some(1440),
+            "a whole day is the longest"
+        );
         app.apply(Action::StartSleepTimer(15), &ctx);
         let (minutes, remaining) = app.sleep_timer_status().unwrap();
         assert_eq!(minutes, 15);
@@ -39639,7 +40275,7 @@ mod tests {
 
     #[test]
     fn the_share_card_takes_the_sung_line_and_follows_the_lyrics_offset() {
-        let mut app = share_test_app("share-card-line", 30_000);
+        let mut app = share_test_app("share-card-line", 24_000);
         app.lyrics = Loadable::Loaded(Some(share_test_lyrics()));
         let card = app.lyric_card().expect("the track has lyrics");
         assert_eq!(card.line, "The night is cold");
@@ -39647,9 +40283,9 @@ mod tests {
         assert_eq!(card.artist, "M83");
         assert_eq!(card.album, "Hurry Up, We're Dreaming");
 
-        // A positive offset shows lines later, so at 30 s the first line
-        // is still the one being sung at 5 s.
-        app.settings.lyrics_offset_ms = 25_000;
+        // A positive offset shows lines later, so at 24 s the first line
+        // is still the one being sung at 19 s.
+        app.settings.lyrics_offset_ms = crate::settings::LYRICS_OFFSET_LIMIT_MS;
         let card = app.lyric_card().expect("the track still has lyrics");
         assert_eq!(card.line, "Hold on");
 

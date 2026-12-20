@@ -841,6 +841,14 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    /// Stream the play history into the file picked in the save dialog, as
+    /// CSV or JSON, off the UI thread.
+    ExportHistory {
+        source: std::path::PathBuf,
+        format: crate::history::ExportFormat,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Find the songs in the local files folder, off the UI thread, as the
     /// player does when it starts.
     ScanLocalFiles(std::path::PathBuf),
@@ -959,6 +967,11 @@ pub enum Command {
     },
     /// The words of a track, from LRCLIB.
     Lyrics(Box<LyricsRequest>),
+    /// Remember which lyrics version was chosen for a track.
+    RememberLyricsVersion {
+        query: crate::lyrics::Query,
+        selected: usize,
+    },
     /// The account's playlist tree, folders and all, from the session.
     Rootlist,
     /// Internal: a rootlist read completed for this signed-in session.
@@ -1083,6 +1096,8 @@ pub struct LyricsRequest {
     /// The local file a `spotify:local:` track plays from, whose own
     /// lyrics come before LRCLIB's.
     pub local_file: Option<std::path::PathBuf>,
+    /// Skip the caches kept on disk and ask the sources again.
+    pub force: bool,
 }
 
 pub enum Event {
@@ -1173,10 +1188,10 @@ pub enum Event {
         manual: bool,
         result: Result<Option<crate::updates::Release>, String>,
     },
-    /// Track lyrics, or `None` when unavailable.
+    /// Track lyrics, every version found and the one chosen.
     Lyrics {
         uri: String,
-        result: Result<Option<crate::lyrics::Lyrics>, String>,
+        result: Result<crate::lyrics::Answer, String>,
     },
     /// A lyric share card finished rendering, or why it could not be made.
     LyricCardRendered {
@@ -1185,6 +1200,8 @@ pub enum Event {
     },
     /// Where the lyric card was saved; `None` when the dialog was cancelled.
     LyricCardSaved(Result<Option<std::path::PathBuf>, String>),
+    /// Where the play history export was saved; `None` when cancelled.
+    HistoryExported(Result<Option<std::path::PathBuf>, String>),
     /// The account's playlist tree, folders and all, and which of its
     /// playlists take songs from this account.
     Rootlist {
@@ -2640,6 +2657,48 @@ impl Worker {
                         waker.wake();
                     });
                 }
+                Command::ExportHistory {
+                    source,
+                    format,
+                    selected,
+                } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let result = match selected.await {
+                            None => Ok(None),
+                            Some(file) => {
+                                let mut path = file.path().to_path_buf();
+                                if path.extension().is_none() {
+                                    path.set_extension(format.extension());
+                                }
+                                tokio::task::spawn_blocking(move || {
+                                    use std::io::Write as _;
+                                    let write = (|| -> std::io::Result<()> {
+                                        let file = std::fs::File::create(&path)?;
+                                        let mut writer = std::io::BufWriter::new(file);
+                                        match format {
+                                            crate::history::ExportFormat::Csv => {
+                                                crate::history::export_csv(&source, &mut writer)?
+                                            }
+                                            crate::history::ExportFormat::Json => {
+                                                crate::history::export_json(&source, &mut writer)?
+                                            }
+                                        }
+                                        writer.flush()
+                                    })();
+                                    write
+                                        .map(|()| Some(path))
+                                        .map_err(|error| error.to_string())
+                                })
+                                .await
+                                .unwrap_or_else(|_| Err("Couldn't export the play history.".into()))
+                            }
+                        };
+                        let _ = events.send(Event::HistoryExported(result));
+                        waker.wake();
+                    });
+                }
                 Command::Shutdown => break,
                 Command::SignIn {
                     request,
@@ -2994,6 +3053,9 @@ impl Worker {
                     });
                 }
                 Command::Lyrics(request) => self.fetch_lyrics(*request),
+                Command::RememberLyricsVersion { query, selected } => {
+                    self.remember_lyrics_version(query, selected)
+                }
                 Command::Rootlist => self.fetch_rootlist(),
                 Command::RootlistFinished { generation, result } => {
                     self.on_rootlist_finished(generation, result);
@@ -5102,6 +5164,7 @@ impl Worker {
         let waker = self.waker.clone();
         let cache_dir = self.dirs.lyrics_cache_dir();
         let engine = self.engine.clone();
+        let force = request.force;
         tokio::spawn(async move {
             // A local file's own words go first, then Spotify's: they
             // follow the recording exactly. Everything else, a signed-out
@@ -5114,13 +5177,20 @@ impl Worker {
                 None => None,
             };
             let exact = match own {
-                Some(found) => Some(found),
-                None => spotify_lyrics(engine, &request.uri, &cache_dir).await,
+                Some(found) => Some(crate::lyrics::Answer::single(
+                    found,
+                    crate::lyrics::Source::LocalFile,
+                )),
+                None => spotify_lyrics(engine, &request.uri, &cache_dir, force)
+                    .await
+                    .map(|found| {
+                        crate::lyrics::Answer::single(found, crate::lyrics::Source::Spotify)
+                    }),
             };
-            let result = match exact {
-                Some(found) => Ok(Some(found)),
+            let result: Result<crate::lyrics::Answer, String> = match exact {
+                Some(found) => Ok(found),
                 None => match http {
-                    Ok(http) => crate::lyrics::fetch(&http, &cache_dir, &request.query)
+                    Ok(http) => crate::lyrics::fetch(&http, &cache_dir, &request.query, force)
                         .await
                         .map_err(|error| format!("{error:#}")),
                     Err(error) => Err(error),
@@ -5131,6 +5201,15 @@ impl Worker {
                 result,
             });
             waker.wake();
+        });
+    }
+
+    /// Records which stored lyrics version the listener picked for a track,
+    /// so the next play opens on it.
+    fn remember_lyrics_version(&self, query: crate::lyrics::Query, selected: usize) {
+        let cache_dir = self.dirs.lyrics_cache_dir();
+        tokio::task::spawn_blocking(move || {
+            crate::lyrics::remember_selection(&cache_dir, &query, selected);
         });
     }
 
@@ -6837,23 +6916,26 @@ async fn spotify_lyrics(
     engine: Option<Arc<Engine>>,
     uri: &str,
     cache_dir: &std::path::Path,
+    force: bool,
 ) -> Option<crate::lyrics::Lyrics> {
     let id = uri.strip_prefix("spotify:track:")?;
     // Answers from before the request named the cover are kept only for what
     // they found: nearly all their "none"s were the request's doing.
     let path = cache_dir.join(format!("spotify-v2-{id}.json"));
     let before = cache_dir.join(format!("spotify-{id}.json"));
-    if let Some(cached) = crate::lyrics::cached(&path) {
-        return cached;
-    }
-    if let Some(Some(found)) = crate::lyrics::cached(&before) {
-        return Some(found);
+    if !force {
+        if let Some(cached) = crate::lyrics::cached(&path) {
+            return cached;
+        }
+        if let Some(Some(found)) = crate::lyrics::cached(&before) {
+            return Some(found);
+        }
     }
     let found_before = || {
         crate::lyrics::previously_found(&path).or_else(|| crate::lyrics::previously_found(&before))
     };
     let Some(engine) = engine else {
-        return found_before();
+        return if force { None } else { found_before() };
     };
     match engine.lyrics_json(uri).await {
         Ok(json) => {
@@ -6863,7 +6945,9 @@ async fn spotify_lyrics(
         }
         Err(error) => {
             log::debug!("spotify lyrics unavailable: {error:#}");
-            found_before()
+            // A fresh request that could not reach Spotify leaves LRCLIB its
+            // turn instead of presenting old words as the new answer.
+            if force { None } else { found_before() }
         }
     }
 }
@@ -10399,7 +10483,7 @@ mod tests {
             .unwrap();
         assert!(crate::lyrics::cached(&path).is_none());
         assert_eq!(
-            spotify_lyrics(None, "spotify:track:test", &root).await,
+            spotify_lyrics(None, "spotify:track:test", &root, false).await,
             found
         );
         assert!(
@@ -10412,7 +10496,7 @@ mod tests {
                 > Duration::from_secs(60 * 60 * 24 * 30)
         );
         assert!(
-            spotify_lyrics(None, "spotify:track:other", &root)
+            spotify_lyrics(None, "spotify:track:other", &root, false)
                 .await
                 .is_none()
         );
@@ -10432,7 +10516,7 @@ mod tests {
 
         crate::lyrics::store(&root.join("spotify-kept.json"), &found);
         assert_eq!(
-            spotify_lyrics(None, "spotify:track:kept", &root).await,
+            spotify_lyrics(None, "spotify:track:kept", &root, false).await,
             found
         );
 
@@ -10440,7 +10524,7 @@ mod tests {
         crate::lyrics::store(&old_none, &None);
         assert_eq!(crate::lyrics::cached(&old_none), Some(None), "as it was");
         assert!(
-            spotify_lyrics(None, "spotify:track:gone", &root)
+            spotify_lyrics(None, "spotify:track:gone", &root, false)
                 .await
                 .is_none()
         );

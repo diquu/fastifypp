@@ -240,9 +240,9 @@ fn artwork_background(art: &image::DynamicImage) -> Vec<u8> {
         let vignette = 1.0 - 0.38 * ((nx * nx + ny * ny) / 2.0).min(1.0);
         let keep = 0.46 * vignette;
         let alpha = f32::from(pixel.0[3]) / 255.0;
-        for channel in 0..3 {
-            let source = f32::from(pixel.0[channel]) * alpha + dark[channel] * (1.0 - alpha);
-            let value = source * keep + dark[channel] * (1.0 - keep);
+        for (channel, tone) in dark.iter().copied().enumerate() {
+            let source = f32::from(pixel.0[channel]) * alpha + tone * (1.0 - alpha);
+            let value = source * keep + tone * (1.0 - keep);
             out.push(value.round().clamp(0.0, 255.0) as u8);
         }
         out.push(255);
@@ -348,7 +348,7 @@ fn draw_cover(pixmap: &mut Pixmap, art: &image::DynamicImage) {
 
 fn premultiply(image: image::RgbaImage) -> Vec<u8> {
     let mut bytes = image.into_raw();
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
         pixel[0] = (u16::from(pixel[0]) * alpha / 255) as u8;
         pixel[1] = (u16::from(pixel[1]) * alpha / 255) as u8;
@@ -418,9 +418,11 @@ fn paint_text(pixmap: &mut Pixmap, card: &Card) {
         &wordmark,
         wordmark_x,
         140.0,
-        34.0,
-        700.0,
-        rgba(255, 255, 255, 246),
+        TextStyle {
+            size: 34.0,
+            weight: 700.0,
+            color: rgba(255, 255, 255, 246),
+        },
     );
 
     let album = normalize(&card.album);
@@ -432,9 +434,11 @@ fn paint_text(pixmap: &mut Pixmap, card: &Card) {
             &line,
             INNER_RIGHT - line.width,
             137.0,
-            22.0,
-            400.0,
-            rgba(255, 255, 255, 142),
+            TextStyle {
+                size: 22.0,
+                weight: 400.0,
+                color: rgba(255, 255, 255, 142),
+            },
         );
     }
 
@@ -456,9 +460,11 @@ fn paint_text(pixmap: &mut Pixmap, card: &Card) {
             text,
             CENTER_X,
             baseline,
-            lyric_size,
-            LYRIC_WEIGHT,
-            rgba(255, 255, 255, 255),
+            TextStyle {
+                size: lyric_size,
+                weight: LYRIC_WEIGHT,
+                color: rgba(255, 255, 255, 255),
+            },
         );
     }
 
@@ -470,9 +476,11 @@ fn paint_text(pixmap: &mut Pixmap, card: &Card) {
             &title,
             CENTER_X,
             TITLE_BASELINE,
-            38.0,
-            700.0,
-            rgba(255, 255, 255, 250),
+            TextStyle {
+                size: 38.0,
+                weight: 700.0,
+                color: rgba(255, 255, 255, 250),
+            },
         );
     }
     let artist = normalize(&card.artist);
@@ -483,9 +491,11 @@ fn paint_text(pixmap: &mut Pixmap, card: &Card) {
             &artist,
             CENTER_X,
             ARTIST_BASELINE,
-            28.0,
-            400.0,
-            rgba(255, 255, 255, 192),
+            TextStyle {
+                size: 28.0,
+                weight: 400.0,
+                color: rgba(255, 255, 255, 192),
+            },
         );
     }
 }
@@ -636,6 +646,14 @@ struct ShapedLine {
     width: f32,
 }
 
+/// Size, weight, and colour of one run of card text.
+#[derive(Clone, Copy)]
+struct TextStyle {
+    size: f32,
+    weight: f32,
+    color: Color,
+}
+
 struct FaceSet {
     faces: Vec<Face>,
 }
@@ -769,19 +787,17 @@ impl FaceSet {
         line: &ShapedLine,
         left: f32,
         baseline: f32,
-        size: f32,
-        weight: f32,
-        color: Color,
+        style: TextStyle,
     ) {
         if self.faces.is_empty() {
             return;
         }
-        let coords = inter_coords(&self.faces[0].font, weight);
+        let coords = inter_coords(&self.faces[0].font, style.weight);
         let mut paint = Paint {
             anti_alias: true,
             ..Paint::default()
         };
-        paint.set_color(color);
+        paint.set_color(style.color);
         for glyph in &line.glyphs {
             let face = &self.faces[glyph.face];
             let Some(outline) = face
@@ -791,7 +807,7 @@ impl FaceSet {
             else {
                 continue;
             };
-            let face_size = size * face.scale;
+            let face_size = style.size * face.scale;
             let mut pen = Pen::new(left + glyph.x, baseline - glyph.y);
             let location = if glyph.face == 0 && face.variable {
                 LocationRef::new(&coords)
@@ -820,20 +836,10 @@ impl FaceSet {
         text: &str,
         center_x: f32,
         baseline: f32,
-        size: f32,
-        weight: f32,
-        color: Color,
+        style: TextStyle,
     ) {
-        let line = self.shape_line(text, size, weight);
-        self.draw_line(
-            pixmap,
-            &line,
-            center_x - line.width / 2.0,
-            baseline,
-            size,
-            weight,
-            color,
-        );
+        let line = self.shape_line(text, style.size, style.weight);
+        self.draw_line(pixmap, &line, center_x - line.width / 2.0, baseline, style);
     }
 
     fn vertical_metrics(&self, size: f32, weight: f32) -> (f32, f32) {
@@ -998,7 +1004,14 @@ mod tests {
     fn a_card_is_a_square_png_with_text_on_glass() {
         let rendered = render(&sample(), None).expect("a card renders");
         assert_eq!(rendered.rgba.len(), (SIDE * SIDE * 4) as usize);
-        assert!(rendered.rgba.chunks_exact(4).all(|pixel| pixel[3] == 255));
+        assert!(
+            rendered
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[3] == 255)
+        );
 
         let decoded = image::load_from_memory(&rendered.png).expect("a PNG");
         assert_eq!((decoded.width(), decoded.height()), (SIDE, SIDE));

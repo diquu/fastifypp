@@ -22,7 +22,7 @@ Spotifast follows each platform's conventions. On Linux:
 | Proxy password | System credential store | Clear the password and apply the manual proxy settings |
 | Legacy proxy password | `~/.local/state/spotifast/proxy_password` | Removed after protected migration |
 | Last session | `~/.local/state/spotifast/session.json` | Yes |
-| Play history | `~/.local/state/spotifast/history.json` | Yes |
+| Play history | `~/.local/state/spotifast/history.jsonl` | Yes |
 | Audio cache | `~/.cache/spotifast/audio/` | Always |
 | Artwork cache | `~/.cache/spotifast/art/` | Always |
 | Lyrics cache | `~/.cache/spotifast/lyrics/` | Always |
@@ -47,18 +47,25 @@ Deleting the entry turns it off. Uninstalling Spotifast does not remove the
 Linux or Windows entry; choose **Off** first.
 
 Settings > Storage shows the current file sizes of the artwork cache, audio
-cache and local play history beside their names, in decimal units (1 MB is
-1,000,000 bytes). Sizes are checked in the background while this section is
-visible and refreshed about every five seconds, including after clearing.
-Missing files show 0 B; metadata or directory-traversal errors show Unavailable.
-File contents are not read to measure usage, so a file without read permission
-can still have a size when its metadata is accessible. Artwork counts the files
-its Clear artwork button removes; audio includes nested cache folders.
-Symbolic links are skipped. These are file sizes, so filesystem allocation,
-compression and files still open during playback can affect the disk space
-actually freed. Clear history saves an empty history file rather than deleting
-the file. Sign-in credentials are managed by the system and have no file-size
+cache, lyrics cache, skin previews and local play history beside their names,
+in decimal units (1 MB is 1,000,000 bytes). Sizes are checked in the background
+while this section is visible and refreshed about every five seconds, including
+after clearing. Missing files show 0 B; metadata or directory-traversal errors
+show Unavailable. File contents are not read to measure usage, so a file
+without read permission can still have a size when its metadata is accessible.
+Artwork counts the files its Clear artwork button removes; audio includes
+nested cache folders; lyrics counts fetched lyric files; skin previews counts
+the mini player's generated previews. Symbolic links are skipped. These are
+file sizes, so filesystem allocation, compression and files still open during
+playback can affect the disk space actually freed. Clear history asks for
+confirmation and then saves an empty history file rather than deleting the
+file. Sign-in credentials are managed by the system and have no file-size
 estimate here.
+
+**Clear lyrics** removes fetched lyrics so the next open asks Spotify or
+LRCLIB again; a saved per-song choice or a forced reload does the same for one
+song. **Clear previews** removes generated mini player previews, which are
+drawn again when needed. Neither signs you out or touches the play history.
 
 **Clear audio** removes cached audio in the background, including when signed
 out or audio caching is disabled. It keeps the cache folder, sign-in, volume,
@@ -388,6 +395,8 @@ main fields are:
 | `local_files_folder` | `null` | Folder, with its subfolders, that a playlist's local files play from |
 | `theme` | `system` | Follow the system appearance by default; explicit `dark` and `light` choices remain available |
 | `language` | `system` | Since 0.10.0: the interface language. `system` follows the operating system's preferred languages and falls back to English; a tag such as `es`, `de-DE`, `pt-BR` or `zh-Hant` selects that language. An unknown tag follows the system |
+| `lyrics_offset_ms` | `0` | Shared lyric timing shift in milliseconds, clamped to -5,000 to 5,000. A per-song offset replaces it for that song |
+| `lyrics_offsets` | `{}` | Per-song lyric timing shifts by Spotify URI, at most 4,096 entries, each clamped to -5,000 to 5,000 ms. An offset equal to the shared one is removed. Omitted when empty |
 | `custom_theme` | `null` | Selected JSON filename from the `themes` folder |
 | `custom_theme_cache` | absent | Last accepted custom palette; preserves appearance if its file is missing or invalid |
 | `system_theme_cache` | absent | Last accepted Omarchy palette for Follow system; retained across restarts |
@@ -427,6 +436,7 @@ main fields are:
 | `mac_notch_widget` | `false` | Show interactive Now Playing widget when hovering over the MacBook notch (macOS only) |
 | `mac_show_in_dock` | `true` | macOS only: show Spotifast in the Dock and Cmd+Tab. `false` keeps it in the menu bar only; the menu-bar icon always stays |
 | `check_for_updates` | `true` | Ask GitHub once a day for a newer release |
+| `discord_rpc` | `false` | Share the playing song with the Discord desktop app over its local socket. Off by default; the presence starts only while this is on, you are signed in, and Discord is running |
 | `update_automatically` | `true` | Download a newer release on the same major version in the background and install it at the next start. Replaces `download_updates_automatically` (off by default, downloads only), which is no longer read |
 | `newest_run` | none | The newest version that ran on this computer, so a person who went back to an older one is not updated past it on its own. Kept by the app, not a preference |
 | `web_client_id` | none | The Client ID you got by registering Spotifast, which it signs in with |

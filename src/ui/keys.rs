@@ -13,6 +13,7 @@ pub(super) const fn platform_shortcut<'a>(ctrl: &'a str, cmd: &'a str) -> &'a st
 }
 
 pub(super) const SIDEBAR_SHORTCUT: &str = platform_shortcut("Ctrl+B", "Cmd+B");
+pub(super) const PALETTE_SHORTCUT: &str = platform_shortcut("Ctrl+K", "Cmd+K");
 pub(super) const QUIT_SHORTCUT: &str = platform_shortcut("Ctrl+Q", "Cmd+Q");
 pub(super) const WINAMP_SHORTCUT: &str = platform_shortcut("Ctrl+M", "Cmd+Shift+M");
 
@@ -30,6 +31,18 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             }
         });
         return;
+    }
+    // Ctrl+K opens the command palette, or closes it while it is open. A
+    // palette swallows every other shortcut but its own toggle.
+    let palette_key = ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::K));
+    if app.palette_open {
+        if palette_key {
+            app.actions.push(Action::ToggleCommandPalette);
+        }
+        return;
+    }
+    if palette_key && app.dialog.is_none() {
+        app.actions.push(Action::ToggleCommandPalette);
     }
     // A focused song row still takes Ctrl+arrow and plain shortcuts to
     // control playback; a text field uses those keys for typing and moving
@@ -359,6 +372,7 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             keys(platform_shortcut("Ctrl+,", "Cmd+,")),
             gettext(locale, "Settings"),
         ),
+        (keys(PALETTE_SHORTCUT), gettext(locale, "Command palette")),
         (
             if cfg!(target_os = "macos") {
                 // Translators: Keep the key names. Only the word "or" is translated.
@@ -588,11 +602,19 @@ mod tests {
     #[test]
     fn shortcut_constants_name_the_platform_modifier() {
         let expected = if cfg!(target_os = "macos") {
-            ["Cmd+B", "Cmd+Q", "Cmd+Shift+M"]
+            ["Cmd+B", "Cmd+Q", "Cmd+Shift+M", "Cmd+K"]
         } else {
-            ["Ctrl+B", "Ctrl+Q", "Ctrl+M"]
+            ["Ctrl+B", "Ctrl+Q", "Ctrl+M", "Ctrl+K"]
         };
-        assert_eq!([SIDEBAR_SHORTCUT, QUIT_SHORTCUT, WINAMP_SHORTCUT], expected);
+        assert_eq!(
+            [
+                SIDEBAR_SHORTCUT,
+                QUIT_SHORTCUT,
+                WINAMP_SHORTCUT,
+                PALETTE_SHORTCUT
+            ],
+            expected
+        );
     }
 
     #[test]

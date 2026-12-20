@@ -39,3 +39,7 @@ src/discord.rs
 src/mac_menu.rs
 src/mac_notch.rs
 src/thumbbar.rs
+src/stats.rs
+src/ui/history.rs
+src/ui/palette.rs
+src/ui/stats.rs

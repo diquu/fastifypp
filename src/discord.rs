@@ -17,8 +17,6 @@ use crate::i18n::{Locale, gettext};
 /// application id is not a secret. The activity names itself fastify++, and a
 /// registered application can be chosen with `FASTIFYPP_DISCORD_CLIENT_ID`.
 const DEFAULT_CLIENT_ID: &str = "1301849203378622545";
-/// The fastify++ logo shown on the card as its small image.
-const LOGO_URL: &str = "https://cdn.jsdelivr.net/gh/diquu/fastifypp@main/assets/logo.png";
 /// Where the "Get fastify++" button goes.
 const GET_URL: &str = "https://github.com/diquu/fastifypp/releases/latest";
 const RECONNECT: Duration = Duration::from_secs(5);
@@ -335,7 +333,6 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64, locale: Locale) -> ser
             );
         }
     }
-    assets.insert("small_image".into(), serde_json::json!(LOGO_URL));
     assets.insert(
         "small_text".into(),
         if track.playing {
@@ -368,8 +365,7 @@ fn activity(track: &Track, position_ms: u32, now_ms: i64, locale: Locale) -> ser
     activity
 }
 
-/// Spotify serves the same covers from this host, on the Fastly CDN and
-/// certificate chain the small jsDelivr logo already loads through. Covers
+/// Spotify serves the same covers from this host, on the Fastly CDN. Covers
 /// sent as `i.scdn.co` links reach Discord's media proxy as `mp:external/...`
 /// assets but can come back blank in the client.
 const SPOTIFY_ART_HOST: &str = "image-cdn-fa.spotifycdn.com";
@@ -438,7 +434,8 @@ mod tests {
             "https://example.com/cover.jpg"
         );
         assert_eq!(card["assets"]["large_text"], "Album");
-        assert_eq!(card["assets"]["small_image"], LOGO_URL);
+        assert!(card["assets"].get("small_image").is_none());
+        assert!(!card.to_string().contains("jsdelivr"));
         assert_eq!(card["assets"]["small_text"], "fastify++");
         assert_eq!(card["timestamps"]["start"], 1_699_999_970_000_i64);
         assert_eq!(card["timestamps"]["end"], 1_699_999_970_000_i64 + 180_000);
@@ -482,7 +479,7 @@ mod tests {
         let card = activity(&track, 30_000, 1_700_000_000_000, Locale::English);
         assert!(card.get("timestamps").is_none());
         assert_eq!(card["assets"]["small_text"], "Paused");
-        assert_eq!(card["assets"]["small_image"], LOGO_URL);
+        assert!(card["assets"].get("small_image").is_none());
     }
 
     #[test]

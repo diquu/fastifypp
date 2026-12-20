@@ -2,7 +2,7 @@
 """Write and sign the checksums.txt asset for a fastify++ release.
 
     FASTIFYPP_UPDATE_KEY=/path/to/update-signing-key.hex \
-        python packaging/sign-release.py dist/fastifypp-v0.1.1-....exe
+        python packaging/sign-release.py dist/fastifypp-v0.1.2-....exe
 
 The signing key is a 32-byte Ed25519 seed in hex. It stays outside the
 repository; the matching public key is assets/update-public-key.hex, which is

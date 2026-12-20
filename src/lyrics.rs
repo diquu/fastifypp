@@ -115,6 +115,95 @@ impl Lyrics {
     }
 }
 
+/// Where the words on screen came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    #[default]
+    Lrclib,
+    Spotify,
+    LocalFile,
+}
+
+impl Source {
+    fn is_lrclib(&self) -> bool {
+        *self == Self::Lrclib
+    }
+}
+
+/// One set of words for a track that can be chosen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub lyrics: Lyrics,
+    /// Length the source lists for this recording, in seconds; 0 when unknown.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub duration_secs: u32,
+    /// Album the source files this version under, when it names one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub album: String,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_zero_usize(value: &usize) -> bool {
+    *value == 0
+}
+
+/// Every version found for a track, and the one chosen last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answer {
+    pub versions: Vec<Version>,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub selected: usize,
+    /// Kept out of the cache file when it is LRCLIB, the only source cached
+    /// here; Spotify and local files are cached elsewhere or read directly.
+    #[serde(default, skip_serializing_if = "Source::is_lrclib")]
+    pub source: Source,
+}
+
+impl Answer {
+    /// The one version of a local file or Spotify transcription.
+    pub fn single(lyrics: Lyrics, source: Source) -> Self {
+        Self {
+            versions: vec![Version {
+                lyrics,
+                ..Version::default()
+            }],
+            selected: 0,
+            source,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.versions.is_empty()
+    }
+
+    /// The chosen version, clamped to the versions present.
+    pub fn selected_version(&self) -> Option<&Version> {
+        if self.versions.is_empty() {
+            return None;
+        }
+        self.versions
+            .get(self.selected.min(self.versions.len() - 1))
+    }
+
+    /// The words of the chosen version.
+    pub fn selected_lyrics(&self) -> Option<Lyrics> {
+        self.selected_version()
+            .map(|version| version.lyrics.clone())
+    }
+
+    fn normalize(&mut self) {
+        if self.versions.is_empty() {
+            self.selected = 0;
+        } else {
+            self.selected = self.selected.min(self.versions.len() - 1);
+        }
+    }
+}
+
 /// The playback position used to look up timed lyrics when their offset is
 /// `offset_ms`. Positive offsets delay the lines; negative offsets advance them.
 pub fn shifted_position(position_ms: u32, offset_ms: i32) -> u32 {
@@ -194,42 +283,79 @@ pub fn previously_found(path: &Path) -> Option<Lyrics> {
     read_cache_contents(path).flatten()
 }
 
-/// Fetches lyrics for `query`, using the disk cache when available.
+/// Fetches lyrics for `query`, using the disk cache when available. With
+/// `force`, the cache is skipped and a fresh answer replaces it.
 pub async fn fetch(
     http: &reqwest::Client,
     cache_dir: &Path,
     query: &Query,
-) -> Result<Option<Lyrics>> {
-    fetch_from(http, API, cache_dir, query).await
+    force: bool,
+) -> Result<Answer> {
+    fetch_answer_from(http, API, cache_dir, query, force).await
 }
 
+async fn fetch_answer_from(
+    http: &reqwest::Client,
+    api: &str,
+    cache_dir: &Path,
+    query: &Query,
+    force: bool,
+) -> Result<Answer> {
+    let cache_path = cache_dir.join(format!("{}.json", cache_key(query)));
+    if !force && let Some(cached) = read_fresh_answer(&cache_path) {
+        return Ok(cached);
+    }
+    let result = tokio::time::timeout(LOOKUP_TIMEOUT, lookup_answer(http, api, query))
+        .await
+        .context("lyrics service did not respond in time")
+        .and_then(|result| result);
+    let answer = match result {
+        Ok(answer) => answer,
+        Err(error) => {
+            // A previously found transcription still helps during an outage,
+            // unless a fresh answer was explicitly asked for.
+            if !force
+                && let Some(previous) = read_answer_contents(&cache_path)
+                && previous.selected_lyrics().is_some()
+            {
+                return Ok(previous);
+            }
+            return Err(error);
+        }
+    };
+    write_answer(&cache_path, &answer);
+    Ok(answer)
+}
+
+/// The chosen words alone, for the tests that only need the best answer.
+#[cfg(test)]
 async fn fetch_from(
     http: &reqwest::Client,
     api: &str,
     cache_dir: &Path,
     query: &Query,
 ) -> Result<Option<Lyrics>> {
-    let cache_path = cache_dir.join(format!("{}.json", cache_key(query)));
-    if let Some(cached) = read_cache(&cache_path) {
-        return Ok(cached);
-    }
-    let result = tokio::time::timeout(LOOKUP_TIMEOUT, lookup(http, api, query))
-        .await
-        .context("lyrics service did not respond in time")
-        .and_then(|result| result);
-    let found = match result {
-        Ok(found) => found,
-        Err(error) => return previously_found(&cache_path).map(Some).ok_or(error),
-    };
-    write_cache(&cache_path, &found);
-    Ok(found)
+    let answer = fetch_answer_from(http, api, cache_dir, query, false).await?;
+    Ok(answer.selected_lyrics())
 }
 
+/// Most versions kept for one song's picker.
+const MAX_VERSIONS: usize = 6;
+
+/// The best version alone, kept for the lookup tests.
+#[cfg(test)]
 async fn lookup(http: &reqwest::Client, api: &str, query: &Query) -> Result<Option<Lyrics>> {
+    Ok(lookup_answer(http, api, query).await?.selected_lyrics())
+}
+
+/// Asks LRCLIB for every version that fits what is playing. The exact lookup
+/// supplies the first choice; the search adds other recordings with the same
+/// words when LRCLIB has them.
+async fn lookup_answer(http: &reqwest::Client, api: &str, query: &Query) -> Result<Answer> {
     let title = clean_title(&query.title);
     let artist = clean_artist(&query.artist);
     if title.is_empty() || artist.is_empty() {
-        return Ok(None);
+        return Ok(Answer::default());
     }
     let duration = (query.duration_ms / 1000).to_string();
     let mut exact = vec![
@@ -242,14 +368,15 @@ async fn lookup(http: &reqwest::Client, api: &str, query: &Query) -> Result<Opti
     if query.duration_ms > 0 {
         exact.push(("duration", duration.as_str()));
     }
-    let exact_error = match get_from::<Record>(http, api, "/get", &exact).await {
+    let mut versions = Vec::new();
+    let mut exact_error = None;
+    match get_from::<Record>(http, api, "/get", &exact).await {
         Ok(Some(record)) => {
             if let Some(lyrics) = record.lyrics() {
-                return Ok(Some(lyrics));
+                versions.push(record.into_version(lyrics));
             }
-            None
         }
-        Ok(None) => None,
+        Ok(None) => {}
         Err(error) => {
             // LRCLIB's exact lookup and search can fail independently. A
             // transient exact failure is not proof that search has no lyrics.
@@ -257,10 +384,11 @@ async fn lookup(http: &reqwest::Client, api: &str, query: &Query) -> Result<Opti
                 return Err(error);
             };
             tokio::time::sleep(wait).await;
-            Some(error)
+            exact_error = Some(error);
         }
-    };
-    let candidates = get_from::<Vec<Record>>(
+    }
+    // A failed search never hides an exact answer that was already found.
+    let candidates = match get_from::<Vec<Record>>(
         http,
         api,
         "/search",
@@ -269,13 +397,45 @@ async fn lookup(http: &reqwest::Client, api: &str, query: &Query) -> Result<Opti
             ("track_name", title.as_str()),
         ],
     )
-    .await?
-    .unwrap_or_default();
-    let found = pick(candidates, query).and_then(|record| record.lyrics());
-    match (found, exact_error) {
-        (None, Some(error)) => Err(error),
-        (found, _) => Ok(found),
+    .await
+    {
+        Ok(records) => records.unwrap_or_default(),
+        Err(error) if !versions.is_empty() => {
+            log::debug!("lyrics versions unavailable: {error:#}");
+            Vec::new()
+        }
+        Err(error) => return Err(error),
+    };
+    if !candidates.is_empty() {
+        let mut ranked: Vec<(i64, Record)> = candidates
+            .into_iter()
+            .filter_map(|record| score(&record, query).map(|score| (score, record)))
+            .collect();
+        ranked.sort_by(|(left, _), (right, _)| right.cmp(left));
+        for (_, record) in ranked {
+            if versions.len() >= MAX_VERSIONS {
+                break;
+            }
+            let Some(lyrics) = record.lyrics() else {
+                continue;
+            };
+            let version = record.into_version(lyrics);
+            if versions.iter().any(|held| held.lyrics == version.lyrics) {
+                continue;
+            }
+            versions.push(version);
+        }
     }
+    if versions.is_empty()
+        && let Some(error) = exact_error
+    {
+        return Err(error);
+    }
+    Ok(Answer {
+        versions,
+        selected: 0,
+        source: Source::Lrclib,
+    })
 }
 
 #[derive(Debug)]
@@ -378,6 +538,8 @@ async fn get_from<T: DeserializeOwned>(
 struct Record {
     track_name: String,
     artist_name: String,
+    #[serde(default)]
+    album_name: String,
     duration: Option<f64>,
     instrumental: bool,
     synced_lyrics: Option<String>,
@@ -385,6 +547,20 @@ struct Record {
 }
 
 impl Record {
+    /// What the picker shows about this version, alongside its words.
+    fn into_version(self, lyrics: Lyrics) -> Version {
+        let duration_secs = self
+            .duration
+            .filter(|duration| duration.is_finite() && *duration > 0.0)
+            .map(|duration| duration.round() as u32)
+            .unwrap_or(0);
+        Version {
+            lyrics,
+            duration_secs,
+            album: self.album_name.trim().to_string(),
+        }
+    }
+
     fn synced(&self) -> Option<&str> {
         self.synced_lyrics
             .as_deref()
@@ -456,6 +632,7 @@ fn score(record: &Record, query: &Query) -> Option<i64> {
     Some(score)
 }
 
+#[cfg(test)]
 fn pick(records: Vec<Record>, query: &Query) -> Option<Record> {
     let mut best: Option<(i64, Record)> = None;
     for record in records {
@@ -779,9 +956,35 @@ fn leading_stamp(text: &str) -> Option<(u32, usize)> {
 
 // ---- cache ------------------------------------------------------------------
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 struct Cached {
+    /// The chosen words; written alone by Spotify's cache and by older files.
+    #[serde(default)]
     found: Option<Lyrics>,
+    /// Every version found for the track, when more than one is known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    versions: Vec<Version>,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    selected: usize,
+}
+
+impl Cached {
+    fn answer(self) -> Answer {
+        let mut answer = if self.versions.is_empty() {
+            match self.found {
+                Some(lyrics) => Answer::single(lyrics, Source::Lrclib),
+                None => Answer::default(),
+            }
+        } else {
+            Answer {
+                versions: self.versions,
+                selected: self.selected,
+                source: Source::Lrclib,
+            }
+        };
+        answer.normalize();
+        answer
+    }
 }
 
 fn cache_key(query: &Query) -> String {
@@ -810,15 +1013,74 @@ fn read_cache_contents(path: &Path) -> Option<Option<Lyrics>> {
         .map(|cached| cached.found)
 }
 
+/// The stored answer whatever its age, for picking up an outage.
+fn read_answer_contents(path: &Path) -> Option<Answer> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str::<Cached>(&text)
+        .ok()
+        .map(Cached::answer)
+}
+
+/// The stored answer while it is fresh.
+fn read_fresh_answer(path: &Path) -> Option<Answer> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    if modified.elapsed().unwrap_or(CACHE_LIFETIME) >= CACHE_LIFETIME {
+        return None;
+    }
+    read_answer_contents(path)
+}
+
 fn write_cache(path: &Path, found: &Option<Lyrics>) {
+    write_cached(
+        path,
+        &Cached {
+            found: found.clone(),
+            ..Cached::default()
+        },
+    );
+}
+
+fn write_answer(path: &Path, answer: &Answer) {
+    let mut answer = answer.clone();
+    answer.normalize();
+    write_cached(
+        path,
+        &Cached {
+            found: answer.selected_lyrics(),
+            versions: answer.versions,
+            selected: answer.selected,
+        },
+    );
+}
+
+fn write_cached(path: &Path, cached: &Cached) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    if let Ok(text) = serde_json::to_string(&Cached {
-        found: found.clone(),
-    }) {
+    if let Ok(text) = serde_json::to_string(cached) {
         let _ = std::fs::write(path, text);
     }
+}
+
+/// Remembers which of a track's stored versions was chosen. Does nothing
+/// when the track has no cached list of versions.
+pub fn remember_selection(cache_dir: &Path, query: &Query, selected: usize) {
+    let path = cache_dir.join(format!("{}.json", cache_key(query)));
+    let Some(text) = std::fs::read_to_string(&path).ok() else {
+        return;
+    };
+    let Ok(mut cached) = serde_json::from_str::<Cached>(&text) else {
+        return;
+    };
+    if cached.versions.is_empty() {
+        return;
+    }
+    cached.selected = selected.min(cached.versions.len() - 1);
+    cached.found = cached
+        .versions
+        .get(cached.selected)
+        .map(|version| version.lyrics.clone());
+    write_cached(&path, &cached);
 }
 
 #[cfg(test)]
@@ -1068,6 +1330,7 @@ mod tests {
         Record {
             track_name: track.into(),
             artist_name: artist.into(),
+            album_name: String::new(),
             duration: Some(duration),
             instrumental: false,
             synced_lyrics: synced.then(|| "[00:01.00] a".to_string()),
@@ -1228,5 +1491,181 @@ mod tests {
         assert_eq!(plain.lines.len(), 1);
         let nothing = Record::default();
         assert!(nothing.lyrics().is_none());
+    }
+
+    fn not_found() -> String {
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+    }
+
+    #[tokio::test]
+    async fn search_versions_are_ranked_cached_and_chosen() {
+        let search = answer(
+            r#"[
+                {"trackName":"Song","artistName":"Artist","albumName":"Live","duration":180,"syncedLyrics":"[00:01.00] live line"},
+                {"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:02.00] studio line"},
+                {"trackName":"Song","artistName":"Artist","albumName":"Plain","duration":119,"plainLyrics":"plain line"},
+                {"trackName":"Other","artistName":"Artist","albumName":"X","duration":120,"syncedLyrics":"[00:01.00] other"}
+            ]"#,
+        );
+        let (api, server) = lrclib(vec![not_found(), search]).await;
+        let root =
+            std::env::temp_dir().join(format!("spotifast-lyrics-versions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let http = crate::http::plain_builder().no_proxy().build().unwrap();
+        let query = outage_query();
+        let found = fetch_answer_from(&http, &api, &root, &query, false)
+            .await
+            .unwrap();
+        assert_eq!(server.await.unwrap(), ["/get", "/search"]);
+        assert_eq!(found.source, Source::Lrclib);
+        assert_eq!(found.selected, 0);
+        assert_eq!(
+            found.versions.len(),
+            2,
+            "the far-off live take is ruled out"
+        );
+        assert_eq!(found.versions[0].lyrics.lines[0].text, "studio line");
+        assert_eq!(found.versions[0].album, "Album");
+        assert_eq!(found.versions[0].duration_secs, 120);
+        assert!(found.versions[0].lyrics.synced);
+        assert_eq!(found.versions[1].lyrics.lines[0].text, "plain line");
+        assert!(!found.versions[1].lyrics.synced);
+        assert_eq!(found.versions[1].duration_secs, 119);
+
+        // The answer and every version come back from the cache without a
+        // service to ask.
+        let cached = fetch_answer_from(&http, "http://127.0.0.1:1", &root, &query, false)
+            .await
+            .unwrap();
+        assert_eq!(cached, found);
+
+        // Choosing the other version is remembered and selected next time.
+        remember_selection(&root, &query, 1);
+        let chosen = read_fresh_answer(&root.join(format!("{}.json", cache_key(&query)))).unwrap();
+        assert_eq!(chosen.selected, 1);
+        assert_eq!(
+            chosen.selected_lyrics().unwrap().lines[0].text,
+            "plain line"
+        );
+        let again = fetch_answer_from(&http, "http://127.0.0.1:1", &root, &query, false)
+            .await
+            .unwrap();
+        assert_eq!(again.selected, 1);
+        assert_eq!(again.selected_lyrics().unwrap().lines[0].text, "plain line");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn an_exact_answer_keeps_its_search_alternatives_without_duplicates() {
+        let exact = answer(
+            r#"{"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:01.00] A test line"}"#,
+        );
+        let search = answer(
+            r#"[
+                {"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:01.00] A test line"},
+                {"trackName":"Song","artistName":"Artist","albumName":"Other","duration":121,"syncedLyrics":"[00:01.50] Another take"}
+            ]"#,
+        );
+        let (api, server) = lrclib(vec![exact, search]).await;
+        let http = crate::http::plain_builder().no_proxy().build().unwrap();
+        let found = lookup_answer(&http, &api, &outage_query()).await.unwrap();
+        assert_eq!(server.await.unwrap(), ["/get", "/search"]);
+        assert_eq!(found.versions.len(), 2);
+        assert_eq!(found.versions[0].lyrics.lines[0].text, "A test line");
+        assert_eq!(found.versions[1].lyrics.lines[0].text, "Another take");
+        assert_eq!(found.versions[1].album, "Other");
+        assert_eq!(found.versions[1].duration_secs, 121);
+    }
+
+    #[tokio::test]
+    async fn an_exact_answer_survives_a_failed_search_for_versions() {
+        let exact = answer(
+            r#"{"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:01.00] A test line"}"#,
+        );
+        let (api, server) =
+            lrclib(vec![exact, UNAVAILABLE.to_owned(), UNAVAILABLE.to_owned()]).await;
+        let http = crate::http::plain_builder().no_proxy().build().unwrap();
+        let found = lookup_answer(&http, &api, &outage_query()).await.unwrap();
+        assert_eq!(server.await.unwrap(), ["/get", "/search", "/search"]);
+        assert_eq!(found.versions.len(), 1);
+        assert_eq!(found.versions[0].lyrics.lines[0].text, "A test line");
+    }
+
+    #[tokio::test]
+    async fn a_forced_reload_bypasses_the_cache_and_does_not_hide_a_new_failure() {
+        let old_search = answer(
+            r#"[{"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:01.00] old line"}]"#,
+        );
+        let new_search = answer(
+            r#"[{"trackName":"Song","artistName":"Artist","albumName":"Album","duration":120,"syncedLyrics":"[00:01.00] new line"}]"#,
+        );
+        let root =
+            std::env::temp_dir().join(format!("spotifast-lyrics-force-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let http = crate::http::plain_builder().no_proxy().build().unwrap();
+        let query = outage_query();
+        let (api, server) = lrclib(vec![not_found(), old_search]).await;
+        let first = fetch_answer_from(&http, &api, &root, &query, false)
+            .await
+            .unwrap();
+        server.await.unwrap();
+        assert_eq!(first.versions[0].lyrics.lines[0].text, "old line");
+
+        let (api, server) = lrclib(vec![not_found(), new_search]).await;
+        let second = fetch_answer_from(&http, &api, &root, &query, true)
+            .await
+            .unwrap();
+        assert_eq!(server.await.unwrap(), ["/get", "/search"]);
+        assert_eq!(second.versions[0].lyrics.lines[0].text, "new line");
+        let cached = read_fresh_answer(&root.join(format!("{}.json", cache_key(&query)))).unwrap();
+        assert_eq!(cached.versions[0].lyrics.lines[0].text, "new line");
+
+        // A forced reload that fails reports the failure instead of passing
+        // the old words off as a fresh answer, and leaves them cached.
+        let (api, server) = lrclib(vec![UNAVAILABLE; 4]).await;
+        assert!(
+            fetch_answer_from(&http, &api, &root, &query, true)
+                .await
+                .is_err()
+        );
+        server.await.unwrap();
+        let still = read_fresh_answer(&root.join(format!("{}.json", cache_key(&query)))).unwrap();
+        assert_eq!(still.versions[0].lyrics.lines[0].text, "new line");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn old_cache_files_read_as_one_version_and_selections_clamp() {
+        let root = std::env::temp_dir().join(format!(
+            "spotifast-lyrics-legacy-cache-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let path = root.join("legacy.json");
+        let lyrics = from_text("[00:01.00] A test line").unwrap();
+        write_cache(&path, &Some(lyrics.clone()));
+        let answer = read_fresh_answer(&path).unwrap();
+        assert_eq!(answer.versions.len(), 1);
+        assert_eq!(answer.selected, 0);
+        assert_eq!(answer.versions[0].lyrics, lyrics);
+        assert_eq!(answer.source, Source::Lrclib);
+
+        write_cache(&path, &None);
+        assert!(read_fresh_answer(&path).unwrap().versions.is_empty());
+
+        let mut answer = Answer {
+            versions: vec![
+                Version {
+                    lyrics,
+                    ..Version::default()
+                },
+                Version::default(),
+            ],
+            selected: 99,
+            source: Source::Lrclib,
+        };
+        answer.normalize();
+        assert_eq!(answer.selected, 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -8,6 +8,7 @@ pub(crate) mod devices;
 mod dialogs;
 pub(crate) mod friends;
 pub(crate) mod glass;
+pub mod history;
 pub mod home;
 mod keys;
 pub mod library;
@@ -15,6 +16,7 @@ mod line;
 pub mod login;
 mod lyrics;
 pub mod new_releases;
+pub(super) mod palette;
 pub mod player_bar;
 mod prerelease;
 pub mod queue;
@@ -106,6 +108,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
     dialogs::show(app, ctx);
+    palette::show(app, ctx);
     update::show(app, ctx);
     widgets::drag_ghost(ctx, &app.palette, app.locale);
     toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
@@ -317,7 +320,12 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
             let page = app.page().clone();
             let overview = matches!(
                 page,
-                Page::Home | Page::Search | Page::Queue | Page::Stats | Page::Settings
+                Page::Home
+                    | Page::Search
+                    | Page::Queue
+                    | Page::History
+                    | Page::Stats
+                    | Page::Settings
             );
             // The wash belongs to the page's hero, so it scrolls away with
             // it. The page's offset is known once it has been laid out, so
@@ -386,6 +394,7 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
                                 Page::Show(id) => show::show(app, ui, &id),
                                 Page::Radio(seed) => radio::radio(app, ui, &seed),
                                 Page::Queue => queue::page(app, ui),
+                                Page::History => history::show(app, ui),
                                 Page::Stats => stats::show(app, ui),
                                 Page::Settings => settings::show(app, ui),
                             }

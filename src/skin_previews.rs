@@ -29,9 +29,9 @@ const VERSION: u32 = 2;
 const MAX_TRIES: usize = 3;
 /// The card of the built-in skin, which is no file.
 pub const BUILT_IN: &str = "";
-/// Textures kept: more than fit on the largest screen, and at most 512 KB
-/// each, as a stored preview is 480 pixels at the longest.
-const MAX_TEXTURES: usize = 160;
+/// Textures kept: enough for the visible cards and recent scrolling, and at
+/// most 512 KB each, as a stored preview is 480 pixels at the longest.
+const MAX_TEXTURES: usize = 48;
 /// Textures made in one frame, so that scrolling to many at once stays smooth.
 const UPLOADS_PER_FRAME: usize = 3;
 /// How long drawing carries on after the last card was on screen.
@@ -544,6 +544,15 @@ impl SkinPreviews {
     /// The textures held now.
     pub fn texture_count(&self) -> usize {
         self.textures
+    }
+
+    /// Forgets stored previews after their cache folder was cleared, so the
+    /// next Settings frame starts fresh and draws them again on demand.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.visible.clear();
+        self.textures = 0;
+        self.threads = None;
     }
 
     /// Lets go of the textures, for when the window they belong to is gone.

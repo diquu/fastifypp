@@ -168,10 +168,10 @@ impl AppDirs {
         self.state.join("session.json")
     }
 
-    /// What was played here, which Spotify never hears about and so
-    /// cannot tell us later. See [`crate::history`].
+    /// Every play made here, appended as one JSON object per line. Spotify
+    /// never hears about these. See [`crate::history`].
     pub fn history_file(&self) -> PathBuf {
-        self.state.join("history.json")
+        self.state.join("history.jsonl")
     }
 
     pub fn shared_web_token_file(&self) -> PathBuf {
