@@ -9358,84 +9358,130 @@ mod tests {
     }
 
     /// Rule: the interface zoom control puts minus on the left and plus
-    /// on the right. The setting row's control is right-to-left, which
-    /// used to reverse the two buttons.
+    /// on the right, with Reset zoom after them, and names each control for
+    /// screen readers. The setting row's control column is right-to-left,
+    /// which used to reverse the two buttons.
     #[test]
     fn interface_zoom_puts_minus_on_the_left() {
-        let root =
-            std::env::temp_dir().join(format!("spotifast-zoom-order-test-{}", std::process::id()));
-        let dirs = AppDirs {
-            config: root.join("config"),
-            state: root.join("state"),
-            cache: root.join("cache"),
-        };
-        let ctx = egui::Context::default();
-        let waker = crate::backend::Waker::default();
-        waker.attach(&ctx);
-        let mut app = App::new(
-            &waker,
-            dirs,
-            Settings::default(),
-            AppOptions {
-                media_controls: false,
-                restore_sign_in: false,
-                tray: false,
-                autostart: false,
-            },
-        );
-        app.attach(&ctx);
-        populate(&mut app);
+        use egui::accesskit::Role;
+        let (ctx, mut app) = accessible_app("zoom-order");
         app.settings.zoom = 1.0;
         app.open(Page::Settings);
-
-        let mut placed: Vec<(String, f32, f32)> = Vec::new();
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1280.0, 4000.0),
-            )),
-            ..Default::default()
-        };
-        for _ in 0..2 {
-            placed.clear();
-            let mut output = ctx.run_ui(input.clone(), |ui| app.frame_ui(ui));
-            output.textures_delta.clear();
-            fn walk(shape: &egui::epaint::Shape, placed: &mut Vec<(String, f32, f32)>) {
-                match shape {
-                    egui::epaint::Shape::Text(text) => {
-                        placed.push((text.galley.job.text.clone(), text.pos.x, text.pos.y))
-                    }
-                    egui::epaint::Shape::Vec(shapes) => {
-                        shapes.iter().for_each(|shape| walk(shape, placed))
-                    }
-                    _ => {}
-                }
-            }
-            for clipped in &output.shapes {
-                walk(&clipped.shape, &mut placed);
-            }
-        }
-        let percent = placed
-            .iter()
-            .find(|(text, _, _)| text == "100%")
-            .unwrap_or_else(|| panic!("the zoom percent was never drawn: {placed:?}"));
-        let on_row = |label: &str| -> f32 {
-            placed
+        accessible_frame_height(&ctx, &mut app, vec![], 4000.0);
+        accessible_frame_height(&ctx, &mut app, vec![], 4000.0);
+        let tree = accessible_frame_height(&ctx, &mut app, vec![], 4000.0);
+        let bounds = |label: &str| {
+            tree.nodes
                 .iter()
-                .filter(|(text, _, y)| text == label && (y - percent.2).abs() < 8.0)
-                .min_by(|a, b| (a.1 - percent.1).abs().total_cmp(&(b.1 - percent.1).abs()))
-                .unwrap_or_else(|| panic!("{label} was never drawn next to 100%: {placed:?}"))
-                .1
+                .find(|(_, node)| node.label() == Some(label) && node.role() == Role::Button)
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("{label:?} button is missing"))
         };
-        let minus = on_row("-");
-        let plus = on_row("+");
+        let percent = tree
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                let text = node.value().or_else(|| node.label())?;
+                (text == "100%").then(|| node.bounds()).flatten()
+            })
+            .unwrap_or_else(|| panic!("the zoom percent was never drawn"));
+        let minus = bounds("Zoom out");
+        let plus = bounds("Zoom in");
+        let reset = bounds("Reset zoom");
         assert!(
-            minus < percent.1 && percent.1 < plus,
-            "zoom control should read minus, percent, plus; got - at {minus}, 100% at {}, + at {plus}",
-            percent.1
+            minus.x1 <= percent.x0 && percent.x1 <= plus.x0 && plus.x1 <= reset.x0,
+            "zoom control should read Zoom out, 100%, Zoom in, Reset zoom; got {minus:?}, {percent:?}, {plus:?}, {reset:?}"
         );
         app.backend.shutdown();
-        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The zoom buttons step by ten percent across the same range as the
+    /// keyboard, reset to 100%, and disable Reset zoom at the default.
+    #[test]
+    fn interface_zoom_controls_step_and_reset() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+        let (ctx, mut app) = accessible_app("zoom-controls");
+        app.settings.zoom = 1.0;
+        app.open(Page::Settings);
+        let frame = |ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>| {
+            accessible_frame_height(ctx, app, events, 4000.0)
+        };
+        for _ in 0..3 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        let tree = frame(&ctx, &mut app, vec![]);
+        let reset = accessible_node(&tree, "Reset zoom", Role::Button);
+        let disabled = tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == reset)
+            .is_some_and(|(_, node)| node.is_disabled());
+        assert!(disabled, "Reset zoom is unavailable at 100%");
+
+        let plus = accessible_node(&tree, "Zoom in", Role::Button);
+        frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(plus, AccessibleAction::Click, None)],
+        );
+        assert!(
+            (app.settings.zoom - 1.1).abs() < 0.001,
+            "Zoom in gave {}%",
+            app.settings.zoom * 100.0
+        );
+        let tree = frame(&ctx, &mut app, vec![]);
+        assert!(
+            (ctx.zoom_factor() - 1.1).abs() < 0.001,
+            "the window zoom is {}",
+            ctx.zoom_factor()
+        );
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.value() == Some("110%")),
+            "the row shows 110%"
+        );
+        let reset = accessible_node(&tree, "Reset zoom", Role::Button);
+        assert!(
+            !tree
+                .nodes
+                .iter()
+                .find(|(id, _)| *id == reset)
+                .is_some_and(|(_, node)| node.is_disabled()),
+            "Reset zoom becomes available away from 100%"
+        );
+        frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(reset, AccessibleAction::Click, None)],
+        );
+        assert!((app.settings.zoom - 1.0).abs() < 0.001);
+        frame(&ctx, &mut app, vec![]);
+        assert!((ctx.zoom_factor() - 1.0).abs() < 0.001);
+
+        // Zoom in still steps past the 250% cap the row used to have.
+        app.settings.zoom = 2.5;
+        ctx.set_zoom_factor(2.5);
+        frame(&ctx, &mut app, vec![]);
+        let tree = frame(&ctx, &mut app, vec![]);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.value() == Some("250%")),
+            "the row shows 250%"
+        );
+        let plus = accessible_node(&tree, "Zoom in", Role::Button);
+        frame(
+            &ctx,
+            &mut app,
+            vec![accessible_action(plus, AccessibleAction::Click, None)],
+        );
+        assert!(
+            (app.settings.zoom - 2.6).abs() < 0.001,
+            "Zoom in above 250% gave {}%",
+            app.settings.zoom * 100.0
+        );
+        app.backend.shutdown();
     }
 
     /// The frame rate is a dial with detents: it stops at the rates

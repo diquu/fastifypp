@@ -468,6 +468,8 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `Shift+N` | Play the selected songs next, on this computer |
 | `Ctrl+M` | Mini player |
 | `Ctrl+,` | Settings |
+| `Ctrl+Plus` / `Ctrl+Minus` | Zoom the interface in or out |
+| `Ctrl+0` | Reset the interface zoom |
 | `Ctrl+/` or `?` | All shortcuts |
 | `Ctrl+Q` | Quit |
 
@@ -501,6 +503,17 @@ If another app already owns a shortcut, the rest still work; the dialog marks
 that shortcut **In use by another app** and Settings says some are in use. On
 Linux they need an X11 session; Wayland does not let an app grab keys outside
 its own windows.
+
+## Interface zoom
+
+**Settings > Appearance > Interface zoom** scales the main window from 20% to
+500% in 10% steps. Use its minus and plus buttons, or **Reset zoom** to return
+to 100%; that button is unavailable while the zoom is at 100%. The same steps
+work from the keyboard anywhere in the main window: `Ctrl+Plus` zooms in,
+`Ctrl+Minus` zooms out, and `Ctrl+0` resets. On macOS, `Cmd` replaces `Ctrl`.
+The zoom is saved with your settings and applied when the main window opens.
+The Winamp mini player keeps its own **Skin scale** under **Settings > Mini
+player** instead.
 
 Repeat cycles through off, the whole list, and one song. As in Spotify's own
 apps, choosing another song while one song repeats (Next, Previous, or playing

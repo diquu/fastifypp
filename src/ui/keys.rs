@@ -561,6 +561,17 @@ pub fn shortcuts(locale: Locale) -> Vec<(Cow<'static, str>, Cow<'static, str>)> 
             keys(platform_shortcut("Ctrl+,", "Cmd+,")),
             gettext(locale, "Settings"),
         ),
+        (
+            keys(platform_shortcut(
+                "Ctrl+Plus  /  Ctrl+Minus",
+                "Cmd+Plus  /  Cmd+Minus",
+            )),
+            gettext(locale, "Zoom the interface in or out"),
+        ),
+        (
+            keys(platform_shortcut("Ctrl+0", "Cmd+0")),
+            gettext(locale, "Reset the interface zoom"),
+        ),
         (keys(PALETTE_SHORTCUT), gettext(locale, "Command palette")),
         (
             if cfg!(target_os = "macos") {
@@ -1585,5 +1596,26 @@ mod tests {
 
         app.backend.shutdown();
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shortcut_dialog_lists_the_interface_zoom_keys() {
+        let rows = shortcuts(Locale::English);
+        let (zoom_keys, reset_keys) = if cfg!(target_os = "macos") {
+            ("Cmd+Plus  /  Cmd+Minus", "Cmd+0")
+        } else {
+            ("Ctrl+Plus  /  Ctrl+Minus", "Ctrl+0")
+        };
+        for (keys, description) in [
+            (zoom_keys, "Zoom the interface in or out"),
+            (reset_keys, "Reset the interface zoom"),
+        ] {
+            assert!(
+                rows.iter().any(|(row_keys, row_description)| {
+                    row_keys.as_ref() == keys && row_description.as_ref() == description
+                }),
+                "the keyboard shortcuts dialog is missing {keys:?} for {description:?}"
+            );
+        }
     }
 }

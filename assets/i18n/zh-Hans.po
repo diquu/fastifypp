@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: fastify++\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-20 17:11-0300\n"
+"POT-Creation-Date: 2026-12-20 17:29-0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: fastify++ contributors\n"
 "Language-Team: Simplified Chinese\n"
@@ -36,7 +36,7 @@ msgstr "歌单"
 
 #: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1172
 #: src/app.rs:4666 src/app.rs:29992 src/ui/collection.rs:3829 src/ui/home.rs:93
-#: src/ui/keys.rs:549 src/ui/keys.rs:588 src/ui/winamp/playlist.rs:658
+#: src/ui/keys.rs:549 src/ui/keys.rs:599 src/ui/winamp/playlist.rs:658
 #: src/mac_menu.rs:745 src/ui/palette.rs:153
 msgid "Liked Songs"
 msgstr "已点赞的歌曲"
@@ -137,13 +137,13 @@ msgid "Save view"
 msgstr "保存视图"
 
 #: src/ui/sidebar.rs:1303 src/i18n.rs:269 src/i18n.rs:272 src/ui/keys.rs:545
-#: src/ui/keys.rs:586 src/ui/topbar.rs:257 src/mac_menu.rs:727
+#: src/ui/keys.rs:597 src/ui/topbar.rs:257 src/mac_menu.rs:727
 #: src/ui/palette.rs:135
 msgid "Home"
 msgstr "首页"
 
 #: src/ui/sidebar.rs:1315 src/app.rs:10513 src/app.rs:10539 src/ui/keys.rs:528
-#: src/ui/keys.rs:587 src/mac_menu.rs:736 src/ui/palette.rs:144
+#: src/ui/keys.rs:598 src/mac_menu.rs:736 src/ui/palette.rs:144
 msgid "Search"
 msgstr "搜索"
 
@@ -151,12 +151,12 @@ msgstr "搜索"
 msgid "Listen Later"
 msgstr "稍后收听"
 
-#: src/ui/sidebar.rs:1339 src/ui/keys.rs:589 src/ui/history.rs:27
+#: src/ui/sidebar.rs:1339 src/ui/keys.rs:600 src/ui/history.rs:27
 #: src/ui/palette.rs:171
 msgid "History"
 msgstr "历史"
 
-#: src/ui/sidebar.rs:1351 src/ui/keys.rs:590 src/ui/palette.rs:180
+#: src/ui/sidebar.rs:1351 src/ui/keys.rs:601 src/ui/palette.rs:180
 #: src/ui/stats.rs:27
 msgid "Statistics"
 msgstr "统计"
@@ -423,7 +423,7 @@ msgid "Queue"
 msgstr "播放队列"
 
 #: src/ui/player_bar.rs:888 src/ui/lyrics.rs:1042 src/ui/lyrics.rs:1706
-#: src/ui/settings.rs:1318
+#: src/ui/settings.rs:1335
 msgid "Lyrics"
 msgstr "歌词"
 
@@ -657,7 +657,7 @@ msgid "Couldn't fetch the lyrics: {error}"
 msgstr "无法获取歌词：{error}"
 
 #: src/ui/lyrics.rs:1172 src/ui/lyrics.rs:1558 src/ui/lyrics.rs:1806
-#: src/ui/settings.rs:475 src/ui/settings.rs:776 src/ui/soloist.rs:481
+#: src/ui/settings.rs:492 src/ui/settings.rs:793 src/ui/soloist.rs:481
 #: src/ui/soloist.rs:712 src/ui/soloist.rs:722 src/ui/soloist.rs:766
 #: src/ui/soloist.rs:774 src/ui/soloist.rs:1046
 msgid "Try again"
@@ -751,11 +751,11 @@ msgstr "从播放队列中移除"
 msgid "Save episode"
 msgstr "保存单集"
 
-#: src/ui/widgets.rs:1612 src/ui/keys.rs:581 src/ui/listen_later.rs:392
+#: src/ui/widgets.rs:1612 src/ui/keys.rs:592 src/ui/listen_later.rs:392
 msgid "Move up"
 msgstr "上移"
 
-#: src/ui/widgets.rs:1625 src/ui/keys.rs:580 src/ui/listen_later.rs:371
+#: src/ui/widgets.rs:1625 src/ui/keys.rs:591 src/ui/listen_later.rs:371
 msgid "Move down"
 msgstr "下移"
 
@@ -968,7 +968,7 @@ msgstr "显示或隐藏 fastify++"
 msgid "Open main window"
 msgstr "打开主窗口"
 
-#: src/app.rs:1270 src/app.rs:15635 src/ui/keys.rs:579 src/ui/winamp/mod.rs:855
+#: src/app.rs:1270 src/app.rs:15635 src/ui/keys.rs:590 src/ui/winamp/mod.rs:855
 msgid "Quit"
 msgstr "退出"
 
@@ -992,7 +992,7 @@ msgstr "正在从 Spotify 下载 Soloist…"
 msgid "Verifying Soloist…"
 msgstr "正在验证 Soloist…"
 
-#: src/app.rs:2291 src/ui/settings.rs:472 src/ui/settings.rs:762
+#: src/app.rs:2291 src/ui/settings.rs:489 src/ui/settings.rs:779
 #: src/ui/login.rs:273
 msgid "Connecting to Spotify…"
 msgstr "正在连接 Spotify…"
@@ -1726,7 +1726,7 @@ msgid "Preset name"
 msgstr "预设名称"
 
 #. Translators: a search keyword for saving equalizer presets.
-#: src/ui/settings.rs:101 src/ui/settings.rs:2256
+#: src/ui/settings.rs:101 src/ui/settings.rs:2288
 msgid "Save preset"
 msgstr "保存预设"
 
@@ -1736,78 +1736,78 @@ msgstr "保存预设"
 msgid "Delete “{name}”"
 msgstr "删除“{name}”"
 
-#: src/ui/settings.rs:318
+#: src/ui/settings.rs:335
 msgid "Uncapped"
 msgstr "不限制"
 
-#: src/ui/settings.rs:439
+#: src/ui/settings.rs:456
 msgid ""
 "Play the local files your playlists list from a folder on this computer."
 msgstr "从这台电脑上的文件夹播放播放列表中的本地文件。"
 
 #. Translators: {count} is a number of songs, {folder} a folder on this computer.
-#: src/ui/settings.rs:448
+#: src/ui/settings.rs:465
 #, rust-format
 msgid "{count} song in {folder}"
 msgid_plural "{count} songs in {folder}"
 msgstr[0] "{folder} 中有 {count} 首歌曲"
 
 #. Translators: {folder} is a folder on this computer.
-#: src/ui/settings.rs:455
+#: src/ui/settings.rs:472
 #, rust-format
 msgid "Looking for songs in {folder}…"
 msgstr "正在 {folder} 中查找歌曲…"
 
-#: src/ui/settings.rs:466
+#: src/ui/settings.rs:483
 msgid "Connected"
 msgstr "已连接"
 
-#: src/ui/settings.rs:468 src/ui/settings.rs:757
+#: src/ui/settings.rs:485 src/ui/settings.rs:774
 msgid "Finish authorizing in your browser."
 msgstr "请在浏览器中完成授权。"
 
-#: src/ui/settings.rs:473
+#: src/ui/settings.rs:490
 msgid "Waiting for network…"
 msgstr "正在等待网络…"
 
-#: src/ui/settings.rs:474 src/ui/settings.rs:739
+#: src/ui/settings.rs:491 src/ui/settings.rs:756
 msgid "Authorize"
 msgstr "授权"
 
-#: src/ui/settings.rs:510 src/ui/keys.rs:562 src/ui/keys.rs:591
+#: src/ui/settings.rs:527 src/ui/keys.rs:562 src/ui/keys.rs:602
 #: src/ui/topbar.rs:507 src/ui/topbar.rs:567 src/ui/palette.rs:198
 msgid "Settings"
 msgstr "设置"
 
-#: src/ui/settings.rs:528
+#: src/ui/settings.rs:545
 msgid "Search settings"
 msgstr "搜索设置"
 
-#: src/ui/settings.rs:544
+#: src/ui/settings.rs:561
 msgid "Spotify Soloist"
 msgstr "Spotify Soloist"
 
-#: src/ui/settings.rs:549
+#: src/ui/settings.rs:566
 msgid "Playback lossless setup key download updates"
 msgstr "播放 无损 设置 密钥 下载 更新"
 
-#: src/ui/settings.rs:564
+#: src/ui/settings.rs:581
 msgid "Open folder"
 msgstr "打开文件夹"
 
-#: src/ui/settings.rs:576 src/ui/topbar.rs:428
+#: src/ui/settings.rs:593 src/ui/topbar.rs:428
 msgid "Account"
 msgstr "账户"
 
-#: src/ui/settings.rs:577 src/ui/topbar.rs:525
+#: src/ui/settings.rs:594 src/ui/topbar.rs:525
 msgid "Sign out"
 msgstr "退出登录"
 
-#: src/ui/settings.rs:580
+#: src/ui/settings.rs:597
 msgid "Spotify registration"
 msgstr "Spotify 注册"
 
-#: src/ui/settings.rs:584
+#: src/ui/settings.rs:601
 msgid ""
 "You're still on the shared sign-in fastify++ used before, which Spotify can "
 "stop accepting at any time. Register fastify++ to keep listening."
@@ -1815,223 +1815,223 @@ msgstr ""
 "你仍在使用 fastify++ 以前使用的共享登录，Spotify 随时可能停止接受它。请注册 "
 "fastify++ 以继续收听。"
 
-#: src/ui/settings.rs:589
+#: src/ui/settings.rs:606
 msgid "fastify++ connects with the Client ID you registered with Spotify."
 msgstr "fastify++ 使用你在 Spotify 注册的 Client ID 进行连接。"
 
-#: src/ui/settings.rs:594 src/ui/dialogs.rs:69 src/ui/login.rs:456
+#: src/ui/settings.rs:611 src/ui/dialogs.rs:69 src/ui/login.rs:456
 #: src/ui/mod.rs:452
 msgid "Register fastify++"
 msgstr "注册 fastify++"
 
-#: src/ui/settings.rs:597
+#: src/ui/settings.rs:614
 msgid "It takes about two minutes in Spotify's developer dashboard."
 msgstr "在 Spotify 开发者控制台中大约需要两分钟。"
 
-#: src/ui/settings.rs:602
+#: src/ui/settings.rs:619
 msgid "fastify++ registered"
 msgstr "fastify++ 已注册"
 
-#: src/ui/settings.rs:606
+#: src/ui/settings.rs:623
 msgid ""
 "Supported requests use your Client ID. Other requests use the shared sign-in."
 msgstr "受支持的请求使用你的 Client ID。其他请求使用共享登录。"
 
-#: src/ui/settings.rs:611
+#: src/ui/settings.rs:628
 msgid "fastify++ uses your Client ID for Spotify's Web API."
 msgstr "fastify++ 将你的 Client ID 用于 Spotify 的 Web API。"
 
-#: src/ui/settings.rs:617
+#: src/ui/settings.rs:634
 msgid "Authorize your Client ID"
 msgstr "授权你的 Client ID"
 
-#: src/ui/settings.rs:620
+#: src/ui/settings.rs:637
 msgid "Spotify opens in your browser to verify the account."
 msgstr "Spotify 会在浏览器中打开以验证账户。"
 
-#: src/ui/settings.rs:650
+#: src/ui/settings.rs:667
 msgid "Spotify Free, local playback needs Premium"
 msgstr "Spotify Free，本地播放需要 Premium"
 
 #. Translators: {username} is the Spotify account's user name.
-#: src/ui/settings.rs:664
+#: src/ui/settings.rs:681
 #, rust-format
 msgid "Connected as {username}"
 msgstr "已连接为 {username}"
 
-#: src/ui/settings.rs:697 src/ui/login.rs:386
+#: src/ui/settings.rs:714 src/ui/login.rs:386
 msgid "Client ID"
 msgstr "Client ID"
 
-#: src/ui/settings.rs:727
+#: src/ui/settings.rs:744
 msgid "Setup guide"
 msgstr "设置指南"
 
-#: src/ui/settings.rs:751
+#: src/ui/settings.rs:768
 msgctxt "playback status"
 msgid "Ready"
 msgstr "就绪"
 
-#: src/ui/settings.rs:752
+#: src/ui/settings.rs:769
 msgid "This computer is a Spotify Connect device."
 msgstr "这台电脑是一个 Spotify Connect 设备。"
 
-#: src/ui/settings.rs:756
+#: src/ui/settings.rs:773
 msgctxt "playback status"
 msgid "Setting up"
 msgstr "正在设置"
 
-#: src/ui/settings.rs:761
+#: src/ui/settings.rs:778
 msgctxt "playback status"
 msgid "Connecting"
 msgstr "正在连接"
 
-#: src/ui/settings.rs:766
+#: src/ui/settings.rs:783
 msgctxt "playback status"
 msgid "Waiting for network"
 msgstr "等待网络"
 
-#: src/ui/settings.rs:769
+#: src/ui/settings.rs:786
 msgid "Waiting for network connectivity to resume playback."
 msgstr "正在等待网络连接以继续播放。"
 
-#: src/ui/settings.rs:774
+#: src/ui/settings.rs:791
 msgctxt "playback status"
 msgid "Unavailable"
 msgstr "不可用"
 
-#: src/ui/settings.rs:779
+#: src/ui/settings.rs:796
 msgctxt "playback status"
 msgid "Not set up"
 msgstr "未设置"
 
-#: src/ui/settings.rs:782
+#: src/ui/settings.rs:799
 msgid "Requires Spotify Premium and a one-time browser sign-in."
 msgstr "需要 Spotify Premium，并在浏览器中登录一次。"
 
-#: src/ui/settings.rs:784
+#: src/ui/settings.rs:801
 msgid "Enable playback here"
 msgstr "在此启用播放"
 
-#: src/ui/settings.rs:791
+#: src/ui/settings.rs:808
 msgid "Playback on this computer"
 msgstr "在这台电脑上播放"
 
-#: src/ui/settings.rs:793
+#: src/ui/settings.rs:810
 msgid "Application"
 msgstr "应用程序"
 
-#: src/ui/settings.rs:795 src/ui/soloist.rs:861 src/ui/soloist.rs:970
+#: src/ui/settings.rs:812 src/ui/soloist.rs:861 src/ui/soloist.rs:970
 msgid "Normalize volume"
 msgstr "音量均衡"
 
-#: src/ui/settings.rs:796
+#: src/ui/settings.rs:813
 msgid "Autoplay"
 msgstr "自动播放"
 
-#: src/ui/settings.rs:797
+#: src/ui/settings.rs:814
 msgid "Gapless playback"
 msgstr "无缝播放"
 
-#: src/ui/settings.rs:798
+#: src/ui/settings.rs:815
 msgid "Keep music playing when the window closes"
 msgstr "关闭窗口后继续播放音乐"
 
-#: src/ui/settings.rs:799 src/ui/settings.rs:2353
+#: src/ui/settings.rs:816 src/ui/settings.rs:2385
 msgid "Audio cache"
 msgstr "音频缓存"
 
-#: src/ui/settings.rs:800
+#: src/ui/settings.rs:817
 msgid "Apply and restart playback"
 msgstr "应用并重启播放"
 
-#: src/ui/settings.rs:801
+#: src/ui/settings.rs:818
 msgid "Restart local playback to apply these settings."
 msgstr "重启本地播放以应用这些设置。"
 
-#: src/ui/settings.rs:802
+#: src/ui/settings.rs:819
 msgid "Show in Dock"
 msgstr "在程序坞中显示"
 
-#: src/ui/settings.rs:803
+#: src/ui/settings.rs:820
 msgid "Start with your computer"
 msgstr "随电脑启动"
 
 #. Translators: {status} is a playback state such as Ready or Not set up.
-#: src/ui/settings.rs:817
+#: src/ui/settings.rs:834
 #, rust-format
 msgid "Status: {status}"
 msgstr "状态：{status}"
 
-#: src/ui/settings.rs:821
+#: src/ui/settings.rs:838
 msgid "Device name"
 msgstr "设备名称"
 
-#: src/ui/settings.rs:822
+#: src/ui/settings.rs:839
 msgid "How this computer appears in Spotify Connect."
 msgstr "这台电脑在 Spotify Connect 中显示的名称。"
 
-#: src/ui/settings.rs:825 src/ui/soloist.rs:856 src/ui/soloist.rs:1031
+#: src/ui/settings.rs:842 src/ui/soloist.rs:856 src/ui/soloist.rs:1031
 msgid "Audio quality"
 msgstr "音质"
 
-#: src/ui/settings.rs:826
+#: src/ui/settings.rs:843
 msgid "Higher bitrates use more data and cache space."
 msgstr "比特率越高，占用的流量和缓存空间越多。"
 
-#: src/ui/settings.rs:830
+#: src/ui/settings.rs:847
 msgid "Keep loud and quiet tracks at a similar level."
 msgstr "让响亮和安静的歌曲保持相近的音量。"
 
-#: src/ui/settings.rs:834
+#: src/ui/settings.rs:851
 msgid "Keep playing similar songs when your music ends."
 msgstr "你的音乐播放完后，继续播放相似的歌曲。"
 
-#: src/ui/settings.rs:838
+#: src/ui/settings.rs:855
 msgid "Play tracks without silence between them."
 msgstr "歌曲之间不插入静音。"
 
-#: src/ui/settings.rs:845
+#: src/ui/settings.rs:862
 msgid ""
 "fastify++ hides to the system tray. Quit from the tray menu or with Ctrl+Q."
 msgstr "fastify++ 会隐藏到系统托盘。可通过托盘菜单或 Ctrl+Q 退出。"
 
-#: src/ui/settings.rs:850
+#: src/ui/settings.rs:867
 msgid ""
 "fastify++ hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q."
 msgstr "fastify++ 会隐藏到菜单栏。可通过菜单栏图标或 Cmd+Q 退出。"
 
-#: src/ui/settings.rs:856
+#: src/ui/settings.rs:873
 msgid "Output buffer"
 msgstr "输出缓冲"
 
-#: src/ui/settings.rs:859
+#: src/ui/settings.rs:876
 msgid ""
 "More buffering can prevent clicks on busy computers. Less buffering makes "
 "controls respond sooner."
 msgstr "增加缓冲可以避免繁忙的电脑出现爆音，减少缓冲可以让控制响应更快。"
 
-#: src/ui/settings.rs:865
+#: src/ui/settings.rs:882
 msgid "Save downloaded audio for later playback."
 msgstr "保存已下载的音频，以便之后播放。"
 
-#: src/ui/settings.rs:868
+#: src/ui/settings.rs:885
 msgid "Playback settings applied"
 msgstr "播放设置已应用"
 
-#: src/ui/settings.rs:870 src/ui/settings.rs:1117
+#: src/ui/settings.rs:887 src/ui/settings.rs:1134
 msgid "MacBook notch widget"
 msgstr "MacBook刘海小组件"
 
-#: src/ui/settings.rs:873
+#: src/ui/settings.rs:890
 msgid "Show interactive Now Playing widget when hovering over the notch."
 msgstr "悬停在刘海区域时显示交互式“正在播放”小组件。"
 
-#: src/ui/settings.rs:877
+#: src/ui/settings.rs:894
 msgid "Local files"
 msgstr "本地文件"
 
-#: src/ui/settings.rs:882
+#: src/ui/settings.rs:899
 msgid ""
 "When off, fastify++ lives in the menu bar and leaves Cmd+Tab. Open it from "
 "its menu-bar icon."
@@ -2039,62 +2039,62 @@ msgstr ""
 "关闭后，fastify++ 只留在菜单栏，也不会出现在 Cmd+Tab 中。请从菜单栏图标打开"
 "它。"
 
-#: src/ui/settings.rs:888
+#: src/ui/settings.rs:905
 msgid "Tray icon"
 msgstr "托盘图标"
 
-#: src/ui/settings.rs:889
+#: src/ui/settings.rs:906
 msgid "White or black can match your panel or taskbar."
 msgstr "白色或黑色可与面板或任务栏相配。"
 
-#: src/ui/settings.rs:910
+#: src/ui/settings.rs:927
 msgid "Reconnect"
 msgstr "重新连接"
 
-#: src/ui/settings.rs:942
+#: src/ui/settings.rs:959
 msgid "Normal · 96 kbps"
 msgstr "普通 · 96 kbps"
 
-#: src/ui/settings.rs:943
+#: src/ui/settings.rs:960
 msgid "High · 160 kbps"
 msgstr "高 · 160 kbps"
 
-#: src/ui/settings.rs:944
+#: src/ui/settings.rs:961
 msgid "Very high · 320 kbps"
 msgstr "极高 · 320 kbps"
 
-#: src/ui/settings.rs:1049
+#: src/ui/settings.rs:1066
 msgctxt "tray icon"
 msgid "Colour"
 msgstr "彩色"
 
-#: src/ui/settings.rs:1050
+#: src/ui/settings.rs:1067
 msgctxt "tray icon"
 msgid "White"
 msgstr "白色"
 
-#: src/ui/settings.rs:1051
+#: src/ui/settings.rs:1068
 msgctxt "tray icon"
 msgid "Black"
 msgstr "黑色"
 
-#: src/ui/settings.rs:1142
+#: src/ui/settings.rs:1159
 msgid "Choose folder"
 msgstr "选择文件夹"
 
-#: src/ui/settings.rs:1143 src/ui/dialogs.rs:115
+#: src/ui/settings.rs:1160 src/ui/dialogs.rs:115
 msgid "Remove"
 msgstr "移除"
 
-#: src/ui/settings.rs:1233
+#: src/ui/settings.rs:1250
 msgid "Playback settings applied."
 msgstr "播放设置已应用。"
 
-#: src/ui/settings.rs:1240 src/ui/dialogs.rs:314 src/ui/dialogs.rs:674
+#: src/ui/settings.rs:1257 src/ui/dialogs.rs:314 src/ui/dialogs.rs:674
 msgid "Global shortcuts"
 msgstr "全局快捷键"
 
-#: src/ui/settings.rs:1244
+#: src/ui/settings.rs:1261
 msgid ""
 "Control fastify++ while another app is in front. Press Ctrl+Alt with Space, "
 "the arrows, or a letter; the full list is under Keyboard shortcuts."
@@ -2102,161 +2102,173 @@ msgstr ""
 "在其他应用位于前台时控制 fastify++。按住 Ctrl+Alt 再按空格、方向键或字母键；"
 "完整列表见键盘快捷键。"
 
-#: src/ui/settings.rs:1249
+#: src/ui/settings.rs:1266
 msgid "Global shortcuts unavailable"
 msgstr "全局快捷键不可用"
 
-#: src/ui/settings.rs:1250
+#: src/ui/settings.rs:1267
 msgid "On Linux, global shortcuts need an X11 session."
 msgstr "在 Linux 上，全局快捷键需要 X11 会话。"
 
-#: src/ui/settings.rs:1254
+#: src/ui/settings.rs:1271
 msgid "Some shortcuts are already in use"
 msgstr "部分快捷键已被占用"
 
-#: src/ui/settings.rs:1257
+#: src/ui/settings.rs:1274
 msgid "Another app owns those keys; fastify++ uses the rest."
 msgstr "其他应用占用了这些按键；fastify++ 会使用其余按键。"
 
-#: src/ui/settings.rs:1267
+#: src/ui/settings.rs:1284
 msgid "Shortcut keys"
 msgstr "按键组合"
 
-#: src/ui/settings.rs:1268 src/ui/dialogs.rs:683
+#: src/ui/settings.rs:1285 src/ui/dialogs.rs:683
 msgid "Choose the keys each global shortcut uses."
 msgstr "选择每个全局快捷键使用的按键。"
 
-#: src/ui/settings.rs:1300 src/ui/dialogs.rs:349
+#: src/ui/settings.rs:1317 src/ui/dialogs.rs:349
 msgid "Change shortcuts"
 msgstr "更改快捷键"
 
-#: src/ui/settings.rs:1319
+#: src/ui/settings.rs:1336
 msgid "Lyrics offset"
 msgstr "歌词偏移"
 
-#: src/ui/settings.rs:1320
+#: src/ui/settings.rs:1337
 msgid "Text size"
 msgstr "文字大小"
 
-#: src/ui/settings.rs:1321
+#: src/ui/settings.rs:1338
 msgid "Line spacing"
 msgstr "行距"
 
-#: src/ui/settings.rs:1322
+#: src/ui/settings.rs:1339
 msgid "Hide instrumental gaps"
 msgstr "隐藏间奏"
 
-#: src/ui/settings.rs:1326
+#: src/ui/settings.rs:1343
 msgid "Shift timed lyrics earlier or later."
 msgstr "提前或延后同步歌词。"
 
-#: src/ui/settings.rs:1330
+#: src/ui/settings.rs:1347
 msgid "Size of the lyrics in the panel and full screen."
 msgstr "面板和全屏中的歌词大小。"
 
-#: src/ui/settings.rs:1334
+#: src/ui/settings.rs:1351
 msgid "Space between lines of lyrics."
 msgstr "歌词行之间的间距。"
 
-#: src/ui/settings.rs:1340
+#: src/ui/settings.rs:1357
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "隐藏没有文字的定时行，例如间奏。"
 
-#: src/ui/settings.rs:1464
+#: src/ui/settings.rs:1481
 msgid "Appearance"
 msgstr "外观"
 
-#: src/ui/settings.rs:1465
+#: src/ui/settings.rs:1482
 msgid "Theme"
 msgstr "主题"
 
-#: src/ui/settings.rs:1466
+#: src/ui/settings.rs:1483
 msgid "How to make a theme"
 msgstr "如何制作主题"
 
-#: src/ui/settings.rs:1467
+#: src/ui/settings.rs:1484
 msgid "Open themes folder"
 msgstr "打开主题文件夹"
 
-#: src/ui/settings.rs:1468
+#: src/ui/settings.rs:1485
 msgid "Colour from album art"
 msgstr "使用专辑封面颜色"
 
-#: src/ui/settings.rs:1469
+#: src/ui/settings.rs:1486
 msgid "Compact library sidebar"
 msgstr "紧凑的音乐库侧边栏"
 
-#: src/ui/settings.rs:1470
+#: src/ui/settings.rs:1487
 msgid "Compact track list"
 msgstr "紧凑的歌曲列表"
 
-#: src/ui/settings.rs:1471
+#: src/ui/settings.rs:1488
+msgid "Zoom in"
+msgstr "放大"
+
+#: src/ui/settings.rs:1489
+msgid "Zoom out"
+msgstr "缩小"
+
+#: src/ui/settings.rs:1490
+msgid "Reset zoom"
+msgstr "重置缩放"
+
+#: src/ui/settings.rs:1491
 msgid "Middle-click autoscroll"
 msgstr "中键自动滚动"
 
-#: src/ui/settings.rs:1472
+#: src/ui/settings.rs:1492
 msgid "Custom title bar"
 msgstr "自定义标题栏"
 
-#: src/ui/settings.rs:1482
+#: src/ui/settings.rs:1502
 msgid "Light mode theme"
 msgstr "浅色模式主题"
 
-#: src/ui/settings.rs:1485
+#: src/ui/settings.rs:1505
 msgid ""
 "Used while your computer is in light mode. Only light themes are listed."
 msgstr "电脑处于浅色模式时使用。仅列出浅色主题。"
 
-#: src/ui/settings.rs:1489
+#: src/ui/settings.rs:1509
 msgid "Dark mode theme"
 msgstr "深色模式主题"
 
-#: src/ui/settings.rs:1492
+#: src/ui/settings.rs:1512
 msgid "Used while your computer is in dark mode. Only dark themes are listed."
 msgstr "电脑处于深色模式时使用。仅列出深色主题。"
 
-#: src/ui/settings.rs:1509
+#: src/ui/settings.rs:1529
 msgid "Follow system uses your Omarchy colours."
 msgstr "“跟随系统”会使用你的 Omarchy 配色。"
 
-#: src/ui/settings.rs:1513
+#: src/ui/settings.rs:1533
 msgid "Follow system uses your desktop's light or dark appearance."
 msgstr "“跟随系统”会使用桌面的浅色或深色外观。"
 
-#: src/ui/settings.rs:1518 src/ui/settings.rs:2874
+#: src/ui/settings.rs:1538 src/ui/settings.rs:2906
 msgid "Language"
 msgstr "语言"
 
-#: src/ui/settings.rs:1521
+#: src/ui/settings.rs:1541
 msgid ""
 "System follows your computer's language. Untranslated text stays in English."
 msgstr "“系统”会跟随电脑的语言。未翻译的文字将以英语显示。"
 
-#: src/ui/settings.rs:1528
+#: src/ui/settings.rs:1548
 msgid "Use the current cover's colour on pages and the player bar."
 msgstr "在页面和播放栏中使用当前封面的颜色。"
 
-#: src/ui/settings.rs:1533
+#: src/ui/settings.rs:1553
 msgid "Show names without covers in the sidebar."
 msgstr "在侧边栏中只显示名称，不显示封面。"
 
-#: src/ui/settings.rs:1537
+#: src/ui/settings.rs:1557
 msgid "Show each track on one line without a cover."
 msgstr "每首歌曲显示为一行，不显示封面。"
 
-#: src/ui/settings.rs:1540
+#: src/ui/settings.rs:1560
 msgid "Interface zoom"
 msgstr "界面缩放"
 
-#: src/ui/settings.rs:1544
+#: src/ui/settings.rs:1564
 msgid "Ctrl+Plus and Ctrl+Minus work anywhere; Ctrl+0 resets."
 msgstr "Ctrl+加号和 Ctrl+减号随处可用，Ctrl+0 可重置。"
 
-#: src/ui/settings.rs:1548
+#: src/ui/settings.rs:1568
 msgid "Cmd+Plus and Cmd+Minus work anywhere; Cmd+0 resets."
 msgstr "Cmd+加号和 Cmd+减号随处可用，Cmd+0 可重置。"
 
-#: src/ui/settings.rs:1557
+#: src/ui/settings.rs:1577
 msgid ""
 "Middle-click a list, then move the pointer to scroll it. Off by default, "
 "because a middle click usually pastes on Linux."
@@ -2264,38 +2276,38 @@ msgstr ""
 "在列表上点击鼠标中键，然后移动指针即可滚动。默认关闭，因为在 Linux 上中键点击"
 "通常用于粘贴。"
 
-#: src/ui/settings.rs:1565
+#: src/ui/settings.rs:1585
 msgid ""
 "Draw fastify++'s own title bar and window buttons instead of the desktop's."
 msgstr "使用 fastify++ 自己的标题栏和窗口按钮，而不是桌面环境提供的。"
 
-#: src/ui/settings.rs:1570
+#: src/ui/settings.rs:1590
 msgid "Frame rate"
 msgstr "帧率"
 
-#: src/ui/settings.rs:1573
+#: src/ui/settings.rs:1593
 msgid ""
 "How often the mini player visualizer draws. Lower rates use fewer resources."
 msgstr "迷你播放器可视化效果的绘制频率。较低的帧率占用更少资源。"
 
-#: src/ui/settings.rs:1842
+#: src/ui/settings.rs:1874
 msgid "Proxy"
 msgstr "代理"
 
-#: src/ui/settings.rs:1844
+#: src/ui/settings.rs:1876
 msgid "Mode, host, port, username and password"
 msgstr "模式、主机、端口、用户名和密码"
 
-#: src/ui/settings.rs:1847
+#: src/ui/settings.rs:1879
 msgid "Off, System, HTTP or SOCKS5 proxy for network requests."
 msgstr "网络请求的代理：关闭、系统、HTTP 或 SOCKS5。"
 
-#: src/ui/settings.rs:1857
+#: src/ui/settings.rs:1889
 msgctxt "proxy"
 msgid "Mode"
 msgstr "模式"
 
-#: src/ui/settings.rs:1860
+#: src/ui/settings.rs:1892
 msgid ""
 "Off ignores environment variables. System uses them, and the OS proxy on "
 "macOS and Windows."
@@ -2303,47 +2315,47 @@ msgstr ""
 "“关闭”会忽略环境变量。“系统”会使用环境变量，在 macOS 和 Windows 上还会使用操"
 "作系统代理。"
 
-#: src/ui/settings.rs:1912 src/ui/login.rs:609
+#: src/ui/settings.rs:1944 src/ui/login.rs:609
 msgid "Apply settings"
 msgstr "应用设置"
 
-#: src/ui/settings.rs:1924
+#: src/ui/settings.rs:1956
 msgid "Not using a proxy."
 msgstr "未使用代理。"
 
-#: src/ui/settings.rs:1925
+#: src/ui/settings.rs:1957
 msgid "Using the system proxy."
 msgstr "正在使用系统代理。"
 
-#: src/ui/settings.rs:1937 src/ui/keys.rs:559 src/ui/palette.rs:322
+#: src/ui/settings.rs:1969 src/ui/keys.rs:559 src/ui/palette.rs:322
 msgid "Mini player"
 msgstr "迷你播放器"
 
-#: src/ui/settings.rs:1938 src/ui/winamp/mod.rs:829 src/ui/winamp/mod.rs:969
+#: src/ui/settings.rs:1970 src/ui/winamp/mod.rs:829 src/ui/winamp/mod.rs:969
 msgid "Always on top"
 msgstr "窗口置顶"
 
-#: src/ui/settings.rs:1939
+#: src/ui/settings.rs:1971
 msgid "Show the mini player in taskbar"
 msgstr "在任务栏中显示迷你播放器"
 
-#: src/ui/settings.rs:1940
+#: src/ui/settings.rs:1972
 msgid "Random skin"
 msgstr "随机皮肤"
 
-#: src/ui/settings.rs:1941
+#: src/ui/settings.rs:1973
 msgid "Winamp"
 msgstr "Winamp"
 
-#: src/ui/settings.rs:1942
+#: src/ui/settings.rs:1974
 msgid "Windows Media Player"
 msgstr "Windows Media Player"
 
-#: src/ui/settings.rs:1954
+#: src/ui/settings.rs:1986
 msgid "Show the mini player"
 msgstr "显示迷你播放器"
 
-#: src/ui/settings.rs:1958
+#: src/ui/settings.rs:1990
 msgid ""
 "Use a Winamp or Windows Media Player skin. Press Ctrl+M to return. Drop a "
 "skin on either window to add it."
@@ -2351,7 +2363,7 @@ msgstr ""
 "使用 Winamp 或 Windows Media Player 皮肤。按 Ctrl+M 返回。将皮肤拖到任一窗口"
 "上即可添加。"
 
-#: src/ui/settings.rs:1962
+#: src/ui/settings.rs:1994
 msgid ""
 "Use a Winamp or Windows Media Player skin. Press Cmd+Shift+M to return. Drop "
 "a skin on either window to add it."
@@ -2359,117 +2371,117 @@ msgstr ""
 "使用 Winamp 或 Windows Media Player 皮肤。按 Cmd+Shift+M 返回。将皮肤拖到任一"
 "窗口上即可添加。"
 
-#: src/ui/settings.rs:1973 src/ui/settings.rs:2060
+#: src/ui/settings.rs:2005 src/ui/settings.rs:2092
 msgid "Classic .wsz skins. Find more at the Winamp Skin Museum."
 msgstr "经典 .wsz 皮肤。更多皮肤请到 Winamp Skin Museum 查找。"
 
-#: src/ui/settings.rs:1984 src/ui/settings.rs:2113
+#: src/ui/settings.rs:2016 src/ui/settings.rs:2145
 msgid ""
 "Windows Media Player .wmz skins. Find more in the Internet Archive's "
 "collection."
 msgstr ""
 "Windows Media Player .wmz 皮肤。可在 Internet Archive 的收藏中找到更多。"
 
-#: src/ui/settings.rs:1991
+#: src/ui/settings.rs:2023
 msgid "Pick another skin each time the mini player opens."
 msgstr "每次打开迷你播放器时换一个皮肤。"
 
-#: src/ui/settings.rs:1994 src/ui/winamp/mod.rs:816
+#: src/ui/settings.rs:2026 src/ui/winamp/mod.rs:816
 msgid "Size"
 msgstr "大小"
 
-#: src/ui/settings.rs:1995
+#: src/ui/settings.rs:2027
 msgid "Whole-number scaling keeps skin pixels sharp."
 msgstr "按整数倍缩放可使皮肤像素保持清晰。"
 
-#: src/ui/settings.rs:2000
+#: src/ui/settings.rs:2032
 msgid "Keep the mini player above everything else."
 msgstr "让迷你播放器显示在其他所有窗口之上。"
 
-#: src/ui/settings.rs:2006 src/ui/winamp/mod.rs:839
+#: src/ui/settings.rs:2038 src/ui/winamp/mod.rs:839
 msgid "Show in taskbar"
 msgstr "在任务栏中显示"
 
-#: src/ui/settings.rs:2009
+#: src/ui/settings.rs:2041
 msgid ""
 "Keep a taskbar button for the mini player. The tray icon stays available "
 "when hidden."
 msgstr "在任务栏中保留迷你播放器的按钮。隐藏后，托盘图标仍然可用。"
 
-#: src/ui/settings.rs:2014
+#: src/ui/settings.rs:2046
 msgid "Skins folder"
 msgstr "皮肤文件夹"
 
-#: src/ui/settings.rs:2017
+#: src/ui/settings.rs:2049
 msgid "Winamp and Windows Media Player skins are both kept here."
 msgstr "Winamp 和 Windows Media Player 皮肤都保存在这里。"
 
-#: src/ui/settings.rs:2025
+#: src/ui/settings.rs:2057
 msgid "Switch to it"
 msgstr "切换到此皮肤"
 
-#: src/ui/settings.rs:2069
+#: src/ui/settings.rs:2101
 msgid "Skin Museum"
 msgstr "Skin Museum"
 
-#: src/ui/settings.rs:2121
+#: src/ui/settings.rs:2153
 msgid "Windows Media Player Skins Collection"
 msgstr "Windows Media Player 皮肤合集"
 
-#: src/ui/settings.rs:2144
+#: src/ui/settings.rs:2176
 #, rust-format
 msgid "Installed skins are in {folder}. None of this kind yet."
 msgstr "已安装的皮肤位于 {folder}。目前还没有这一类皮肤。"
 
-#: src/ui/settings.rs:2227
+#: src/ui/settings.rs:2259
 msgid "Equalizer"
 msgstr "均衡器"
 
-#: src/ui/settings.rs:2233
+#: src/ui/settings.rs:2265
 msgid ""
 "A ten-band equalizer for playback on this computer. It does not affect other "
 "devices."
 msgstr "用于这台电脑上播放的十段均衡器，不影响其他设备。"
 
-#: src/ui/settings.rs:2239
+#: src/ui/settings.rs:2271
 msgid "Presets"
 msgstr "预设"
 
 #. Translators: a search keyword for the equalizer's preamplifier slider.
-#: src/ui/settings.rs:2241
+#: src/ui/settings.rs:2273
 msgid "Preamp"
 msgstr "前置放大"
 
 #. Translators: a search keyword for the equalizer's frequency band sliders.
-#: src/ui/settings.rs:2243
+#: src/ui/settings.rs:2275
 msgid "Bands"
 msgstr "频段"
 
 #. Translators: short label under the equalizer's preamplifier slider.
-#: src/ui/settings.rs:2325
+#: src/ui/settings.rs:2357
 msgctxt "equalizer"
 msgid "Pre"
 msgstr "前置"
 
-#: src/ui/settings.rs:2342
+#: src/ui/settings.rs:2374
 msgid "Storage"
 msgstr "存储"
 
 #. Translators: {folder} is the path of a cache folder.
-#: src/ui/settings.rs:2345
+#: src/ui/settings.rs:2377
 #, rust-format
 msgid "Stored in {folder}"
 msgstr "存储于 {folder}"
 
-#: src/ui/settings.rs:2349
+#: src/ui/settings.rs:2381
 msgid "Artwork cache"
 msgstr "封面图片缓存"
 
-#: src/ui/settings.rs:2358
+#: src/ui/settings.rs:2390
 msgid "Lyrics cache"
 msgstr "歌词缓存"
 
-#: src/ui/settings.rs:2361
+#: src/ui/settings.rs:2393
 msgid ""
 "Fetched lyrics are kept here so they load offline or without asking LRCLIB "
 "again. A per-track choice or reload asks again."
@@ -2477,92 +2489,92 @@ msgstr ""
 "已获取的歌词会保存在这里，以便离线或无需再次请求 LRCLIB 即可加载。为单曲选择"
 "版本或重新加载时会再次请求。"
 
-#: src/ui/settings.rs:2365
+#: src/ui/settings.rs:2397
 msgid "Skin previews"
 msgstr "皮肤预览"
 
-#: src/ui/settings.rs:2369
+#: src/ui/settings.rs:2401
 msgid "Play history"
 msgstr "播放记录"
 
 #. Translators: {file} is the path of the play history file.
-#: src/ui/settings.rs:2373
+#: src/ui/settings.rs:2405
 #, rust-format
 msgid "Tracks played here are stored in {file}. This file is never uploaded."
 msgstr "在此播放的歌曲会保存在 {file} 中。此文件永远不会上传。"
 
-#: src/ui/settings.rs:2378
+#: src/ui/settings.rs:2410
 msgid "Sign-in"
 msgstr "登录"
 
-#: src/ui/settings.rs:2381
+#: src/ui/settings.rs:2413
 msgid "Sign-ins are saved in the system credential store when available."
 msgstr "登录信息会在可用时保存在系统凭据存储中。"
 
-#: src/ui/settings.rs:2390 src/ui/settings.rs:2544
+#: src/ui/settings.rs:2422 src/ui/settings.rs:2576
 msgid "Checking…"
 msgstr "正在检查…"
 
-#: src/ui/settings.rs:2392 src/ui/collection.rs:1255 src/ui/collection.rs:1287
+#: src/ui/settings.rs:2424 src/ui/collection.rs:1255 src/ui/collection.rs:1287
 msgid "Unavailable"
 msgstr "不可用"
 
-#: src/ui/settings.rs:2402
+#: src/ui/settings.rs:2434
 msgid "Clear artwork"
 msgstr "清除封面图片"
 
-#: src/ui/settings.rs:2412
+#: src/ui/settings.rs:2444
 msgid "Clearing…"
 msgstr "正在清除…"
 
-#: src/ui/settings.rs:2414
+#: src/ui/settings.rs:2446
 msgid "Clear audio"
 msgstr "清除音频"
 
-#: src/ui/settings.rs:2431
+#: src/ui/settings.rs:2463
 msgid "Clear lyrics"
 msgstr "清除歌词"
 
-#: src/ui/settings.rs:2444
+#: src/ui/settings.rs:2476
 msgid "Clear previews"
 msgstr "清除预览"
 
-#: src/ui/settings.rs:2457 src/ui/dialogs.rs:258 src/ui/history.rs:65
+#: src/ui/settings.rs:2489 src/ui/dialogs.rs:258 src/ui/history.rs:65
 #: src/ui/stats.rs:73
 msgid "Clear history"
 msgstr "清除记录"
 
-#: src/ui/settings.rs:2470
+#: src/ui/settings.rs:2502
 msgid "Updates"
 msgstr "更新"
 
-#: src/ui/settings.rs:2471
+#: src/ui/settings.rs:2503
 msgid "Automatic update checks"
 msgstr "自动检查更新"
 
-#: src/ui/settings.rs:2472
+#: src/ui/settings.rs:2504
 msgid "Update automatically"
 msgstr "自动更新"
 
-#: src/ui/settings.rs:2478
+#: src/ui/settings.rs:2510
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr "每天检查一次 GitHub，不会发送任何个人数据。"
 
-#: src/ui/settings.rs:2485
+#: src/ui/settings.rs:2517
 msgid ""
 "Downloads new releases in the background and installs them the next time "
 "fastify++ starts."
 msgstr "在后台下载新版本，并在下次启动 fastify++ 时安装。"
 
-#: src/ui/settings.rs:2519
+#: src/ui/settings.rs:2551
 msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
-#: src/ui/settings.rs:2520
+#: src/ui/settings.rs:2552
 msgid "Share what you are playing on Discord"
 msgstr "在 Discord 上分享你正在收听的内容"
 
-#: src/ui/settings.rs:2523
+#: src/ui/settings.rs:2555
 msgid ""
 "Off by default. While on, fastify++ sends the song, artist, album, artwork "
 "link, and playback position to the Discord app on this computer, through its "
@@ -2573,85 +2585,85 @@ msgstr ""
 "位置发送给这台电脑上的 Discord 应用。Discord 可能会在你的个人资料中显示 "
 "Spotify 链接。退出登录或 Discord 未运行时不会发送任何内容。"
 
-#: src/ui/settings.rs:2538 src/ui/show.rs:42
+#: src/ui/settings.rs:2570 src/ui/show.rs:42
 msgid "About"
 msgstr "关于"
 
-#: src/ui/settings.rs:2541
+#: src/ui/settings.rs:2573
 msgid ""
 "Built with Rust, egui, fastframe, and librespot. Not affiliated with Spotify."
 msgstr "使用 Rust、egui、fastframe 和 librespot 构建。与 Spotify 无关。"
 
-#: src/ui/settings.rs:2543
+#: src/ui/settings.rs:2575
 msgid "Check for updates"
 msgstr "检查更新"
 
-#: src/ui/settings.rs:2545 src/ui/dialogs.rs:271 src/ui/keys.rs:573
+#: src/ui/settings.rs:2577 src/ui/dialogs.rs:271 src/ui/keys.rs:584
 #: src/ui/topbar.rs:515
 msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
 
-#: src/ui/settings.rs:2546 src/ui/update.rs:67
+#: src/ui/settings.rs:2578 src/ui/update.rs:67
 msgid "Release notes"
 msgstr "发行说明"
 
-#: src/ui/settings.rs:2547
+#: src/ui/settings.rs:2579
 msgid "Source code"
 msgstr "源代码"
 
 #. Translators: {query} is the text typed into the settings search field.
-#: src/ui/settings.rs:2671
+#: src/ui/settings.rs:2703
 #, rust-format
 msgid "No settings for “{query}”"
 msgstr "没有与“{query}”相关的设置"
 
-#: src/ui/settings.rs:2672
+#: src/ui/settings.rs:2704
 msgid "Try fewer words, or check the spelling."
 msgstr "请减少字词，或检查拼写。"
 
-#: src/ui/settings.rs:2693
+#: src/ui/settings.rs:2725
 msgctxt "start with your computer"
 msgid "Off"
 msgstr "关闭"
 
-#: src/ui/settings.rs:2694
+#: src/ui/settings.rs:2726
 msgid "With the window"
 msgstr "打开窗口"
 
-#: src/ui/settings.rs:2698
+#: src/ui/settings.rs:2730
 msgid "In the menu bar"
 msgstr "在菜单栏中"
 
-#: src/ui/settings.rs:2700
+#: src/ui/settings.rs:2732
 msgid "In the tray"
 msgstr "在托盘中"
 
-#: src/ui/settings.rs:2719
+#: src/ui/settings.rs:2751
 msgid "Allow fastify++ in System Settings, General, Login Items."
 msgstr "请在“系统设置”>“通用”>“登录项”中允许 fastify++。"
 
-#: src/ui/settings.rs:2725
+#: src/ui/settings.rs:2757
 msgid ""
 "Starting in the menu bar needs Keep music playing when the window closes. "
 "Until then, the window opens."
 msgstr ""
 "要在菜单栏中启动，需要开启“关闭窗口后继续播放音乐”。在此之前会打开窗口。"
 
-#: src/ui/settings.rs:2730
+#: src/ui/settings.rs:2762
 msgid ""
 "Starting in the tray needs Keep music playing when the window closes. Until "
 "then, the window opens."
 msgstr "要在托盘中启动，需要开启“关闭窗口后继续播放音乐”。在此之前会打开窗口。"
 
-#: src/ui/settings.rs:2736
+#: src/ui/settings.rs:2768
 msgid "Open fastify++ when you log in, with its window or in the menu bar."
 msgstr "登录时打开 fastify++，显示窗口或留在菜单栏中。"
 
-#: src/ui/settings.rs:2741
+#: src/ui/settings.rs:2773
 msgid "Open fastify++ when you log in, with its window or in the tray."
 msgstr "登录时打开 fastify++，显示窗口或留在托盘中。"
 
-#: src/ui/settings.rs:2847
+#: src/ui/settings.rs:2879
 msgctxt "language"
 msgid "System"
 msgstr "系统"
@@ -3740,7 +3752,7 @@ msgstr "显示歌词"
 msgid "Lyrics: leave full screen"
 msgstr "歌词：退出全屏"
 
-#: src/ui/keys.rs:489 src/ui/keys.rs:584
+#: src/ui/keys.rs:489 src/ui/keys.rs:595
 msgid "Song list: extend or shrink the selection"
 msgstr "歌曲列表：扩大或缩小选择范围"
 
@@ -3806,21 +3818,29 @@ msgstr "前往正在播放的艺人"
 msgid "Go to the playing album"
 msgstr "前往正在播放的专辑"
 
-#: src/ui/keys.rs:564
+#: src/ui/keys.rs:569
+msgid "Zoom the interface in or out"
+msgstr "放大或缩小界面"
+
+#: src/ui/keys.rs:573
+msgid "Reset the interface zoom"
+msgstr "重置界面缩放"
+
+#: src/ui/keys.rs:575
 msgid "Command palette"
 msgstr "命令面板"
 
 #. Translators: Keep the key names. Only the word "or" is translated.
-#: src/ui/keys.rs:568
+#: src/ui/keys.rs:579
 msgid "Cmd+/ or ?"
 msgstr "Cmd+/ 或 ?"
 
 #. Translators: Keep the key names. Only the word "or" is translated.
-#: src/ui/keys.rs:571
+#: src/ui/keys.rs:582
 msgid "Ctrl+/ or ?"
 msgstr "Ctrl+/ 或 ?"
 
-#: src/ui/keys.rs:577
+#: src/ui/keys.rs:588
 msgid "Close the window"
 msgstr "关闭窗口"
 

@@ -252,6 +252,23 @@ fn slider_value_style(style: &mut egui::Style, palette: &Palette) {
     style.spacing.button_padding = Vec2::new(12.0, 6.0);
 }
 
+/// The interface zoom range egui's keyboard zoom uses, 20% to 500%, and its
+/// 10% step.
+const MIN_INTERFACE_ZOOM: f32 = 0.2;
+const MAX_INTERFACE_ZOOM: f32 = 5.0;
+const INTERFACE_ZOOM_STEP: f32 = 0.1;
+
+/// One step from `zoom`, clamped to the keyboard zoom's range and rounded to
+/// a tenth as it does.
+fn stepped_zoom(zoom: f32, up: bool) -> f32 {
+    let step = if up {
+        INTERFACE_ZOOM_STEP
+    } else {
+        -INTERFACE_ZOOM_STEP
+    };
+    ((zoom + step).clamp(MIN_INTERFACE_ZOOM, MAX_INTERFACE_ZOOM) * 10.0).round() / 10.0
+}
+
 /// A settings slider with its value box beside it, where egui's own slider
 /// would put it. The two are drawn apart so each keeps its own rounding;
 /// `slider` and `value` set up each part for `number` over `range`.
@@ -1468,6 +1485,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let accent_from_art = gettext(locale, "Colour from album art");
     let sidebar_compact = gettext(locale, "Compact library sidebar");
     let tracklist_compact = gettext(locale, "Compact track list");
+    let zoom_in_label = gettext(locale, "Zoom in");
+    let zoom_out_label = gettext(locale, "Zoom out");
+    let reset_zoom_label = gettext(locale, "Reset zoom");
     let middle_click = gettext(locale, "Middle-click autoscroll");
     let custom_titlebar = gettext(locale, "Custom title bar");
     let show_custom_titlebar = cfg!(target_os = "linux") || app.windows_controls_visible();
@@ -1777,27 +1797,39 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 &appearance,
                 &appearance_rows[5],
                 |ui| {
+                    let zoom = app.settings.zoom;
+                    let mut chosen = None;
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        let mut zoom = app.settings.zoom;
-                        if theme::soft_button(ui, &palette, None, "+", false).clicked() {
-                            zoom = (zoom + 0.1).min(2.5);
+                        // The control column is laid out right to left, so
+                        // the first control added sits at the right end.
+                        ui.add_enabled_ui((zoom - 1.0).abs() > 0.001, |ui| {
+                            if theme::soft_button(ui, &palette, None, &reset_zoom_label, false)
+                                .clicked()
+                            {
+                                chosen = Some(1.0);
+                            }
+                        });
+                        if theme::soft_icon_button(ui, Icon::Plus, &zoom_in_label).clicked() {
+                            chosen = Some(stepped_zoom(zoom, true));
                         }
                         theme::text(
                             ui,
-                            format!("{:.0}%", zoom * 100.0),
+                            format!("{:.0}%", chosen.unwrap_or(zoom) * 100.0),
                             theme::medium(13.5),
                             palette.text,
                         );
-                        if theme::soft_button(ui, &palette, None, "-", false).clicked() {
-                            zoom = (zoom - 0.1).max(0.5);
-                        }
-                        if (zoom - app.settings.zoom).abs() > 0.001 {
-                            app.settings.zoom = zoom;
-                            ui.ctx().set_zoom_factor(zoom);
-                            app.mark_settings_dirty();
+                        if theme::soft_icon_button(ui, Icon::Minus, &zoom_out_label).clicked() {
+                            chosen = Some(stepped_zoom(zoom, false));
                         }
                     });
+                    if let Some(zoom) = chosen
+                        && (zoom - app.settings.zoom).abs() > 0.001
+                    {
+                        app.settings.zoom = zoom;
+                        ui.ctx().set_zoom_factor(zoom);
+                        app.mark_settings_dirty();
+                    }
                 },
             );
             if cfg!(target_os = "linux") {
@@ -3028,6 +3060,20 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The zoom buttons step by tenths over egui's keyboard zoom range.
+    #[test]
+    fn interface_zoom_steps_stay_within_the_keyboard_range() {
+        use super::{MAX_INTERFACE_ZOOM, MIN_INTERFACE_ZOOM, stepped_zoom};
+        assert_eq!(stepped_zoom(1.0, true), 1.1);
+        assert_eq!(stepped_zoom(1.0, false), 0.9);
+        assert_eq!(stepped_zoom(MAX_INTERFACE_ZOOM, true), MAX_INTERFACE_ZOOM);
+        assert_eq!(stepped_zoom(4.9, true), MAX_INTERFACE_ZOOM);
+        assert_eq!(stepped_zoom(MIN_INTERFACE_ZOOM, false), MIN_INTERFACE_ZOOM);
+        assert_eq!(stepped_zoom(0.3, false), MIN_INTERFACE_ZOOM);
+        assert_eq!(stepped_zoom(0.25, true), 0.4);
+        assert_eq!(stepped_zoom(1.25, true), 1.4, "rounded like egui");
     }
 
     /// Save preset saves the typed name, and the saved preset in use offers

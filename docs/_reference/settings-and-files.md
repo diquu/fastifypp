@@ -415,6 +415,7 @@ main fields are:
 | `sidebar_compact` | `false` | Names only in the library sidebar, no covers |
 | `sidebar_grid` | `false` | Library entries as responsive cover cards instead of rows |
 | `tracklist_compact` | `false` | One-line track rows without covers |
+| `zoom` | `1` | Main window interface zoom, 20% to 500% (`0.2` to `5.0`). Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it, as do the controls under Settings > Appearance > Interface zoom. A value outside the range, or not a number, is held to a usable one when the window opens. The Winamp mini player uses `skin_scale` instead |
 | `middle_click_autoscroll` | `false` | Linux only: middle-click a list to autoscroll it. Windows always autoscrolls and macOS never does |
 | `winamp_window` | `false` | The window is the Winamp mini player |
 | `winamp_show_taskbar` | `true` | Windows since 0.8.0, and Linux X11 sessions: show the Winamp window's taskbar button; the main window always keeps its button. Wayland and macOS ignore it |

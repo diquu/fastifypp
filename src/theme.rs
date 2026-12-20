@@ -993,6 +993,17 @@ pub fn soft_button(
     ui.add(button)
 }
 
+/// A [`soft_button`] with only an icon, named for screen readers and on the
+/// pointer's tooltip by `label`.
+pub fn soft_icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> Response {
+    ui.add(
+        fastframe_ui::Button::icon_only(icon.image(Color32::WHITE, 15.0))
+            .size(fastframe_ui::Size::Small)
+            .style(&crate::look::SOFT)
+            .tooltip(label),
+    )
+}
+
 /// A [`soft_button`] whose icon turns into a cross on hover, allowing the
 /// entry to be dismissed. The returned flag reports clicks on that cross.
 pub fn soft_button_dismiss(

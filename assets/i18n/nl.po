@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: fastify++\n"
 "Report-Msgid-Bugs-To: https://github.com/crmne/spotifast/issues/new?"
 "template=translation.yml\n"
-"POT-Creation-Date: 2026-12-20 17:11-0300\n"
+"POT-Creation-Date: 2026-12-20 17:29-0300\n"
 "PO-Revision-Date: 2026-09-09 13:30+0000\n"
 "Last-Translator: fastify++ contributors\n"
 "Language-Team: Dutch\n"
@@ -36,7 +36,7 @@ msgstr "Playlist"
 
 #: src/ui/sidebar.rs:321 src/ui/friends.rs:309 src/ui/widgets.rs:1172
 #: src/app.rs:4666 src/app.rs:29992 src/ui/collection.rs:3829 src/ui/home.rs:93
-#: src/ui/keys.rs:549 src/ui/keys.rs:588 src/ui/winamp/playlist.rs:658
+#: src/ui/keys.rs:549 src/ui/keys.rs:599 src/ui/winamp/playlist.rs:658
 #: src/mac_menu.rs:745 src/ui/palette.rs:153
 msgid "Liked Songs"
 msgstr "Gelikete nummers"
@@ -137,13 +137,13 @@ msgid "Save view"
 msgstr "Weergave opslaan"
 
 #: src/ui/sidebar.rs:1303 src/i18n.rs:269 src/i18n.rs:272 src/ui/keys.rs:545
-#: src/ui/keys.rs:586 src/ui/topbar.rs:257 src/mac_menu.rs:727
+#: src/ui/keys.rs:597 src/ui/topbar.rs:257 src/mac_menu.rs:727
 #: src/ui/palette.rs:135
 msgid "Home"
 msgstr "Home"
 
 #: src/ui/sidebar.rs:1315 src/app.rs:10513 src/app.rs:10539 src/ui/keys.rs:528
-#: src/ui/keys.rs:587 src/mac_menu.rs:736 src/ui/palette.rs:144
+#: src/ui/keys.rs:598 src/mac_menu.rs:736 src/ui/palette.rs:144
 msgid "Search"
 msgstr "Zoeken"
 
@@ -151,12 +151,12 @@ msgstr "Zoeken"
 msgid "Listen Later"
 msgstr "Later beluisteren"
 
-#: src/ui/sidebar.rs:1339 src/ui/keys.rs:589 src/ui/history.rs:27
+#: src/ui/sidebar.rs:1339 src/ui/keys.rs:600 src/ui/history.rs:27
 #: src/ui/palette.rs:171
 msgid "History"
 msgstr "Geschiedenis"
 
-#: src/ui/sidebar.rs:1351 src/ui/keys.rs:590 src/ui/palette.rs:180
+#: src/ui/sidebar.rs:1351 src/ui/keys.rs:601 src/ui/palette.rs:180
 #: src/ui/stats.rs:27
 msgid "Statistics"
 msgstr "Statistieken"
@@ -427,7 +427,7 @@ msgid "Queue"
 msgstr "Wachtrij"
 
 #: src/ui/player_bar.rs:888 src/ui/lyrics.rs:1042 src/ui/lyrics.rs:1706
-#: src/ui/settings.rs:1318
+#: src/ui/settings.rs:1335
 msgid "Lyrics"
 msgstr "Songtekst"
 
@@ -663,7 +663,7 @@ msgid "Couldn't fetch the lyrics: {error}"
 msgstr "Kan de songtekst niet ophalen: {error}"
 
 #: src/ui/lyrics.rs:1172 src/ui/lyrics.rs:1558 src/ui/lyrics.rs:1806
-#: src/ui/settings.rs:475 src/ui/settings.rs:776 src/ui/soloist.rs:481
+#: src/ui/settings.rs:492 src/ui/settings.rs:793 src/ui/soloist.rs:481
 #: src/ui/soloist.rs:712 src/ui/soloist.rs:722 src/ui/soloist.rs:766
 #: src/ui/soloist.rs:774 src/ui/soloist.rs:1046
 msgid "Try again"
@@ -757,11 +757,11 @@ msgstr "Verwijderen uit wachtrij"
 msgid "Save episode"
 msgstr "Aflevering opslaan"
 
-#: src/ui/widgets.rs:1612 src/ui/keys.rs:581 src/ui/listen_later.rs:392
+#: src/ui/widgets.rs:1612 src/ui/keys.rs:592 src/ui/listen_later.rs:392
 msgid "Move up"
 msgstr "Omhoog"
 
-#: src/ui/widgets.rs:1625 src/ui/keys.rs:580 src/ui/listen_later.rs:371
+#: src/ui/widgets.rs:1625 src/ui/keys.rs:591 src/ui/listen_later.rs:371
 msgid "Move down"
 msgstr "Omlaag"
 
@@ -979,7 +979,7 @@ msgstr "fastify++ tonen of verbergen"
 msgid "Open main window"
 msgstr "Hoofdvenster openen"
 
-#: src/app.rs:1270 src/app.rs:15635 src/ui/keys.rs:579 src/ui/winamp/mod.rs:855
+#: src/app.rs:1270 src/app.rs:15635 src/ui/keys.rs:590 src/ui/winamp/mod.rs:855
 msgid "Quit"
 msgstr "Afsluiten"
 
@@ -1003,7 +1003,7 @@ msgstr "Soloist downloaden van Spotify…"
 msgid "Verifying Soloist…"
 msgstr "Soloist verifiëren…"
 
-#: src/app.rs:2291 src/ui/settings.rs:472 src/ui/settings.rs:762
+#: src/app.rs:2291 src/ui/settings.rs:489 src/ui/settings.rs:779
 #: src/ui/login.rs:273
 msgid "Connecting to Spotify…"
 msgstr "Verbinden met Spotify…"
@@ -1770,7 +1770,7 @@ msgid "Preset name"
 msgstr "Naam van voorinstelling"
 
 #. Translators: a search keyword for saving equalizer presets.
-#: src/ui/settings.rs:101 src/ui/settings.rs:2256
+#: src/ui/settings.rs:101 src/ui/settings.rs:2288
 msgid "Save preset"
 msgstr "Voorinstelling opslaan"
 
@@ -1780,11 +1780,11 @@ msgstr "Voorinstelling opslaan"
 msgid "Delete “{name}”"
 msgstr "‘{name}’ verwijderen"
 
-#: src/ui/settings.rs:318
+#: src/ui/settings.rs:335
 msgid "Uncapped"
 msgstr "Onbeperkt"
 
-#: src/ui/settings.rs:439
+#: src/ui/settings.rs:456
 msgid ""
 "Play the local files your playlists list from a folder on this computer."
 msgstr ""
@@ -1792,7 +1792,7 @@ msgstr ""
 "computer."
 
 #. Translators: {count} is a number of songs, {folder} a folder on this computer.
-#: src/ui/settings.rs:448
+#: src/ui/settings.rs:465
 #, rust-format
 msgid "{count} song in {folder}"
 msgid_plural "{count} songs in {folder}"
@@ -1800,61 +1800,61 @@ msgstr[0] "{count} nummer in {folder}"
 msgstr[1] "{count} nummers in {folder}"
 
 #. Translators: {folder} is a folder on this computer.
-#: src/ui/settings.rs:455
+#: src/ui/settings.rs:472
 #, rust-format
 msgid "Looking for songs in {folder}…"
 msgstr "Nummers zoeken in {folder}…"
 
-#: src/ui/settings.rs:466
+#: src/ui/settings.rs:483
 msgid "Connected"
 msgstr "Verbonden"
 
-#: src/ui/settings.rs:468 src/ui/settings.rs:757
+#: src/ui/settings.rs:485 src/ui/settings.rs:774
 msgid "Finish authorizing in your browser."
 msgstr "Rond de autorisatie af in je browser."
 
-#: src/ui/settings.rs:473
+#: src/ui/settings.rs:490
 msgid "Waiting for network…"
 msgstr "Wachten op netwerk…"
 
-#: src/ui/settings.rs:474 src/ui/settings.rs:739
+#: src/ui/settings.rs:491 src/ui/settings.rs:756
 msgid "Authorize"
 msgstr "Autoriseren"
 
-#: src/ui/settings.rs:510 src/ui/keys.rs:562 src/ui/keys.rs:591
+#: src/ui/settings.rs:527 src/ui/keys.rs:562 src/ui/keys.rs:602
 #: src/ui/topbar.rs:507 src/ui/topbar.rs:567 src/ui/palette.rs:198
 msgid "Settings"
 msgstr "Instellingen"
 
-#: src/ui/settings.rs:528
+#: src/ui/settings.rs:545
 msgid "Search settings"
 msgstr "Instellingen doorzoeken"
 
-#: src/ui/settings.rs:544
+#: src/ui/settings.rs:561
 msgid "Spotify Soloist"
 msgstr "Spotify Soloist"
 
-#: src/ui/settings.rs:549
+#: src/ui/settings.rs:566
 msgid "Playback lossless setup key download updates"
 msgstr "Afspelen verliesvrij instellen sleutel downloaden updates"
 
-#: src/ui/settings.rs:564
+#: src/ui/settings.rs:581
 msgid "Open folder"
 msgstr "Map openen"
 
-#: src/ui/settings.rs:576 src/ui/topbar.rs:428
+#: src/ui/settings.rs:593 src/ui/topbar.rs:428
 msgid "Account"
 msgstr "Account"
 
-#: src/ui/settings.rs:577 src/ui/topbar.rs:525
+#: src/ui/settings.rs:594 src/ui/topbar.rs:525
 msgid "Sign out"
 msgstr "Uitloggen"
 
-#: src/ui/settings.rs:580
+#: src/ui/settings.rs:597
 msgid "Spotify registration"
 msgstr "Spotify-registratie"
 
-#: src/ui/settings.rs:584
+#: src/ui/settings.rs:601
 msgid ""
 "You're still on the shared sign-in fastify++ used before, which Spotify can "
 "stop accepting at any time. Register fastify++ to keep listening."
@@ -1863,205 +1863,205 @@ msgstr ""
 "Spotify kan die op elk moment weigeren. Registreer fastify++ om te blijven "
 "luisteren."
 
-#: src/ui/settings.rs:589
+#: src/ui/settings.rs:606
 msgid "fastify++ connects with the Client ID you registered with Spotify."
 msgstr ""
 "fastify++ verbindt met de Client ID die je bij Spotify hebt geregistreerd."
 
-#: src/ui/settings.rs:594 src/ui/dialogs.rs:69 src/ui/login.rs:456
+#: src/ui/settings.rs:611 src/ui/dialogs.rs:69 src/ui/login.rs:456
 #: src/ui/mod.rs:452
 msgid "Register fastify++"
 msgstr "fastify++ registreren"
 
-#: src/ui/settings.rs:597
+#: src/ui/settings.rs:614
 msgid "It takes about two minutes in Spotify's developer dashboard."
 msgstr ""
 "Dit duurt ongeveer twee minuten in het ontwikkelaarsdashboard van Spotify."
 
-#: src/ui/settings.rs:602
+#: src/ui/settings.rs:619
 msgid "fastify++ registered"
 msgstr "fastify++ geregistreerd"
 
-#: src/ui/settings.rs:606
+#: src/ui/settings.rs:623
 msgid ""
 "Supported requests use your Client ID. Other requests use the shared sign-in."
 msgstr ""
 "Ondersteunde verzoeken gebruiken je Client ID. Andere verzoeken gebruiken de "
 "gedeelde aanmelding."
 
-#: src/ui/settings.rs:611
+#: src/ui/settings.rs:628
 msgid "fastify++ uses your Client ID for Spotify's Web API."
 msgstr "fastify++ gebruikt je Client ID voor de Web API van Spotify."
 
-#: src/ui/settings.rs:617
+#: src/ui/settings.rs:634
 msgid "Authorize your Client ID"
 msgstr "Je Client ID autoriseren"
 
-#: src/ui/settings.rs:620
+#: src/ui/settings.rs:637
 msgid "Spotify opens in your browser to verify the account."
 msgstr "Spotify opent in je browser om het account te verifiëren."
 
-#: src/ui/settings.rs:650
+#: src/ui/settings.rs:667
 msgid "Spotify Free, local playback needs Premium"
 msgstr "Spotify Free, lokaal afspelen vereist Premium"
 
 #. Translators: {username} is the Spotify account's user name.
-#: src/ui/settings.rs:664
+#: src/ui/settings.rs:681
 #, rust-format
 msgid "Connected as {username}"
 msgstr "Verbonden als {username}"
 
-#: src/ui/settings.rs:697 src/ui/login.rs:386
+#: src/ui/settings.rs:714 src/ui/login.rs:386
 msgid "Client ID"
 msgstr "Client ID"
 
-#: src/ui/settings.rs:727
+#: src/ui/settings.rs:744
 msgid "Setup guide"
 msgstr "Installatiegids"
 
-#: src/ui/settings.rs:751
+#: src/ui/settings.rs:768
 msgctxt "playback status"
 msgid "Ready"
 msgstr "Klaar"
 
-#: src/ui/settings.rs:752
+#: src/ui/settings.rs:769
 msgid "This computer is a Spotify Connect device."
 msgstr "Deze computer is een Spotify Connect-apparaat."
 
-#: src/ui/settings.rs:756
+#: src/ui/settings.rs:773
 msgctxt "playback status"
 msgid "Setting up"
 msgstr "Wordt ingesteld"
 
-#: src/ui/settings.rs:761
+#: src/ui/settings.rs:778
 msgctxt "playback status"
 msgid "Connecting"
 msgstr "Verbinden"
 
-#: src/ui/settings.rs:766
+#: src/ui/settings.rs:783
 msgctxt "playback status"
 msgid "Waiting for network"
 msgstr "Wachten op netwerk"
 
-#: src/ui/settings.rs:769
+#: src/ui/settings.rs:786
 msgid "Waiting for network connectivity to resume playback."
 msgstr "Wachten op een netwerkverbinding om het afspelen te hervatten."
 
-#: src/ui/settings.rs:774
+#: src/ui/settings.rs:791
 msgctxt "playback status"
 msgid "Unavailable"
 msgstr "Niet beschikbaar"
 
-#: src/ui/settings.rs:779
+#: src/ui/settings.rs:796
 msgctxt "playback status"
 msgid "Not set up"
 msgstr "Niet ingesteld"
 
-#: src/ui/settings.rs:782
+#: src/ui/settings.rs:799
 msgid "Requires Spotify Premium and a one-time browser sign-in."
 msgstr "Vereist Spotify Premium en eenmalig inloggen in de browser."
 
-#: src/ui/settings.rs:784
+#: src/ui/settings.rs:801
 msgid "Enable playback here"
 msgstr "Hier afspelen inschakelen"
 
-#: src/ui/settings.rs:791
+#: src/ui/settings.rs:808
 msgid "Playback on this computer"
 msgstr "Afspelen op deze computer"
 
-#: src/ui/settings.rs:793
+#: src/ui/settings.rs:810
 msgid "Application"
 msgstr "Applicatie"
 
-#: src/ui/settings.rs:795 src/ui/soloist.rs:861 src/ui/soloist.rs:970
+#: src/ui/settings.rs:812 src/ui/soloist.rs:861 src/ui/soloist.rs:970
 msgid "Normalize volume"
 msgstr "Volume normaliseren"
 
-#: src/ui/settings.rs:796
+#: src/ui/settings.rs:813
 msgid "Autoplay"
 msgstr "Automatisch afspelen"
 
-#: src/ui/settings.rs:797
+#: src/ui/settings.rs:814
 msgid "Gapless playback"
 msgstr "Naadloos afspelen"
 
-#: src/ui/settings.rs:798
+#: src/ui/settings.rs:815
 msgid "Keep music playing when the window closes"
 msgstr "Muziek blijven afspelen als het venster sluit"
 
-#: src/ui/settings.rs:799 src/ui/settings.rs:2353
+#: src/ui/settings.rs:816 src/ui/settings.rs:2385
 msgid "Audio cache"
 msgstr "Audiocache"
 
-#: src/ui/settings.rs:800
+#: src/ui/settings.rs:817
 msgid "Apply and restart playback"
 msgstr "Toepassen en afspelen herstarten"
 
-#: src/ui/settings.rs:801
+#: src/ui/settings.rs:818
 msgid "Restart local playback to apply these settings."
 msgstr "Herstart lokaal afspelen om deze instellingen toe te passen."
 
-#: src/ui/settings.rs:802
+#: src/ui/settings.rs:819
 msgid "Show in Dock"
 msgstr "Tonen in Dock"
 
-#: src/ui/settings.rs:803
+#: src/ui/settings.rs:820
 msgid "Start with your computer"
 msgstr "Starten met je computer"
 
 #. Translators: {status} is a playback state such as Ready or Not set up.
-#: src/ui/settings.rs:817
+#: src/ui/settings.rs:834
 #, rust-format
 msgid "Status: {status}"
 msgstr "Status: {status}"
 
-#: src/ui/settings.rs:821
+#: src/ui/settings.rs:838
 msgid "Device name"
 msgstr "Apparaatnaam"
 
-#: src/ui/settings.rs:822
+#: src/ui/settings.rs:839
 msgid "How this computer appears in Spotify Connect."
 msgstr "Zo verschijnt deze computer in Spotify Connect."
 
-#: src/ui/settings.rs:825 src/ui/soloist.rs:856 src/ui/soloist.rs:1031
+#: src/ui/settings.rs:842 src/ui/soloist.rs:856 src/ui/soloist.rs:1031
 msgid "Audio quality"
 msgstr "Audiokwaliteit"
 
-#: src/ui/settings.rs:826
+#: src/ui/settings.rs:843
 msgid "Higher bitrates use more data and cache space."
 msgstr "Hogere bitrates gebruiken meer data en cacheruimte."
 
-#: src/ui/settings.rs:830
+#: src/ui/settings.rs:847
 msgid "Keep loud and quiet tracks at a similar level."
 msgstr "Houdt harde en zachte nummers op een vergelijkbaar niveau."
 
-#: src/ui/settings.rs:834
+#: src/ui/settings.rs:851
 msgid "Keep playing similar songs when your music ends."
 msgstr "Speelt vergelijkbare nummers af als je muziek is afgelopen."
 
-#: src/ui/settings.rs:838
+#: src/ui/settings.rs:855
 msgid "Play tracks without silence between them."
 msgstr "Speelt nummers af zonder stilte ertussen."
 
-#: src/ui/settings.rs:845
+#: src/ui/settings.rs:862
 msgid ""
 "fastify++ hides to the system tray. Quit from the tray menu or with Ctrl+Q."
 msgstr ""
 "fastify++ verdwijnt naar het systeemvak. Sluit af via het menu in het "
 "systeemvak of met Ctrl+Q."
 
-#: src/ui/settings.rs:850
+#: src/ui/settings.rs:867
 msgid ""
 "fastify++ hides to the menu bar. Quit from its menu-bar icon or with Cmd+Q."
 msgstr ""
 "fastify++ verdwijnt naar de menubalk. Sluit af via het symbool in de "
 "menubalk of met Cmd+Q."
 
-#: src/ui/settings.rs:856
+#: src/ui/settings.rs:873
 msgid "Output buffer"
 msgstr "Uitvoerbuffer"
 
-#: src/ui/settings.rs:859
+#: src/ui/settings.rs:876
 msgid ""
 "More buffering can prevent clicks on busy computers. Less buffering makes "
 "controls respond sooner."
@@ -2069,29 +2069,29 @@ msgstr ""
 "Meer buffer kan tikken op drukke computers voorkomen. Minder buffer laat de "
 "bediening sneller reageren."
 
-#: src/ui/settings.rs:865
+#: src/ui/settings.rs:882
 msgid "Save downloaded audio for later playback."
 msgstr "Gedownloade audio bewaren om later af te spelen."
 
-#: src/ui/settings.rs:868
+#: src/ui/settings.rs:885
 msgid "Playback settings applied"
 msgstr "Afspeelinstellingen toegepast"
 
-#: src/ui/settings.rs:870 src/ui/settings.rs:1117
+#: src/ui/settings.rs:887 src/ui/settings.rs:1134
 msgid "MacBook notch widget"
 msgstr "MacBook-notch-widget"
 
-#: src/ui/settings.rs:873
+#: src/ui/settings.rs:890
 msgid "Show interactive Now Playing widget when hovering over the notch."
 msgstr ""
 "Toon interactieve widget voor Wordt afgespeeld bij het aanwijzen van de "
 "notch."
 
-#: src/ui/settings.rs:877
+#: src/ui/settings.rs:894
 msgid "Local files"
 msgstr "Lokale bestanden"
 
-#: src/ui/settings.rs:882
+#: src/ui/settings.rs:899
 msgid ""
 "When off, fastify++ lives in the menu bar and leaves Cmd+Tab. Open it from "
 "its menu-bar icon."
@@ -2099,62 +2099,62 @@ msgstr ""
 "Uit: fastify++ staat alleen in de menubalk en verschijnt niet in Cmd+Tab. "
 "Open het via het symbool in de menubalk."
 
-#: src/ui/settings.rs:888
+#: src/ui/settings.rs:905
 msgid "Tray icon"
 msgstr "Pictogram in het systeemvak"
 
-#: src/ui/settings.rs:889
+#: src/ui/settings.rs:906
 msgid "White or black can match your panel or taskbar."
 msgstr "Wit of zwart past bij je paneel of taakbalk."
 
-#: src/ui/settings.rs:910
+#: src/ui/settings.rs:927
 msgid "Reconnect"
 msgstr "Opnieuw verbinden"
 
-#: src/ui/settings.rs:942
+#: src/ui/settings.rs:959
 msgid "Normal · 96 kbps"
 msgstr "Normaal · 96 kbps"
 
-#: src/ui/settings.rs:943
+#: src/ui/settings.rs:960
 msgid "High · 160 kbps"
 msgstr "Hoog · 160 kbps"
 
-#: src/ui/settings.rs:944
+#: src/ui/settings.rs:961
 msgid "Very high · 320 kbps"
 msgstr "Zeer hoog · 320 kbps"
 
-#: src/ui/settings.rs:1049
+#: src/ui/settings.rs:1066
 msgctxt "tray icon"
 msgid "Colour"
 msgstr "Kleur"
 
-#: src/ui/settings.rs:1050
+#: src/ui/settings.rs:1067
 msgctxt "tray icon"
 msgid "White"
 msgstr "Wit"
 
-#: src/ui/settings.rs:1051
+#: src/ui/settings.rs:1068
 msgctxt "tray icon"
 msgid "Black"
 msgstr "Zwart"
 
-#: src/ui/settings.rs:1142
+#: src/ui/settings.rs:1159
 msgid "Choose folder"
 msgstr "Map kiezen"
 
-#: src/ui/settings.rs:1143 src/ui/dialogs.rs:115
+#: src/ui/settings.rs:1160 src/ui/dialogs.rs:115
 msgid "Remove"
 msgstr "Verwijderen"
 
-#: src/ui/settings.rs:1233
+#: src/ui/settings.rs:1250
 msgid "Playback settings applied."
 msgstr "Afspeelinstellingen toegepast."
 
-#: src/ui/settings.rs:1240 src/ui/dialogs.rs:314 src/ui/dialogs.rs:674
+#: src/ui/settings.rs:1257 src/ui/dialogs.rs:314 src/ui/dialogs.rs:674
 msgid "Global shortcuts"
 msgstr "Globale sneltoetsen"
 
-#: src/ui/settings.rs:1244
+#: src/ui/settings.rs:1261
 msgid ""
 "Control fastify++ while another app is in front. Press Ctrl+Alt with Space, "
 "the arrows, or a letter; the full list is under Keyboard shortcuts."
@@ -2163,167 +2163,179 @@ msgstr ""
 "Ctrl+Alt met Spatie, de pijltjes of een letter; de volledige lijst staat "
 "onder Sneltoetsen."
 
-#: src/ui/settings.rs:1249
+#: src/ui/settings.rs:1266
 msgid "Global shortcuts unavailable"
 msgstr "Globale sneltoetsen niet beschikbaar"
 
-#: src/ui/settings.rs:1250
+#: src/ui/settings.rs:1267
 msgid "On Linux, global shortcuts need an X11 session."
 msgstr "Op Linux hebben globale sneltoetsen een X11-sessie nodig."
 
-#: src/ui/settings.rs:1254
+#: src/ui/settings.rs:1271
 msgid "Some shortcuts are already in use"
 msgstr "Sommige sneltoetsen zijn al in gebruik"
 
-#: src/ui/settings.rs:1257
+#: src/ui/settings.rs:1274
 msgid "Another app owns those keys; fastify++ uses the rest."
 msgstr "Een andere app gebruikt die toetsen; fastify++ gebruikt de rest."
 
-#: src/ui/settings.rs:1267
+#: src/ui/settings.rs:1284
 msgid "Shortcut keys"
 msgstr "Toetscombinaties"
 
-#: src/ui/settings.rs:1268 src/ui/dialogs.rs:683
+#: src/ui/settings.rs:1285 src/ui/dialogs.rs:683
 msgid "Choose the keys each global shortcut uses."
 msgstr "Kies de toetsen die elke globale sneltoets gebruikt."
 
-#: src/ui/settings.rs:1300 src/ui/dialogs.rs:349
+#: src/ui/settings.rs:1317 src/ui/dialogs.rs:349
 msgid "Change shortcuts"
 msgstr "Sneltoetsen wijzigen"
 
-#: src/ui/settings.rs:1319
+#: src/ui/settings.rs:1336
 msgid "Lyrics offset"
 msgstr "Verschuiving songtekst"
 
-#: src/ui/settings.rs:1320
+#: src/ui/settings.rs:1337
 msgid "Text size"
 msgstr "Tekstgrootte"
 
-#: src/ui/settings.rs:1321
+#: src/ui/settings.rs:1338
 msgid "Line spacing"
 msgstr "Regelafstand"
 
-#: src/ui/settings.rs:1322
+#: src/ui/settings.rs:1339
 msgid "Hide instrumental gaps"
 msgstr "Instrumentale pauzes verbergen"
 
-#: src/ui/settings.rs:1326
+#: src/ui/settings.rs:1343
 msgid "Shift timed lyrics earlier or later."
 msgstr "Vervroeg of vertraag de timing van de songtekst."
 
-#: src/ui/settings.rs:1330
+#: src/ui/settings.rs:1347
 msgid "Size of the lyrics in the panel and full screen."
 msgstr "Grootte van de songtekst in het paneel en op volledig scherm."
 
-#: src/ui/settings.rs:1334
+#: src/ui/settings.rs:1351
 msgid "Space between lines of lyrics."
 msgstr "Ruimte tussen regels van de songtekst."
 
-#: src/ui/settings.rs:1340
+#: src/ui/settings.rs:1357
 msgid "Hide timed lines without words, such as instrumental breaks."
 msgstr "Verberg getimede regels zonder woorden, zoals instrumentale pauzes."
 
-#: src/ui/settings.rs:1464
+#: src/ui/settings.rs:1481
 msgid "Appearance"
 msgstr "Weergave"
 
-#: src/ui/settings.rs:1465
+#: src/ui/settings.rs:1482
 msgid "Theme"
 msgstr "Thema"
 
-#: src/ui/settings.rs:1466
+#: src/ui/settings.rs:1483
 msgid "How to make a theme"
 msgstr "Zelf een thema maken"
 
-#: src/ui/settings.rs:1467
+#: src/ui/settings.rs:1484
 msgid "Open themes folder"
 msgstr "Themamap openen"
 
-#: src/ui/settings.rs:1468
+#: src/ui/settings.rs:1485
 msgid "Colour from album art"
 msgstr "Kleur van albumhoes"
 
-#: src/ui/settings.rs:1469
+#: src/ui/settings.rs:1486
 msgid "Compact library sidebar"
 msgstr "Compacte bibliotheekzijbalk"
 
-#: src/ui/settings.rs:1470
+#: src/ui/settings.rs:1487
 msgid "Compact track list"
 msgstr "Compacte nummerlijst"
 
-#: src/ui/settings.rs:1471
+#: src/ui/settings.rs:1488
+msgid "Zoom in"
+msgstr "Inzoomen"
+
+#: src/ui/settings.rs:1489
+msgid "Zoom out"
+msgstr "Uitzoomen"
+
+#: src/ui/settings.rs:1490
+msgid "Reset zoom"
+msgstr "Zoom resetten"
+
+#: src/ui/settings.rs:1491
 msgid "Middle-click autoscroll"
 msgstr "Automatisch scrollen met middelklik"
 
-#: src/ui/settings.rs:1472
+#: src/ui/settings.rs:1492
 msgid "Custom title bar"
 msgstr "Aangepaste titelbalk"
 
-#: src/ui/settings.rs:1482
+#: src/ui/settings.rs:1502
 msgid "Light mode theme"
 msgstr "Thema voor lichte modus"
 
-#: src/ui/settings.rs:1485
+#: src/ui/settings.rs:1505
 msgid ""
 "Used while your computer is in light mode. Only light themes are listed."
 msgstr ""
 "Gebruikt zolang je computer in de lichte modus staat. Alleen lichte thema's "
 "worden getoond."
 
-#: src/ui/settings.rs:1489
+#: src/ui/settings.rs:1509
 msgid "Dark mode theme"
 msgstr "Thema voor donkere modus"
 
-#: src/ui/settings.rs:1492
+#: src/ui/settings.rs:1512
 msgid "Used while your computer is in dark mode. Only dark themes are listed."
 msgstr ""
 "Gebruikt zolang je computer in de donkere modus staat. Alleen donkere "
 "thema's worden getoond."
 
-#: src/ui/settings.rs:1509
+#: src/ui/settings.rs:1529
 msgid "Follow system uses your Omarchy colours."
 msgstr "“Systeem volgen” gebruikt je Omarchy-kleuren."
 
-#: src/ui/settings.rs:1513
+#: src/ui/settings.rs:1533
 msgid "Follow system uses your desktop's light or dark appearance."
 msgstr ""
 "“Systeem volgen” gebruikt de lichte of donkere weergave van je bureaublad."
 
-#: src/ui/settings.rs:1518 src/ui/settings.rs:2874
+#: src/ui/settings.rs:1538 src/ui/settings.rs:2906
 msgid "Language"
 msgstr "Taal"
 
-#: src/ui/settings.rs:1521
+#: src/ui/settings.rs:1541
 msgid ""
 "System follows your computer's language. Untranslated text stays in English."
 msgstr ""
 "“Systeem” volgt de taal van je computer. Onvertaalde tekst blijft Engels."
 
-#: src/ui/settings.rs:1528
+#: src/ui/settings.rs:1548
 msgid "Use the current cover's colour on pages and the player bar."
 msgstr "Gebruik de kleur van de huidige cover op pagina's en in de spelerbalk."
 
-#: src/ui/settings.rs:1533
+#: src/ui/settings.rs:1553
 msgid "Show names without covers in the sidebar."
 msgstr "Namen zonder covers tonen in de zijbalk."
 
-#: src/ui/settings.rs:1537
+#: src/ui/settings.rs:1557
 msgid "Show each track on one line without a cover."
 msgstr "Elk nummer op één regel tonen, zonder cover."
 
-#: src/ui/settings.rs:1540
+#: src/ui/settings.rs:1560
 msgid "Interface zoom"
 msgstr "Zoom van de interface"
 
-#: src/ui/settings.rs:1544
+#: src/ui/settings.rs:1564
 msgid "Ctrl+Plus and Ctrl+Minus work anywhere; Ctrl+0 resets."
 msgstr "Ctrl+Plus en Ctrl+Min werken overal; Ctrl+0 herstelt."
 
-#: src/ui/settings.rs:1548
+#: src/ui/settings.rs:1568
 msgid "Cmd+Plus and Cmd+Minus work anywhere; Cmd+0 resets."
 msgstr "Cmd+Plus en Cmd+Min werken overal; Cmd+0 herstelt."
 
-#: src/ui/settings.rs:1557
+#: src/ui/settings.rs:1577
 msgid ""
 "Middle-click a list, then move the pointer to scroll it. Off by default, "
 "because a middle click usually pastes on Linux."
@@ -2331,42 +2343,42 @@ msgstr ""
 "Klik met de middelste muisknop in een lijst en beweeg dan de aanwijzer om te "
 "scrollen. Standaard uit, omdat een middelklik op Linux meestal plakt."
 
-#: src/ui/settings.rs:1565
+#: src/ui/settings.rs:1585
 msgid ""
 "Draw fastify++'s own title bar and window buttons instead of the desktop's."
 msgstr ""
 "Teken de eigen titelbalk en vensterknoppen van fastify++ in plaats van die "
 "van de desktop."
 
-#: src/ui/settings.rs:1570
+#: src/ui/settings.rs:1590
 msgid "Frame rate"
 msgstr "Framerate"
 
-#: src/ui/settings.rs:1573
+#: src/ui/settings.rs:1593
 msgid ""
 "How often the mini player visualizer draws. Lower rates use fewer resources."
 msgstr ""
 "Hoe vaak de visualisatie van de minispeler wordt getekend. Lagere snelheden "
 "gebruiken minder bronnen."
 
-#: src/ui/settings.rs:1842
+#: src/ui/settings.rs:1874
 msgid "Proxy"
 msgstr "Proxy"
 
-#: src/ui/settings.rs:1844
+#: src/ui/settings.rs:1876
 msgid "Mode, host, port, username and password"
 msgstr "Modus, host, poort, gebruikersnaam en wachtwoord"
 
-#: src/ui/settings.rs:1847
+#: src/ui/settings.rs:1879
 msgid "Off, System, HTTP or SOCKS5 proxy for network requests."
 msgstr "Uit, systeem-, HTTP- of SOCKS5-proxy voor netwerkverzoeken."
 
-#: src/ui/settings.rs:1857
+#: src/ui/settings.rs:1889
 msgctxt "proxy"
 msgid "Mode"
 msgstr "Modus"
 
-#: src/ui/settings.rs:1860
+#: src/ui/settings.rs:1892
 msgid ""
 "Off ignores environment variables. System uses them, and the OS proxy on "
 "macOS and Windows."
@@ -2374,47 +2386,47 @@ msgstr ""
 "“Uit” negeert omgevingsvariabelen. “Systeem” gebruikt ze, en op macOS en "
 "Windows ook de proxy van het besturingssysteem."
 
-#: src/ui/settings.rs:1912 src/ui/login.rs:609
+#: src/ui/settings.rs:1944 src/ui/login.rs:609
 msgid "Apply settings"
 msgstr "Instellingen toepassen"
 
-#: src/ui/settings.rs:1924
+#: src/ui/settings.rs:1956
 msgid "Not using a proxy."
 msgstr "Er wordt geen proxy gebruikt."
 
-#: src/ui/settings.rs:1925
+#: src/ui/settings.rs:1957
 msgid "Using the system proxy."
 msgstr "De systeemproxy wordt gebruikt."
 
-#: src/ui/settings.rs:1937 src/ui/keys.rs:559 src/ui/palette.rs:322
+#: src/ui/settings.rs:1969 src/ui/keys.rs:559 src/ui/palette.rs:322
 msgid "Mini player"
 msgstr "Minispeler"
 
-#: src/ui/settings.rs:1938 src/ui/winamp/mod.rs:829 src/ui/winamp/mod.rs:969
+#: src/ui/settings.rs:1970 src/ui/winamp/mod.rs:829 src/ui/winamp/mod.rs:969
 msgid "Always on top"
 msgstr "Altijd bovenop"
 
-#: src/ui/settings.rs:1939
+#: src/ui/settings.rs:1971
 msgid "Show the mini player in taskbar"
 msgstr "Minispeler tonen in taakbalk"
 
-#: src/ui/settings.rs:1940
+#: src/ui/settings.rs:1972
 msgid "Random skin"
 msgstr "Willekeurige skin"
 
-#: src/ui/settings.rs:1941
+#: src/ui/settings.rs:1973
 msgid "Winamp"
 msgstr "Winamp"
 
-#: src/ui/settings.rs:1942
+#: src/ui/settings.rs:1974
 msgid "Windows Media Player"
 msgstr "Windows Media Player"
 
-#: src/ui/settings.rs:1954
+#: src/ui/settings.rs:1986
 msgid "Show the mini player"
 msgstr "Minispeler tonen"
 
-#: src/ui/settings.rs:1958
+#: src/ui/settings.rs:1990
 msgid ""
 "Use a Winamp or Windows Media Player skin. Press Ctrl+M to return. Drop a "
 "skin on either window to add it."
@@ -2422,7 +2434,7 @@ msgstr ""
 "Gebruik een Winamp- of Windows Media Player-skin. Druk op Ctrl+M om terug te "
 "keren. Sleep een skin naar een van de vensters om hem toe te voegen."
 
-#: src/ui/settings.rs:1962
+#: src/ui/settings.rs:1994
 msgid ""
 "Use a Winamp or Windows Media Player skin. Press Cmd+Shift+M to return. Drop "
 "a skin on either window to add it."
@@ -2430,11 +2442,11 @@ msgstr ""
 "Gebruik een Winamp- of Windows Media Player-skin. Druk op Cmd+Shift+M om "
 "terug te keren. Sleep een skin naar een van de vensters om hem toe te voegen."
 
-#: src/ui/settings.rs:1973 src/ui/settings.rs:2060
+#: src/ui/settings.rs:2005 src/ui/settings.rs:2092
 msgid "Classic .wsz skins. Find more at the Winamp Skin Museum."
 msgstr "Klassieke .wsz-skins. Meer vind je in het Winamp Skin Museum."
 
-#: src/ui/settings.rs:1984 src/ui/settings.rs:2113
+#: src/ui/settings.rs:2016 src/ui/settings.rs:2145
 msgid ""
 "Windows Media Player .wmz skins. Find more in the Internet Archive's "
 "collection."
@@ -2442,27 +2454,27 @@ msgstr ""
 "Windows Media Player .wmz-skins. Vind er meer in de collectie van het "
 "Internet Archive."
 
-#: src/ui/settings.rs:1991
+#: src/ui/settings.rs:2023
 msgid "Pick another skin each time the mini player opens."
 msgstr "Kiest elke keer dat de minispeler opent een andere skin."
 
-#: src/ui/settings.rs:1994 src/ui/winamp/mod.rs:816
+#: src/ui/settings.rs:2026 src/ui/winamp/mod.rs:816
 msgid "Size"
 msgstr "Grootte"
 
-#: src/ui/settings.rs:1995
+#: src/ui/settings.rs:2027
 msgid "Whole-number scaling keeps skin pixels sharp."
 msgstr "Schalen met hele getallen houdt de skinpixels scherp."
 
-#: src/ui/settings.rs:2000
+#: src/ui/settings.rs:2032
 msgid "Keep the mini player above everything else."
 msgstr "Houdt de minispeler boven alles."
 
-#: src/ui/settings.rs:2006 src/ui/winamp/mod.rs:839
+#: src/ui/settings.rs:2038 src/ui/winamp/mod.rs:839
 msgid "Show in taskbar"
 msgstr "Tonen in taakbalk"
 
-#: src/ui/settings.rs:2009
+#: src/ui/settings.rs:2041
 msgid ""
 "Keep a taskbar button for the mini player. The tray icon stays available "
 "when hidden."
@@ -2470,36 +2482,36 @@ msgstr ""
 "Houd een taakbalkknop voor de minispeler. Het pictogram in het systeemvak "
 "blijft beschikbaar als die verborgen is."
 
-#: src/ui/settings.rs:2014
+#: src/ui/settings.rs:2046
 msgid "Skins folder"
 msgstr "Skinsmap"
 
-#: src/ui/settings.rs:2017
+#: src/ui/settings.rs:2049
 msgid "Winamp and Windows Media Player skins are both kept here."
 msgstr "Winamp- en Windows Media Player-skins staan allebei hier."
 
-#: src/ui/settings.rs:2025
+#: src/ui/settings.rs:2057
 msgid "Switch to it"
 msgstr "Overschakelen"
 
-#: src/ui/settings.rs:2069
+#: src/ui/settings.rs:2101
 msgid "Skin Museum"
 msgstr "Skin Museum"
 
-#: src/ui/settings.rs:2121
+#: src/ui/settings.rs:2153
 msgid "Windows Media Player Skins Collection"
 msgstr "Windows Media Player-skincollectie"
 
-#: src/ui/settings.rs:2144
+#: src/ui/settings.rs:2176
 #, rust-format
 msgid "Installed skins are in {folder}. None of this kind yet."
 msgstr "Geïnstalleerde skins staan in {folder}. Nog geen van dit soort."
 
-#: src/ui/settings.rs:2227
+#: src/ui/settings.rs:2259
 msgid "Equalizer"
 msgstr "Equalizer"
 
-#: src/ui/settings.rs:2233
+#: src/ui/settings.rs:2265
 msgid ""
 "A ten-band equalizer for playback on this computer. It does not affect other "
 "devices."
@@ -2507,45 +2519,45 @@ msgstr ""
 "Een equalizer met tien banden voor afspelen op deze computer. Andere "
 "apparaten worden niet beïnvloed."
 
-#: src/ui/settings.rs:2239
+#: src/ui/settings.rs:2271
 msgid "Presets"
 msgstr "Presets"
 
 #. Translators: a search keyword for the equalizer's preamplifier slider.
-#: src/ui/settings.rs:2241
+#: src/ui/settings.rs:2273
 msgid "Preamp"
 msgstr "Voorversterker"
 
 #. Translators: a search keyword for the equalizer's frequency band sliders.
-#: src/ui/settings.rs:2243
+#: src/ui/settings.rs:2275
 msgid "Bands"
 msgstr "Banden"
 
 #. Translators: short label under the equalizer's preamplifier slider.
-#: src/ui/settings.rs:2325
+#: src/ui/settings.rs:2357
 msgctxt "equalizer"
 msgid "Pre"
 msgstr "Pre"
 
-#: src/ui/settings.rs:2342
+#: src/ui/settings.rs:2374
 msgid "Storage"
 msgstr "Opslag"
 
 #. Translators: {folder} is the path of a cache folder.
-#: src/ui/settings.rs:2345
+#: src/ui/settings.rs:2377
 #, rust-format
 msgid "Stored in {folder}"
 msgstr "Opgeslagen in {folder}"
 
-#: src/ui/settings.rs:2349
+#: src/ui/settings.rs:2381
 msgid "Artwork cache"
 msgstr "Covercache"
 
-#: src/ui/settings.rs:2358
+#: src/ui/settings.rs:2390
 msgid "Lyrics cache"
 msgstr "Songtekstcache"
 
-#: src/ui/settings.rs:2361
+#: src/ui/settings.rs:2393
 msgid ""
 "Fetched lyrics are kept here so they load offline or without asking LRCLIB "
 "again. A per-track choice or reload asks again."
@@ -2554,84 +2566,84 @@ msgstr ""
 "opnieuw LRCLIB te vragen laden. Een keuze per nummer of herladen vraagt "
 "opnieuw."
 
-#: src/ui/settings.rs:2365
+#: src/ui/settings.rs:2397
 msgid "Skin previews"
 msgstr "Skinvoorbeelden"
 
-#: src/ui/settings.rs:2369
+#: src/ui/settings.rs:2401
 msgid "Play history"
 msgstr "Afspeelgeschiedenis"
 
 #. Translators: {file} is the path of the play history file.
-#: src/ui/settings.rs:2373
+#: src/ui/settings.rs:2405
 #, rust-format
 msgid "Tracks played here are stored in {file}. This file is never uploaded."
 msgstr ""
 "Nummers die hier worden afgespeeld, worden opgeslagen in {file}. Dit bestand "
 "wordt nooit geüpload."
 
-#: src/ui/settings.rs:2378
+#: src/ui/settings.rs:2410
 msgid "Sign-in"
 msgstr "Inloggen"
 
-#: src/ui/settings.rs:2381
+#: src/ui/settings.rs:2413
 msgid "Sign-ins are saved in the system credential store when available."
 msgstr ""
 "Aanmeldingen worden opgeslagen in de wachtwoordopslag van het systeem als "
 "die beschikbaar is."
 
-#: src/ui/settings.rs:2390 src/ui/settings.rs:2544
+#: src/ui/settings.rs:2422 src/ui/settings.rs:2576
 msgid "Checking…"
 msgstr "Controleren…"
 
-#: src/ui/settings.rs:2392 src/ui/collection.rs:1255 src/ui/collection.rs:1287
+#: src/ui/settings.rs:2424 src/ui/collection.rs:1255 src/ui/collection.rs:1287
 msgid "Unavailable"
 msgstr "Niet beschikbaar"
 
-#: src/ui/settings.rs:2402
+#: src/ui/settings.rs:2434
 msgid "Clear artwork"
 msgstr "Covers wissen"
 
-#: src/ui/settings.rs:2412
+#: src/ui/settings.rs:2444
 msgid "Clearing…"
 msgstr "Wissen…"
 
-#: src/ui/settings.rs:2414
+#: src/ui/settings.rs:2446
 msgid "Clear audio"
 msgstr "Audio wissen"
 
-#: src/ui/settings.rs:2431
+#: src/ui/settings.rs:2463
 msgid "Clear lyrics"
 msgstr "Songteksten wissen"
 
-#: src/ui/settings.rs:2444
+#: src/ui/settings.rs:2476
 msgid "Clear previews"
 msgstr "Voorbeelden wissen"
 
-#: src/ui/settings.rs:2457 src/ui/dialogs.rs:258 src/ui/history.rs:65
+#: src/ui/settings.rs:2489 src/ui/dialogs.rs:258 src/ui/history.rs:65
 #: src/ui/stats.rs:73
 msgid "Clear history"
 msgstr "Geschiedenis wissen"
 
-#: src/ui/settings.rs:2470
+#: src/ui/settings.rs:2502
 msgid "Updates"
 msgstr "Updates"
 
-#: src/ui/settings.rs:2471
+#: src/ui/settings.rs:2503
 msgid "Automatic update checks"
 msgstr "Automatisch op updates controleren"
 
-#: src/ui/settings.rs:2472
+#: src/ui/settings.rs:2504
 msgid "Update automatically"
 msgstr "Automatisch bijwerken"
 
-#: src/ui/settings.rs:2478
+#: src/ui/settings.rs:2510
 msgid "Checks GitHub once a day. No personal data is sent."
 msgstr ""
 "Controleert GitHub één keer per dag. Er worden geen persoonlijke gegevens "
 "verstuurd."
 
-#: src/ui/settings.rs:2485
+#: src/ui/settings.rs:2517
 msgid ""
 "Downloads new releases in the background and installs them the next time "
 "fastify++ starts."
@@ -2639,15 +2651,15 @@ msgstr ""
 "Downloadt nieuwe versies op de achtergrond en installeert ze wanneer fastify+"
 "+ de volgende keer start."
 
-#: src/ui/settings.rs:2519
+#: src/ui/settings.rs:2551
 msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
-#: src/ui/settings.rs:2520
+#: src/ui/settings.rs:2552
 msgid "Share what you are playing on Discord"
 msgstr "Deel op Discord wat je luistert"
 
-#: src/ui/settings.rs:2523
+#: src/ui/settings.rs:2555
 msgid ""
 "Off by default. While on, fastify++ sends the song, artist, album, artwork "
 "link, and playback position to the Discord app on this computer, through its "
@@ -2660,65 +2672,65 @@ msgstr ""
 "op je profiel tonen. Er wordt niets verstuurd als je bent uitgelogd of als "
 "Discord niet draait."
 
-#: src/ui/settings.rs:2538 src/ui/show.rs:42
+#: src/ui/settings.rs:2570 src/ui/show.rs:42
 msgid "About"
 msgstr "Over"
 
-#: src/ui/settings.rs:2541
+#: src/ui/settings.rs:2573
 msgid ""
 "Built with Rust, egui, fastframe, and librespot. Not affiliated with Spotify."
 msgstr ""
 "Gemaakt met Rust, egui, fastframe en librespot. Niet verbonden aan Spotify."
 
-#: src/ui/settings.rs:2543
+#: src/ui/settings.rs:2575
 msgid "Check for updates"
 msgstr "Controleren op updates"
 
-#: src/ui/settings.rs:2545 src/ui/dialogs.rs:271 src/ui/keys.rs:573
+#: src/ui/settings.rs:2577 src/ui/dialogs.rs:271 src/ui/keys.rs:584
 #: src/ui/topbar.rs:515
 msgid "Keyboard shortcuts"
 msgstr "Sneltoetsen"
 
-#: src/ui/settings.rs:2546 src/ui/update.rs:67
+#: src/ui/settings.rs:2578 src/ui/update.rs:67
 msgid "Release notes"
 msgstr "Releasenotes"
 
-#: src/ui/settings.rs:2547
+#: src/ui/settings.rs:2579
 msgid "Source code"
 msgstr "Broncode"
 
 #. Translators: {query} is the text typed into the settings search field.
-#: src/ui/settings.rs:2671
+#: src/ui/settings.rs:2703
 #, rust-format
 msgid "No settings for “{query}”"
 msgstr "Geen instellingen voor “{query}”"
 
-#: src/ui/settings.rs:2672
+#: src/ui/settings.rs:2704
 msgid "Try fewer words, or check the spelling."
 msgstr "Probeer minder woorden of controleer de spelling."
 
-#: src/ui/settings.rs:2693
+#: src/ui/settings.rs:2725
 msgctxt "start with your computer"
 msgid "Off"
 msgstr "Uit"
 
-#: src/ui/settings.rs:2694
+#: src/ui/settings.rs:2726
 msgid "With the window"
 msgstr "Met het venster"
 
-#: src/ui/settings.rs:2698
+#: src/ui/settings.rs:2730
 msgid "In the menu bar"
 msgstr "In de menubalk"
 
-#: src/ui/settings.rs:2700
+#: src/ui/settings.rs:2732
 msgid "In the tray"
 msgstr "In het systeemvak"
 
-#: src/ui/settings.rs:2719
+#: src/ui/settings.rs:2751
 msgid "Allow fastify++ in System Settings, General, Login Items."
 msgstr "Sta fastify++ toe in Systeeminstellingen, Algemeen, Inlogonderdelen."
 
-#: src/ui/settings.rs:2725
+#: src/ui/settings.rs:2757
 msgid ""
 "Starting in the menu bar needs Keep music playing when the window closes. "
 "Until then, the window opens."
@@ -2726,7 +2738,7 @@ msgstr ""
 "Starten in de menubalk vereist ‘Muziek blijven afspelen als het venster "
 "sluit’. Tot die tijd opent het venster."
 
-#: src/ui/settings.rs:2730
+#: src/ui/settings.rs:2762
 msgid ""
 "Starting in the tray needs Keep music playing when the window closes. Until "
 "then, the window opens."
@@ -2734,15 +2746,15 @@ msgstr ""
 "Starten in het systeemvak vereist ‘Muziek blijven afspelen als het venster "
 "sluit’. Tot die tijd opent het venster."
 
-#: src/ui/settings.rs:2736
+#: src/ui/settings.rs:2768
 msgid "Open fastify++ when you log in, with its window or in the menu bar."
 msgstr "Open fastify++ als je inlogt, met het venster of in de menubalk."
 
-#: src/ui/settings.rs:2741
+#: src/ui/settings.rs:2773
 msgid "Open fastify++ when you log in, with its window or in the tray."
 msgstr "Open fastify++ als je inlogt, met het venster of in het systeemvak."
 
-#: src/ui/settings.rs:2847
+#: src/ui/settings.rs:2879
 msgctxt "language"
 msgid "System"
 msgstr "Systeem"
@@ -3891,7 +3903,7 @@ msgstr "Songtekst tonen"
 msgid "Lyrics: leave full screen"
 msgstr "Songtekst: volledig scherm verlaten"
 
-#: src/ui/keys.rs:489 src/ui/keys.rs:584
+#: src/ui/keys.rs:489 src/ui/keys.rs:595
 msgid "Song list: extend or shrink the selection"
 msgstr "Nummerlijst: selectie uitbreiden of verkleinen"
 
@@ -3957,21 +3969,29 @@ msgstr "Ga naar de huidige artiest"
 msgid "Go to the playing album"
 msgstr "Ga naar het huidige album"
 
-#: src/ui/keys.rs:564
+#: src/ui/keys.rs:569
+msgid "Zoom the interface in or out"
+msgstr "De interface in- of uitzoomen"
+
+#: src/ui/keys.rs:573
+msgid "Reset the interface zoom"
+msgstr "De zoom van de interface resetten"
+
+#: src/ui/keys.rs:575
 msgid "Command palette"
 msgstr "Opdrachtenpalet"
 
 #. Translators: Keep the key names. Only the word "or" is translated.
-#: src/ui/keys.rs:568
+#: src/ui/keys.rs:579
 msgid "Cmd+/ or ?"
 msgstr "Cmd+/ of ?"
 
 #. Translators: Keep the key names. Only the word "or" is translated.
-#: src/ui/keys.rs:571
+#: src/ui/keys.rs:582
 msgid "Ctrl+/ or ?"
 msgstr "Ctrl+/ of ?"
 
-#: src/ui/keys.rs:577
+#: src/ui/keys.rs:588
 msgid "Close the window"
 msgstr "Venster sluiten"
 
