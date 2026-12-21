@@ -2281,7 +2281,7 @@ fn track_row_contents(
     // Start a sidebar drag only after egui's drag threshold.
     start_row_drag(ui, app, &row, &response);
     let look = row_look(ui, app, &row, rect, &response);
-    paint_row_fill(ui, &palette, rect, row.picked, look.hovered, true);
+    paint_row_fill(ui, &palette, rect, row.picked, look.reveal, true);
     // The row highlight also shows keyboard focus. Do not add an outline
     // when a mouse click gives the row focus for arrow-key navigation.
     // Without a spinner its id stays taken all the same (`slots`), as do
@@ -2394,6 +2394,8 @@ pub(crate) struct RowLook {
     pub pending: bool,
     pub playing: bool,
     pub hovered: bool,
+    /// How far the row's hover controls have come in, 0 to 1.
+    pub reveal: f32,
 }
 
 /// What a song row at `rect`, sensing with `response`, shows about playback.
@@ -2415,12 +2417,19 @@ pub(crate) fn row_look(
         && app
             .current_track_uri()
             .is_some_and(|uri| uri == row.item.uri());
+    let focused = ui.is_enabled() && response.has_focus();
+    let hovered = ui.is_enabled() && (ui.rect_contains_pointer(rect) || focused);
+    let animated = crate::motion::hover(ui.ctx(), response.id.with("hover-reveal"), hovered);
+    // Keyboard focus shows the row's controls at once; the pointer's hover
+    // is what eases in and out.
+    let reveal = if focused { 1.0 } else { animated };
     RowLook {
         unavailable: !app.row_playable(row.item),
         is_current,
         pending: played_copy && app.play_pending(row.item.uri()),
         playing: is_current && app.believed_playing(),
-        hovered: ui.is_enabled() && (ui.rect_contains_pointer(rect) || response.has_focus()),
+        hovered,
+        reveal,
     }
 }
 
@@ -2455,22 +2464,26 @@ pub(crate) fn paint_row_fill(
     palette: &Palette,
     rect: Rect,
     picked: bool,
-    hovered: bool,
+    reveal: f32,
     hover: bool,
 ) {
     if picked {
         // Keep the existing translucent selection, using a neutral palette
-        // color so selecting a song does not mark it as playing.
+        // color so selecting a song does not mark it as playing. Hover
+        // brightens it with the row's reveal.
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(6),
             palette
                 .secondary
-                .gamma_multiply(if hovered { 0.30 } else { 0.20 }),
+                .gamma_multiply(0.20 + 0.10 * reveal.clamp(0.0, 1.0)),
         );
-    } else if hovered && hover {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(6), row_hover_fill(palette));
+    } else if hover && reveal > 0.001 {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(6),
+            crate::motion::fade(row_hover_fill(palette), reveal),
+        );
     }
 }
 
@@ -2553,29 +2566,52 @@ pub(crate) fn number_cell(
     if look.pending {
         let mut child = cell_child(ui, cell, spinner);
         theme::spinner(&mut child, 16.0, palette.accent);
-    } else if look.hovered && !look.unavailable {
-        let icon = if look.playing {
-            Icon::PauseFilled
-        } else {
-            Icon::PlayFilled
-        };
-        theme::paint_icon(ui, icon, cell, 14.0, palette.text);
-    } else if look.playing {
-        theme::playing_bars(ui, cell.center(), 16.0, palette.accent);
     } else {
-        let color = if look.is_current {
-            palette.accent
+        // The number or the playing bars fade under the play control as the
+        // row's hover comes in, instead of swapping at once.
+        let reveal = if look.unavailable {
+            0.0
         } else {
-            palette.secondary
+            look.reveal.clamp(0.0, 1.0)
         };
-        let label = row.number.unwrap_or(row.index + 1).to_string();
-        ui.painter().text(
-            cell.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
-            theme::regular(14.0),
-            color,
-        );
+        if look.playing {
+            if reveal < 0.999 {
+                theme::playing_bars(
+                    ui,
+                    cell.center(),
+                    16.0,
+                    crate::motion::fade(palette.accent, 1.0 - reveal),
+                );
+            }
+        } else if reveal < 0.999 {
+            let color = if look.is_current {
+                palette.accent
+            } else {
+                palette.secondary
+            };
+            let label = row.number.unwrap_or(row.index + 1).to_string();
+            ui.painter().text(
+                cell.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                theme::regular(14.0),
+                crate::motion::fade(color, 1.0 - reveal),
+            );
+        }
+        if reveal > 0.001 {
+            let icon = if look.playing {
+                Icon::PauseFilled
+            } else {
+                Icon::PlayFilled
+            };
+            theme::paint_icon(
+                ui,
+                icon,
+                cell,
+                14.0,
+                crate::motion::fade(palette.text, reveal),
+            );
+        }
     }
 }
 
@@ -2615,28 +2651,55 @@ pub(crate) fn cover_cell(
     );
     if play {
         let painter = ui.painter().clone();
-        let scrim = |alpha: u8| {
-            painter.rect_filled(
-                cover_rect,
-                CornerRadius::same(4),
-                Color32::from_black_alpha(alpha),
-            );
+        let scrim = |alpha: f32| {
+            let alpha = alpha.clamp(0.0, 255.0).round() as u8;
+            if alpha > 0 {
+                painter.rect_filled(
+                    cover_rect,
+                    CornerRadius::same(4),
+                    Color32::from_black_alpha(alpha),
+                );
+            }
+        };
+        let reveal = if look.unavailable {
+            0.0
+        } else {
+            look.reveal.clamp(0.0, 1.0)
         };
         if look.pending {
-            scrim(140);
+            scrim(140.0);
             let mut child = cell_child(ui, cover_rect, spinner);
             theme::spinner(&mut child, 16.0, Color32::WHITE);
-        } else if look.hovered && !look.unavailable {
-            scrim(140);
-            let icon = if look.playing {
-                Icon::PauseFilled
-            } else {
-                Icon::PlayFilled
-            };
-            theme::paint_icon(ui, icon, cover_rect, 16.0, Color32::WHITE);
         } else if look.playing {
-            scrim(110);
-            theme::playing_bars(ui, cover_rect.center(), 16.0, palette.accent);
+            // The playing bars hold the cover while the play control fades
+            // over them, so the swap reads as one layer replacing another.
+            scrim(110.0 + 30.0 * reveal);
+            if reveal < 0.999 {
+                theme::playing_bars(
+                    ui,
+                    cover_rect.center(),
+                    16.0,
+                    crate::motion::fade(palette.accent, 1.0 - reveal),
+                );
+            }
+            if reveal > 0.001 {
+                theme::paint_icon(
+                    ui,
+                    Icon::PauseFilled,
+                    cover_rect,
+                    16.0,
+                    crate::motion::fade(Color32::WHITE, reveal),
+                );
+            }
+        } else if reveal > 0.001 {
+            scrim(140.0 * reveal);
+            theme::paint_icon(
+                ui,
+                Icon::PlayFilled,
+                cover_rect,
+                16.0,
+                crate::motion::fade(Color32::WHITE, reveal),
+            );
         }
     }
 }
@@ -2913,8 +2976,13 @@ pub(crate) fn heart_cell(
         return;
     }
     let saved = app.is_saved(row.item.uri());
-    let hidden = heart_hidden(ui, look, saved, id);
+    // A hover-only heart fades with the row's reveal instead of popping in;
+    // one that is liked or focused stays at full strength.
+    let shown = hover_shown(look, heart_pinned(ui, saved, id));
+    let hidden = shown <= 0.001;
     let (icon, color, hover, tooltip) = heart_look(app, saved);
+    let color = crate::motion::fade(color, shown);
+    let hover = crate::motion::fade(hover, shown);
     if theme::icon_button_in_cell(
         ui, id, heart_rect, icon, 16.0, color, hover, hidden, &tooltip,
     )
@@ -2940,8 +3008,11 @@ pub(crate) fn heart_button_at(
         return;
     }
     let saved = app.is_saved(row.item.uri());
-    let hidden = heart_hidden(ui, look, saved, id);
+    let shown = hover_shown(look, heart_pinned(ui, saved, id));
+    let hidden = shown <= 0.001;
     let (icon, color, hover, tooltip) = heart_look(app, saved);
+    let color = crate::motion::fade(color, shown);
+    let hover = crate::motion::fade(hover, shown);
     if theme::icon_button_at(ui, id, rect, icon, 16.0, color, hover, hidden, &tooltip).clicked() {
         app.actions
             .push(Action::ToggleSaved(row.item.uri().to_string()));
@@ -2970,10 +3041,21 @@ fn row_button_name(locale: Locale, msgid: &'static str) -> std::rc::Rc<str> {
     })
 }
 
-/// Whether the Like button `id` hides: off hover, unliked and without
-/// the focus.
-fn heart_hidden(ui: &Ui, look: &RowLook, saved: Option<bool>, id: egui::Id) -> bool {
-    !look.hovered && saved != Some(true) && !ui.memory(|memory| memory.has_focus(id))
+/// How strongly a row's hover-only control shows: at full strength when it
+/// is `pinned`, and otherwise with the row's hover reveal, so it fades in and
+/// out with the row.
+fn hover_shown(look: &RowLook, pinned: bool) -> f32 {
+    if pinned {
+        1.0
+    } else {
+        look.reveal.clamp(0.0, 1.0)
+    }
+}
+
+/// Whether the Like button `id` stays shown without the row's hover: the
+/// song is liked, or the button has the focus.
+fn heart_pinned(ui: &Ui, saved: Option<bool>, id: egui::Id) -> bool {
+    saved == Some(true) || ui.memory(|memory| memory.has_focus(id))
 }
 
 /// The Like button's icon, colour, hover colour and name.
@@ -3020,7 +3102,8 @@ pub(crate) fn more_cell(
     menu_id: egui::Id,
     id: egui::Id,
 ) {
-    let hidden = more_hidden(ui, look, menu_id, id);
+    let shown = hover_shown(look, more_pinned(ui, menu_id, id));
+    let hidden = shown <= 0.001;
     let palette = app.palette;
     let more = theme::icon_button_in_cell(
         ui,
@@ -3028,8 +3111,8 @@ pub(crate) fn more_cell(
         more_rect,
         Icon::Ellipsis,
         18.0,
-        palette.secondary,
-        palette.text,
+        crate::motion::fade(palette.secondary, shown),
+        crate::motion::fade(palette.text, shown),
         hidden,
         &row_button_name(app.locale, "More"),
     );
@@ -3047,7 +3130,8 @@ pub(crate) fn more_button_at(
     look: &RowLook,
     menu_id: egui::Id,
 ) {
-    let hidden = more_hidden(ui, look, menu_id, id);
+    let shown = hover_shown(look, more_pinned(ui, menu_id, id));
+    let hidden = shown <= 0.001;
     let palette = app.palette;
     let more = theme::icon_button_at(
         ui,
@@ -3055,22 +3139,21 @@ pub(crate) fn more_button_at(
         rect,
         Icon::Ellipsis,
         18.0,
-        palette.secondary,
-        palette.text,
+        crate::motion::fade(palette.secondary, shown),
+        crate::motion::fade(palette.text, shown),
         hidden,
         &row_button_name(app.locale, "More"),
     );
     more_menu(&more, app, row, menu_id);
 }
 
-/// Whether the More button `id` hides: off hover, its menu shut, without
-/// the focus. The row's menu stays alive while it is open: when the
-/// button existed only on a hovered row, the pointer's trip to the menu
-/// could leave the row and close it before anything was clicked.
-fn more_hidden(ui: &Ui, look: &RowLook, menu_id: egui::Id, id: egui::Id) -> bool {
-    !look.hovered
-        && !egui::Popup::is_id_open(ui.ctx(), menu_id)
-        && !ui.memory(|memory| memory.has_focus(id))
+/// Whether the More button `id` stays shown without the row's hover: its
+/// menu is open, or the button has the focus. The row's menu stays alive
+/// while it is open: when the button existed only on a hovered row, the
+/// pointer's trip to the menu could leave the row and close it before
+/// anything was clicked.
+fn more_pinned(ui: &Ui, menu_id: egui::Id, id: egui::Id) -> bool {
+    egui::Popup::is_id_open(ui.ctx(), menu_id) || ui.memory(|memory| memory.has_focus(id))
 }
 
 /// The row's menu, `menu_id`, on its More button.
@@ -3423,11 +3506,8 @@ pub fn card(
     let mut play = false;
     if ui.is_rect_visible(rect) {
         let hovered = ui.rect_contains_pointer(rect);
-        let fill = if hovered {
-            palette.surface_hover
-        } else {
-            palette.surface
-        };
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), hovered);
+        let fill = crate::motion::mix(palette.surface, palette.surface_hover, reveal);
         let card_radius = super::glass::CARD_RADIUS;
         ui.painter()
             .rect_filled(rect, CornerRadius::same(card_radius), fill);
@@ -3486,7 +3566,7 @@ pub fn card(
                     .max_rect(button_rect)
                     .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
             );
-            play = theme::circle_button(
+            play = theme::circle_button_shown(
                 &mut child,
                 if playing {
                     Icon::PauseFilled
@@ -3498,6 +3578,7 @@ pub fn card(
                 palette.accent_hover,
                 palette.on_accent,
                 &gettext(app.locale, if playing { "Pause" } else { "Play" }),
+                reveal,
             )
             .clicked();
         }
@@ -4357,20 +4438,17 @@ pub fn search_field(
     let height = 34.0;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let has_focus = ui.memory(|memory| memory.has_focus(id));
-    let style = if has_focus {
-        palette.surface_hover
-    } else {
-        palette.surface
-    };
+    let focus = crate::motion::hover(ui.ctx(), id.with("focus-reveal"), has_focus);
+    let style = crate::motion::mix(palette.surface, palette.surface_hover, focus);
     ui.painter().rect_filled(rect, height / 2.0, style);
     // Glossy top light and bright rim so the field reads as frosted glass
     // floating over the wallpaper.
     super::glass::paint_glass_finish(ui.painter(), rect, (height / 2.0).round() as u8, palette);
-    if has_focus {
+    if focus > 0.001 {
         ui.painter().rect_stroke(
             rect,
             height / 2.0,
-            Stroke::new(1.5, palette.accent),
+            Stroke::new(1.5, crate::motion::fade(palette.accent, focus)),
             egui::StrokeKind::Inside,
         );
     }
@@ -6019,6 +6097,95 @@ mod tests {
                 );
                 assert_eq!(rect.height(), theme::ROW_HEIGHT);
                 assert!(app.actions.is_empty());
+            }
+        }
+    }
+
+    /// A hovered row's wash eases in over a few frames; with reduced motion
+    /// it is there on the first hovered frame.
+    #[test]
+    fn a_hovered_row_fades_its_wash_in_and_snaps_under_reduced_motion() {
+        for reduced in [false, true] {
+            let mut app = test_app();
+            app.backend.shutdown();
+            let palette = Palette::dark();
+            app.palette = palette;
+            let ctx = egui::Context::default();
+            theme::install(&ctx);
+            theme::apply(&ctx, &palette);
+            crate::motion::apply(&ctx, reduced);
+            let item = song("spotify:track:hover-fade");
+            let context = RowContext::Queue;
+            let draw = |app: &mut App, events: Vec<egui::Event>| {
+                let mut row_rect = Rect::NOTHING;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(1280.0, 800.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let (response, _) = track_row_response(
+                            ui,
+                            app,
+                            TrackRow {
+                                index: 0,
+                                number: Some(1),
+                                item: &item,
+                                context: &context,
+                                show_cover: false,
+                                show_album: false,
+                                added_at: None,
+                                added_by: None,
+                                show_added_by: false,
+                                show_plays: false,
+                                compact: false,
+                                thin: false,
+                                shift: 0.0,
+                                picked: false,
+                                picked_songs: &[],
+                                picked_positions: &[],
+                                position: None,
+                            },
+                        );
+                        row_rect = response.rect;
+                    },
+                );
+                output.textures_delta.clear();
+                (output, row_rect)
+            };
+            let fill_of = |output: &egui::FullOutput, rect: Rect| {
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::epaint::Shape::Rect(shape) if shape.rect == rect => Some(shape.fill),
+                    _ => None,
+                })
+            };
+            let (_, rect) = draw(&mut app, vec![egui::Event::PointerGone]);
+            let center = rect.center();
+            let (first, _) = draw(&mut app, vec![egui::Event::PointerMoved(center)]);
+            let full = crate::ui::widgets::row_hover_fill(&palette);
+            if reduced {
+                assert_eq!(
+                    fill_of(&first, rect),
+                    Some(full),
+                    "reduced motion shows the wash at once"
+                );
+            } else {
+                let start = fill_of(&first, rect).expect("the wash eases in from nothing");
+                assert_ne!(start, full, "the first frame is still fading in");
+                assert!(start.a() < full.a(), "{start:?} vs {full:?}");
+                let (second, _) = draw(&mut app, vec![egui::Event::PointerMoved(center)]);
+                let mid = fill_of(&second, rect).expect("the second frame shows a partial wash");
+                assert!(mid.a() > start.a(), "{mid:?} vs {start:?}");
+                assert!(mid.a() < full.a(), "{mid:?} vs {full:?}");
+                let mut settled = second;
+                for _ in 0..20 {
+                    settled = draw(&mut app, vec![egui::Event::PointerMoved(center)]).0;
+                }
+                assert_eq!(fill_of(&settled, rect), Some(full), "the wash settles");
             }
         }
     }

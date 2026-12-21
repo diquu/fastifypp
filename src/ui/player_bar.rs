@@ -183,6 +183,11 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
     );
     let offer_expand = art_available && !app.settings.art_expanded && app.settings.sidebar_visible;
     let over_expand = offer_expand && ui.rect_contains_pointer(expand_rect);
+    let expand_reveal = crate::motion::hover(
+        ui.ctx(),
+        egui::Id::unique("now-playing-art-expand-reveal"),
+        offer_expand && (cover_response.hovered() || over_expand),
+    );
     if cover_response.clicked() && !over_expand {
         if let Some(id) = &now.album_id {
             app.actions.push(Action::Open(Page::Album(id.clone())));
@@ -196,16 +201,23 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
             egui::Id::unique("now-playing-art-expand"),
             Sense::click(),
         );
-        ui.painter()
-            .circle_filled(expand_rect.center(), 9.0, palette.panel.gamma_multiply(0.9));
-        Icon::ChevronUp.image(palette.text, 12.0).paint_at(
-            ui,
-            Rect::from_center_size(expand_rect.center(), Vec2::splat(12.0)),
-        );
         if expand.clicked() {
             app.settings.art_expanded = true;
             app.actions.push(Action::SettingsChanged);
         }
+    }
+    if expand_reveal > 0.001 {
+        ui.painter().circle_filled(
+            expand_rect.center(),
+            9.0,
+            palette.panel.gamma_multiply(0.9 * expand_reveal),
+        );
+        Icon::ChevronUp
+            .image(crate::motion::fade(palette.text, expand_reveal), 12.0)
+            .paint_at(
+                ui,
+                Rect::from_center_size(expand_rect.center(), Vec2::splat(12.0)),
+            );
     }
     let heart_width = if now.is_episode { 0.0 } else { 74.0 };
     let text_left = cover_rect.right() + 12.0;

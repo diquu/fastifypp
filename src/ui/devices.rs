@@ -262,9 +262,13 @@ fn output_picker(app: &mut App, ui: &mut egui::Ui) {
         .map(|saved| saved_output_name(saved, listed).to_string());
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_ref()));
-    if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(6), palette.surface_hover);
+    let hover = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+    if hover > 0.001 {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(6),
+            crate::motion::fade(palette.surface_hover, hover),
+        );
     }
     Icon::Volume2.image(palette.secondary, 18.0).paint_at(
         ui,
@@ -290,19 +294,29 @@ fn output_picker(app: &mut App, ui: &mut egui::Ui) {
         theme::regular(12.0),
         palette.secondary,
     );
-    if open {
-        Icon::ChevronUp
-    } else {
-        Icon::ChevronDown
-    }
-    .image(palette.secondary, 16.0)
-    .paint_at(
-        ui,
-        Rect::from_center_size(
-            pos2(rect.right() - 18.0, rect.center().y),
-            egui::Vec2::splat(16.0),
-        ),
+    let open_fade = crate::motion::state(
+        ui.ctx(),
+        open_id.with("chevron"),
+        open,
+        crate::motion::HOVER_TIME,
     );
+    let chevron_rect = Rect::from_center_size(
+        pos2(rect.right() - 18.0, rect.center().y),
+        egui::Vec2::splat(16.0),
+    );
+    if open_fade < 0.999 {
+        Icon::ChevronDown
+            .image(
+                crate::motion::fade(palette.secondary, 1.0 - open_fade),
+                16.0,
+            )
+            .paint_at(ui, chevron_rect);
+    }
+    if open_fade > 0.001 {
+        Icon::ChevronUp
+            .image(crate::motion::fade(palette.secondary, open_fade), 16.0)
+            .paint_at(ui, chevron_rect);
+    }
     if response.clicked() {
         open = !open;
         if open {

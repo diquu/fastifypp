@@ -217,11 +217,8 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                     ui.allocate_exact_size(vec2(tile_width, TILE_HEIGHT), Sense::click());
                 if ui.is_rect_visible(rect) {
                     let hovered = ui.rect_contains_pointer(rect);
-                    let fill = if hovered {
-                        palette.surface_hover
-                    } else {
-                        palette.surface
-                    };
+                    let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), hovered);
+                    let fill = crate::motion::mix(palette.surface, palette.surface_hover, reveal);
                     let radius = super::glass::CARD_RADIUS;
                     ui.painter()
                         .rect_filled(rect, CornerRadius::same(radius), fill);
@@ -240,7 +237,11 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                             Some(app.backend.art()),
                         );
                     }
-                    let play_room = if hovered && uri.is_some() { 52.0 } else { 12.0 };
+                    let play_room = if uri.is_some() {
+                        12.0 + 40.0 * reveal
+                    } else {
+                        12.0
+                    };
                     let text_rect = Rect::from_min_max(
                         pos2(cover.right() + 12.0, rect.top()),
                         pos2(rect.right() - play_room, rect.bottom()),
@@ -266,7 +267,7 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                             ui.new_child(egui::UiBuilder::new().max_rect(button).layout(
                                 egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
                             ));
-                        if theme::circle_button(
+                        if theme::circle_button_shown(
                             &mut child,
                             if playing_here {
                                 Icon::PauseFilled
@@ -278,6 +279,7 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
                             palette.accent_hover,
                             palette.on_accent,
                             &gettext(app.locale, if playing_here { "Pause" } else { "Play" }),
+                            reveal,
                         )
                         .clicked()
                         {

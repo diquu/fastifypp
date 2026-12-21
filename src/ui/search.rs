@@ -325,11 +325,8 @@ fn top_result(
         ui.allocate_exact_size(vec2(ui.available_width(), 232.0), Sense::click());
     if ui.is_rect_visible(rect) {
         let hovered = ui.rect_contains_pointer(rect);
-        let fill = if hovered {
-            palette.surface_hover
-        } else {
-            palette.surface
-        };
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), hovered);
+        let fill = crate::motion::mix(palette.surface, palette.surface_hover, reveal);
         ui.painter()
             .rect_filled(rect, CornerRadius::same(theme::RADIUS), fill);
         let image_rect =
@@ -408,7 +405,7 @@ fn top_result(
                     .max_rect(button)
                     .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
             );
-            if theme::circle_button(
+            if theme::circle_button_shown(
                 &mut child,
                 Icon::PlayFilled,
                 48.0,
@@ -416,6 +413,7 @@ fn top_result(
                 palette.accent_hover,
                 palette.on_accent,
                 &gettext(app.locale, "Play"),
+                reveal,
             )
             .clicked()
             {

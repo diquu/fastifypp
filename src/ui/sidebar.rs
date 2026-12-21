@@ -95,7 +95,12 @@ fn cover_play_button(
         Sense::click(),
     );
     let play_hover = play.hovered();
-    if play_hover || parent.hovered() {
+    let reveal = crate::motion::hover(
+        ui.ctx(),
+        parent.id.with("cover-play-reveal"),
+        play_hover || parent.hovered() || play.has_focus(),
+    );
+    if reveal > 0.001 {
         let radius = if entry.round {
             (cover_rect.width() / 2.0).min(127.0) as u8
         } else {
@@ -104,7 +109,7 @@ fn cover_play_button(
         ui.painter().rect_filled(
             cover_rect,
             CornerRadius::same(radius),
-            egui::Color32::from_black_alpha(120),
+            egui::Color32::from_black_alpha((120.0 * reveal).round() as u8),
         );
         let icon = if playing {
             Icon::PauseFilled
@@ -112,21 +117,19 @@ fn cover_play_button(
             Icon::PlayFilled
         };
         let icon_size = (cover_rect.width() * 0.24).clamp(18.0, 26.0);
-        icon.image(
-            if play_hover {
-                app.palette.accent
-            } else {
-                egui::Color32::WHITE
-            },
-            icon_size,
-        )
-        .paint_at(
-            ui,
-            Rect::from_center_size(
-                cover_rect.center() + theme::play_glyph_offset(icon, icon_size),
-                Vec2::splat(icon_size),
-            ),
-        );
+        let color = if play_hover {
+            app.palette.accent
+        } else {
+            egui::Color32::WHITE
+        };
+        icon.image(crate::motion::fade(color, reveal), icon_size)
+            .paint_at(
+                ui,
+                Rect::from_center_size(
+                    cover_rect.center() + theme::play_glyph_offset(icon, icon_size),
+                    Vec2::splat(icon_size),
+                ),
+            );
     }
     if !play.clicked() {
         return false;
@@ -189,7 +192,12 @@ fn grid_play_button(
     button.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label.clone())
     });
-    if parent.hovered() || playing_here || button.has_focus() {
+    let reveal = crate::motion::hover(
+        ui.ctx(),
+        parent.id.with("grid-play-reveal"),
+        parent.hovered() || playing_here || button.has_focus(),
+    );
+    if reveal > 0.001 {
         let fill = if button.hovered() {
             app.palette.accent_hover
         } else {
@@ -200,18 +208,26 @@ fn grid_play_button(
                 offset: [0, 4],
                 blur: 12,
                 spread: 0,
-                color: egui::Color32::from_black_alpha(90),
+                color: egui::Color32::from_black_alpha((90.0 * reveal).round() as u8),
             }
             .as_shape(rect, egui::CornerRadius::same(127)),
         );
-        ui.painter().circle_filled(rect.center(), size / 2.0, fill);
+        ui.painter().circle_filled(
+            rect.center(),
+            size / 2.0 * (0.9 + 0.1 * reveal),
+            crate::motion::fade(fill, reveal),
+        );
         let icon = if playing {
             Icon::PauseFilled
         } else {
             Icon::PlayFilled
         };
         let icon_size = size * 0.42;
-        icon.image(app.palette.on_accent, icon_size).paint_at(
+        icon.image(
+            crate::motion::fade(app.palette.on_accent, reveal),
+            icon_size,
+        )
+        .paint_at(
             ui,
             Rect::from_center_size(
                 rect.center() + theme::play_glyph_offset(icon, icon_size),
@@ -1052,25 +1068,23 @@ fn nav_row(
         // The active pill and the hover wash fade in and out, and the label
         // brightens with them, so switching pages reads as one movement
         // instead of a jump. Reduced motion lands on the end state at once.
-        let active_fade = ctx.animate_value_with_time(
+        let active_fade = crate::motion::state(
+            ctx,
             ui.make_persistent_id(("nav-active", label)),
-            if active { 1.0 } else { 0.0 },
-            crate::motion::seconds(ctx, 0.18),
+            active,
+            crate::motion::REVEAL_TIME,
         );
-        let hover_fade = ctx.animate_value_with_time(
+        let hover_fade = crate::motion::state(
+            ctx,
             ui.make_persistent_id(("nav-hover", label)),
-            if response.hovered() && !active {
-                1.0
-            } else {
-                0.0
-            },
-            crate::motion::seconds(ctx, 0.12),
+            response.hovered() && !active,
+            crate::motion::HOVER_TIME,
         );
         if active_fade > 0.001 {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(10),
-                palette.surface.gamma_multiply(active_fade),
+                crate::motion::fade(palette.surface, active_fade),
             );
             let bar_height = 18.0 * active_fade;
             let bar = Rect::from_min_size(
@@ -1080,21 +1094,24 @@ fn nav_row(
             ui.painter().rect_filled(
                 bar,
                 CornerRadius::same(2),
-                palette.accent.gamma_multiply(active_fade),
+                crate::motion::fade(palette.accent, active_fade),
             );
         }
         if hover_fade > 0.001 {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(10),
-                palette.surface_hover.gamma_multiply(0.6 * hover_fade),
+                crate::motion::fade(palette.surface_hover, 0.6 * hover_fade),
             );
         }
         let lift = active_fade.max(hover_fade * 0.75).clamp(0.0, 1.0);
         let color = palette.secondary.lerp_to_gamma(palette.text, lift);
-        let icon_rect =
-            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(22.0));
-        icon.image(color, 22.0).paint_at(ui, icon_rect);
+        let icon_size = 22.0 * (0.92 + 0.08 * lift);
+        let icon_rect = Rect::from_center_size(
+            pos2(rect.left() + 22.0, rect.center().y),
+            Vec2::splat(icon_size),
+        );
+        icon.image(color, icon_size).paint_at(ui, icon_rect);
         ui.painter().text(
             pos2(rect.left() + 46.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
@@ -1903,14 +1920,24 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                 // click on it does not also play from the row.
                 let mut cover_took_click = false;
                 if ui.is_rect_visible(rect) {
-                    if active {
-                        ui.painter()
-                            .rect_filled(rect, CornerRadius::same(6), palette.surface);
-                    } else if response.hovered() {
+                    let hover = crate::motion::hover(
+                        ui.ctx(),
+                        id.with("hover"),
+                        response.hovered() && !active,
+                    );
+                    let active_fade = crate::motion::reveal(ui.ctx(), id.with("active"), active);
+                    if active_fade > 0.001 {
                         ui.painter().rect_filled(
                             rect,
                             CornerRadius::same(6),
-                            palette.surface_hover.gamma_multiply(0.6),
+                            crate::motion::fade(palette.surface, active_fade),
+                        );
+                    }
+                    if hover > 0.001 {
+                        ui.painter().rect_filled(
+                            rect,
+                            CornerRadius::same(6),
+                            crate::motion::fade(palette.surface_hover, 0.6 * hover),
                         );
                     }
                     if drop_hover {
@@ -1933,19 +1960,27 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                     };
                     let indent = f32::from(entry.depth) * 14.0;
                     if let Some((_, collapsed, _)) = &entry.folder {
-                        let chevron = if *collapsed {
-                            Icon::ChevronRight
-                        } else {
-                            Icon::ChevronDown
-                        };
-                        let left = rect.left() + LIBRARY_ITEM_PADDING + indent;
-                        chevron.image(palette.secondary, 16.0).paint_at(
-                            ui,
-                            Rect::from_center_size(
-                                pos2(left + 8.0, rect.center().y),
-                                Vec2::splat(16.0),
-                            ),
+                        let open = crate::motion::state(
+                            ui.ctx(),
+                            id.with("folder-open"),
+                            !*collapsed,
+                            crate::motion::HOVER_TIME,
                         );
+                        let left = rect.left() + LIBRARY_ITEM_PADDING + indent;
+                        let chevron_rect = Rect::from_center_size(
+                            pos2(left + 8.0, rect.center().y),
+                            Vec2::splat(16.0),
+                        );
+                        if open < 0.999 {
+                            Icon::ChevronRight
+                                .image(crate::motion::fade(palette.secondary, 1.0 - open), 16.0)
+                                .paint_at(ui, chevron_rect);
+                        }
+                        if open > 0.001 {
+                            Icon::ChevronDown
+                                .image(crate::motion::fade(palette.secondary, open), 16.0)
+                                .paint_at(ui, chevron_rect);
+                        }
                         Icon::Library.image(palette.secondary, 20.0).paint_at(
                             ui,
                             Rect::from_center_size(
@@ -2256,17 +2291,25 @@ fn library_grid(
                         );
                         let mut cover_took_click = false;
                         if ui.is_rect_visible(rect) {
-                            if active {
+                            let hover = crate::motion::hover(
+                                ui.ctx(),
+                                response.id.with("hover"),
+                                response.hovered() && !active,
+                            );
+                            let active_fade =
+                                crate::motion::reveal(ui.ctx(), response.id.with("active"), active);
+                            if active_fade > 0.001 {
                                 ui.painter().rect_filled(
                                     rect,
                                     CornerRadius::same(6),
-                                    palette.surface,
+                                    crate::motion::fade(palette.surface, active_fade),
                                 );
-                            } else if response.hovered() {
+                            }
+                            if hover > 0.001 {
                                 ui.painter().rect_filled(
                                     rect,
                                     CornerRadius::same(6),
-                                    palette.surface_hover.gamma_multiply(0.6),
+                                    crate::motion::fade(palette.surface_hover, 0.6 * hover),
                                 );
                             }
                             if entry.liked {

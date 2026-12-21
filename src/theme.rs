@@ -857,9 +857,32 @@ pub fn circle_button(
     icon_color: Color32,
     tooltip: &str,
 ) -> Response {
+    circle_button_shown(
+        ui, icon, diameter, fill, fill_hover, icon_color, tooltip, 1.0,
+    )
+}
+
+/// A [`circle_button`] that fades and grows in over `shown` (0 to 1), for a
+/// control a card reveals under the pointer. It senses its whole size from
+/// the first frame, so the pointer never falls between a fading button and
+/// the cover under it.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "circle_button's own arguments and how far it has shown"
+)]
+pub fn circle_button_shown(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    diameter: f32,
+    fill: Color32,
+    fill_hover: Color32,
+    icon_color: Color32,
+    tooltip: &str,
+    shown: f32,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::click());
     paint_circle_button(
-        ui, rect, response, icon, diameter, fill, fill_hover, icon_color, tooltip,
+        ui, rect, response, icon, diameter, fill, fill_hover, icon_color, tooltip, shown,
     )
 }
 
@@ -888,7 +911,7 @@ pub fn circle_button_in_cell(
         .round_ui();
     let response = ui.interact(cell, id, Sense::click());
     paint_circle_button(
-        ui, rect, response, icon, diameter, fill, fill_hover, icon_color, tooltip,
+        ui, rect, response, icon, diameter, fill, fill_hover, icon_color, tooltip, 1.0,
     )
 }
 
@@ -907,20 +930,25 @@ fn paint_circle_button(
     fill_hover: Color32,
     icon_color: Color32,
     tooltip: &str,
+    shown: f32,
 ) -> Response {
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tooltip));
-    if ui.is_rect_visible(rect) {
-        let hovered = response.hovered();
-        let grow = if hovered { 1.05 } else { 1.0 };
-        let radius = diameter / 2.0 * grow;
-        let fill = if hovered { fill_hover } else { fill };
+    if ui.is_rect_visible(rect) && shown > 0.001 {
+        let hover = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+        // The control grows in from just under its size, and leans into the
+        // pointer once it is there.
+        let grow = 1.0 + 0.05 * hover;
+        let entrance = 0.86 + 0.14 * shown;
+        let radius = diameter / 2.0 * grow * entrance;
+        let fill = crate::motion::fade(crate::motion::mix(fill, fill_hover, hover), shown);
         ui.painter().circle_filled(rect.center(), radius, fill);
         let icon_size = diameter * 0.46;
         let offset = play_glyph_offset(icon, icon_size);
         let icon_rect =
             egui::Rect::from_center_size(rect.center() + offset, Vec2::splat(icon_size));
-        icon.image(icon_color, icon_size).paint_at(ui, icon_rect);
+        icon.image(crate::motion::fade(icon_color, shown), icon_size)
+            .paint_at(ui, icon_rect);
     }
     focus_ring(ui, &response);
     if tooltip.is_empty() {

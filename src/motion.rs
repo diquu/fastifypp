@@ -2,7 +2,8 @@
 //! macOS's "Reduce motion" and GNOME's "Animations". When it does, the
 //! interface shows where each animation ends at once: egui's own easing and
 //! scrolling to a place, the reveal of a new theme, the fades that follow
-//! the song, the lyrics, and rows making room for a drag.
+//! the song, the lyrics, hover highlights and play buttons, sections opening
+//! or closing, and rows making room for a drag.
 
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,13 @@ const RECHECK: Duration = Duration::from_secs(1);
 
 /// egui's easing time for hover, expansion and similar state changes.
 pub const ANIMATION_TIME: f32 = 0.12;
+
+/// How long a hover highlight takes to come and go. Slow enough to read as
+/// a movement, short enough not to lag behind the pointer.
+pub const HOVER_TIME: f32 = 0.16;
+
+/// How long a section takes to open or close.
+pub const REVEAL_TIME: f32 = 0.22;
 
 /// The system's preference, asked at most once a second.
 #[derive(Default)]
@@ -93,6 +101,42 @@ pub fn scroll(ctx: &egui::Context, seconds: f32) -> egui::style::ScrollAnimation
     } else {
         egui::style::ScrollAnimation::duration(seconds)
     }
+}
+
+/// Quick at first, settling at the end: the curve the views' own fades use.
+pub fn ease_out(t: f32) -> f32 {
+    egui::emath::easing::cubic_out(t)
+}
+
+/// From 0 to 1 while `on` (and back while not) over `seconds`, eased out.
+/// Call it every frame the thing it drives is on screen, even while `on` is
+/// false: egui starts an animation from the value it saw last, and a first
+/// call with `on` true lands on the end state at once. Reduced motion does
+/// the same on purpose.
+pub fn state(ctx: &egui::Context, id: egui::Id, on: bool, seconds: f32) -> f32 {
+    ctx.animate_bool_with_time_and_easing(id, on, self::seconds(ctx, seconds), ease_out)
+}
+
+/// [`state`] with [`HOVER_TIME`].
+pub fn hover(ctx: &egui::Context, id: egui::Id, on: bool) -> f32 {
+    state(ctx, id, on, HOVER_TIME)
+}
+
+/// [`state`] with [`REVEAL_TIME`].
+pub fn reveal(ctx: &egui::Context, id: egui::Id, on: bool) -> f32 {
+    state(ctx, id, on, REVEAL_TIME)
+}
+
+/// `from` mixed towards `to` by `t`, in gamma space, as the views blend
+/// palette colours.
+pub fn mix(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
+    from.lerp_to_gamma(to, t.clamp(0.0, 1.0))
+}
+
+/// `color` at `t` of its alpha, for fades over whatever is beneath.
+pub fn fade(color: egui::Color32, t: f32) -> egui::Color32 {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    egui::Color32::from_rgba_unmultiplied(r, g, b, (f32::from(a) * t.clamp(0.0, 1.0)).round() as u8)
 }
 
 #[cfg(windows)]
@@ -202,5 +246,44 @@ mod tests {
             scroll(&ctx, 0.45),
             egui::style::ScrollAnimation::duration(0.45)
         );
+    }
+
+    #[test]
+    fn the_easing_curve_starts_and_ends_where_it_should() {
+        assert!(ease_out(0.0).abs() < 1e-6);
+        assert!((ease_out(1.0) - 1.0).abs() < 1e-6);
+        let mut last = 0.0;
+        for step in 0..=10 {
+            let value = ease_out(step as f32 / 10.0);
+            assert!(value >= last, "the curve never goes back");
+            last = value;
+        }
+    }
+
+    /// A reduced-motion transition shows its end state on the first frame,
+    /// even though egui would otherwise start it from zero.
+    #[test]
+    fn transitions_snap_to_their_end_state_with_less_motion() {
+        let ctx = egui::Context::default();
+        apply(&ctx, true);
+        let id = egui::Id::unique("motion-test-transition");
+        let mut values = Vec::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {
+                values.push(state(&ctx, id, true, REVEAL_TIME));
+            });
+            output.textures_delta.clear();
+        }
+        assert!(values.iter().all(|value| *value == 1.0), "{values:?}");
+    }
+
+    #[test]
+    fn fading_a_colour_only_changes_its_alpha() {
+        let color = egui::Color32::from_rgb(10, 20, 30);
+        assert_eq!(fade(color, 0.0).to_srgba_unmultiplied()[3], 0);
+        assert_eq!(fade(color, 0.5).to_srgba_unmultiplied()[3], 128);
+        assert_eq!(fade(color, 1.0), color);
+        let [r, g, b, _] = fade(color, 0.5).to_srgba_unmultiplied();
+        assert_eq!((r, g, b), (10, 20, 30));
     }
 }

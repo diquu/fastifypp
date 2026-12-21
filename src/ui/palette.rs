@@ -815,6 +815,13 @@ pub(crate) fn close(app: &mut App) {
 /// Draws the palette while it is open, reading its own keys and closing on
 /// Escape or a click outside.
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    // Seeded every frame, closed or open, so opening starts from nothing
+    // rather than landing on the end state. Reduced motion opens at once.
+    let reveal = crate::motion::reveal(
+        ctx,
+        egui::Id::unique("command-palette-reveal"),
+        app.palette_open,
+    );
     if !app.palette_open {
         return;
     }
@@ -895,7 +902,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
             let response = ui.allocate_rect(screen, Sense::click());
-            ui.painter().rect_filled(screen, 0.0, backdrop);
+            ui.painter()
+                .rect_filled(screen, 0.0, crate::motion::fade(backdrop, reveal));
             if response.clicked() {
                 dismiss = true;
             }
@@ -911,10 +919,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .order(Order::Tooltip)
         .anchor(
             Align2::CENTER_TOP,
-            vec2(0.0, (screen.height() * 0.12).clamp(48.0, 120.0)),
+            vec2(
+                0.0,
+                (screen.height() * 0.12).clamp(48.0, 120.0) + (1.0 - reveal) * 12.0,
+            ),
         );
     area.show(ctx, |ui| {
         ui.set_width(width);
+        ui.multiply_opacity(reveal);
         Frame::new()
             .fill(palette.overlay)
             .stroke(Stroke::new(1.0, palette.outline))
@@ -1010,16 +1022,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                         command.label.as_ref(),
                                     )
                                 });
-                                let fill = if selected || response.hovered() {
-                                    if selected {
-                                        palette.surface_active
-                                    } else {
-                                        palette.surface_hover
-                                    }
+                                let hover = crate::motion::hover(
+                                    ui.ctx(),
+                                    response.id.with(command.id.as_ref()),
+                                    response.hovered(),
+                                );
+                                let fill = if selected {
+                                    palette.surface_active
                                 } else {
-                                    egui::Color32::TRANSPARENT
+                                    crate::motion::fade(palette.surface_hover, hover)
                                 };
-                                if fill != egui::Color32::TRANSPARENT {
+                                if fill != egui::Color32::TRANSPARENT && fill.a() > 0 {
                                     ui.painter().rect_filled(
                                         rect,
                                         CornerRadius::same(theme::RADIUS),

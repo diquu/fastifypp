@@ -44,10 +44,27 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                     let context = RowContext::Uris(Arc::clone(&uris));
                     let items: Vec<PlayableItem> =
                         tracks.iter().cloned().map(PlayableItem::Track).collect();
-                    let limit = if page.show_all_top { items.len() } else { 5 };
+                    let base = items.len().min(5);
+                    let extra = items.len().saturating_sub(5);
                     let show_plays = app.has_play_counts(&artist.uri);
+                    // Opening or closing the list clips it to an animated
+                    // height, and the rows fade in as the room opens. Reduced
+                    // motion opens or closes at once.
+                    let reveal = crate::motion::reveal(
+                        ui.ctx(),
+                        ui.make_persistent_id(("artist-popular", id)),
+                        page.show_all_top,
+                    );
+                    let row_height = if app.settings.tracklist_compact {
+                        theme::THIN_ROW_HEIGHT
+                    } else {
+                        theme::ROW_HEIGHT
+                    };
+                    let visible = (base + (extra as f32 * reveal).ceil() as usize).min(items.len());
+                    let rows = base as f32 + extra as f32 * reveal;
+                    let clip_height = popular_height(rows, row_height, ui.spacing().item_spacing.y);
                     let render_top = |ui: &mut egui::Ui, app: &mut App| {
-                        for (index, item) in items.iter().take(limit).enumerate() {
+                        for (index, item) in items.iter().take(visible).enumerate() {
                             widgets::track_row(
                                 ui,
                                 app,
@@ -73,13 +90,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, id: &str) {
                             );
                         }
                     };
+                    let (rows_rect, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), clip_height.max(0.0)),
+                        egui::Sense::hover(),
+                    );
+                    let mut rows_ui = ui.new_child(egui::UiBuilder::new().max_rect(rows_rect));
+                    rows_ui.set_clip_rect(rows_rect.intersect(ui.clip_rect()));
                     if !app.network_reachable {
-                        ui.add_enabled_ui(false, |ui| {
+                        rows_ui.add_enabled_ui(false, |ui| {
                             ui.multiply_opacity(0.55);
                             render_top(ui, app);
                         });
                     } else {
-                        render_top(ui, app);
+                        render_top(&mut rows_ui, app);
                     }
                     if items.len() > 5 {
                         ui.add_space(6.0);
@@ -578,10 +601,37 @@ fn artist_actions(app: &mut App, ui: &mut egui::Ui, artist: &Artist) {
     ui.add_space(20.0);
 }
 
+/// The room the Popular list takes as it opens: whole rows and the gaps
+/// between them, so the last row is never cut off once the list is open.
+fn popular_height(rows: f32, row_height: f32, spacing: f32) -> f32 {
+    if rows <= 0.0 {
+        0.0
+    } else {
+        rows * row_height + (rows - 1.0) * spacing
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::api::models::Followers;
+
+    #[test]
+    fn the_open_popular_list_leaves_room_for_every_row_and_its_gap() {
+        let row_height = theme::ROW_HEIGHT;
+        let spacing = 6.0;
+        let all = popular_height(10.0, row_height, spacing);
+        let last_row_bottom = 9.0 * (row_height + spacing) + row_height;
+        assert!(
+            all >= last_row_bottom,
+            "the clip must reach the bottom of the last row: {all} < {last_row_bottom}"
+        );
+        assert_eq!(
+            popular_height(5.0, row_height, spacing),
+            5.0 * row_height + 4.0 * spacing
+        );
+        assert_eq!(popular_height(0.0, row_height, spacing), 0.0);
+    }
 
     #[test]
     fn the_byline_leads_with_monthly_listeners_once_spotify_gives_them() {

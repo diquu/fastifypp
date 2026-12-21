@@ -1320,6 +1320,7 @@ impl SongRows<'_, '_> {
                 pending: false,
                 playing: false,
                 hovered: false,
+                reveal: 0.0,
             },
             response,
             control: None,
@@ -1335,7 +1336,7 @@ impl SongRows<'_, '_> {
         // (SongTableStyle); a row reached with the keyboard keeps the hover
         // wash the song lists give it, which the table does not know of.
         if drawn.response.has_focus() && !track_row.picked && !ui.rect_contains_pointer(shifted) {
-            widgets::paint_row_fill(ui, &palette, shifted, false, true, true);
+            widgets::paint_row_fill(ui, &palette, shifted, false, drawn.look.reveal, true);
         }
         ui.set_clip_rect(cell_clip);
         self.drawn.push(drawn);
