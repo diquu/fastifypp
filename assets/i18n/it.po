@@ -1667,6 +1667,13 @@ msgstr ""
 msgid "Choose a device from the devices menu first."
 msgstr "Prima scegli un dispositivo dal menu dei dispositivi."
 
+#: src/app.rs:17957
+msgid ""
+"Spotify refused this command for what is playing or for the current device."
+msgstr ""
+"Spotify ha rifiutato questo comando per quello che è in riproduzione o per il "
+"dispositivo attuale."
+
 #: src/app.rs:17910 src/ui/mod.rs:495
 msgid "Spotify won't let this computer play this song right now."
 msgstr ""

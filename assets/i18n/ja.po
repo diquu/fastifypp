@@ -1655,6 +1655,11 @@ msgstr ""
 msgid "Choose a device from the devices menu first."
 msgstr "先にデバイスメニューからデバイスを選んでください。"
 
+#: src/app.rs:17957
+msgid ""
+"Spotify refused this command for what is playing or for the current device."
+msgstr "Spotify は再生中の内容または現在のデバイスを理由にこのコマンドを拒否しました。"
+
 #: src/app.rs:17910 src/ui/mod.rs:495
 msgid "Spotify won't let this computer play this song right now."
 msgstr "Spotifyが今このコンピューターでこの曲を再生させてくれません。"

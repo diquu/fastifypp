@@ -1634,6 +1634,11 @@ msgstr "Spotify 正在限制請求或發生故障。請稍後再試一次。"
 msgid "Choose a device from the devices menu first."
 msgstr "請先從裝置選單中選擇裝置。"
 
+#: src/app.rs:17957
+msgid ""
+"Spotify refused this command for what is playing or for the current device."
+msgstr "Spotify 因目前播放的內容或目前裝置而拒絕了此指令。"
+
 #: src/app.rs:17910 src/ui/mod.rs:495
 msgid "Spotify won't let this computer play this song right now."
 msgstr "Spotify 現在不讓這台電腦播放這首歌。"

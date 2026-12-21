@@ -617,6 +617,10 @@ pub struct App {
     pub soloist_onboarding: crate::settings::SoloistOnboarding,
     pub soloist_key: String,
     pub soloist_device_id: Option<String>,
+    /// The device name and Spotify device id the running Soloist child
+    /// reported for itself. Spotify may leave a quiet Soloist out of its
+    /// device list, so this is what verifies it without asking again.
+    soloist_reported_device: Option<(String, String)>,
     pub soloist_update: Option<String>,
     soloist_select: bool,
     /// When `soloist_status` last became what it is now.
@@ -1494,6 +1498,7 @@ impl App {
             soloist_onboarding,
             soloist_key: String::new(),
             soloist_device_id: None,
+            soloist_reported_device: None,
             soloist_update: None,
             soloist_select: false,
             soloist_status_at: Instant::now(),
@@ -3775,8 +3780,14 @@ impl App {
                 if matches!(status, Status::NeedsKey) {
                     self.soloist_give_up();
                 }
+                if !matches!(status, Status::Pairing { .. } | Status::Ready { .. }) {
+                    self.soloist_reported_device = None;
+                }
                 self.soloist_status = status;
                 if ready {
+                    // The running child already named its own device; bind it
+                    // before asking Spotify's list, which may not include it yet.
+                    self.bind_soloist_device();
                     self.devices_fetched_at = None;
                     self.refresh_devices();
                 }
@@ -3807,6 +3818,10 @@ impl App {
                     gettext(self.locale, "Soloist will use this key until fastify++ quits, but can't save it: the system credential store is unavailable. Unlock or enable it to keep the key.")
                 };
                 self.toast_error(message);
+            }
+            Update::Device { name, id } => {
+                self.soloist_reported_device = Some((name, id));
+                self.bind_soloist_device();
             }
             Update::Registered => {
                 // Read the device list now rather than on the next retry.
@@ -3895,24 +3910,67 @@ impl App {
     }
 
     fn bind_soloist_device(&mut self) {
+        self.bind_soloist_device_from(None);
+    }
+
+    /// Binds the running Soloist to its Spotify device. The child reports
+    /// its own device id as it signs in, so a quiet Soloist that Spotify's
+    /// device list leaves out can still be controlled at once. The signed-in
+    /// account's list and a playback snapshot remain fallbacks for builds
+    /// that do not report an id.
+    fn bind_soloist_device_from(&mut self, seen: Option<&Device>) {
         let crate::soloist::Status::Ready { name, .. } = &self.soloist_status else {
             return;
         };
+        let name = name.clone();
         // Authenticated Web API discovery proves the paired player belongs to
         // the account signed in here. Reject ambiguous names and missing IDs.
-        let matching: Vec<_> = self
+        let matching: Vec<Device> = self
             .devices
             .iter()
-            .filter(|device| device.name == *name && device.id.is_some())
+            .filter(|device| device.name == name && device.id.is_some())
+            .cloned()
             .collect();
         // Spotify's list leaves out a quiet device now and then. Soloist is
         // still running and signed in, so one short list changes nothing.
         if matching.is_empty() && self.soloist_device_id.is_some() {
             return;
         }
-        let device = (matching.len() == 1).then(|| matching[0].clone());
+        let reported = self
+            .soloist_reported_device
+            .as_ref()
+            .filter(|(reported_name, _)| *reported_name == name)
+            .map(|(_, id)| id.clone());
+        let device = match reported {
+            Some(id) => matching
+                .iter()
+                .find(|device| device.id.as_deref() == Some(id.as_str()))
+                .cloned()
+                .or_else(|| {
+                    Some(Device {
+                        id: Some(id),
+                        name: name.clone(),
+                        ..Default::default()
+                    })
+                }),
+            None => (matching.len() == 1)
+                .then(|| matching[0].clone())
+                .or_else(|| {
+                    seen.filter(|device| device.name == name && device.id.is_some())
+                        .cloned()
+                }),
+        };
         let newly_bound = self.soloist_device_id.is_none();
+        let previous = self.soloist_device_id.clone();
         self.soloist_device_id = device.as_ref().and_then(|device| device.id.clone());
+        // A listed entry with Soloist's name can be stale while the running
+        // child already reports its real id; keep an active selection on it.
+        if let (Some(old), Some(new)) = (previous.as_deref(), self.soloist_device_id.as_deref())
+            && old != new
+            && self.selected_device.as_deref() == Some(old)
+        {
+            self.selected_device = Some(new.to_owned());
+        }
         self.backend.send(Command::SoloistDevice(device));
         if newly_bound && let Some(id) = self.soloist_device_id.clone() {
             self.soloist_settled = true;
@@ -3980,6 +4038,7 @@ impl App {
                 self.discord = None;
                 self.soloist_key.clear();
                 self.soloist_device_id = None;
+                self.soloist_reported_device = None;
                 self.soloist_status = crate::soloist::Status::Off;
                 self.soloist_audio = false;
                 self.soloist_update = None;
@@ -9126,6 +9185,14 @@ impl App {
                             state,
                             received_at: Instant::now(),
                         });
+                        // A Soloist playback snapshot names the device even
+                        // when Spotify's list left it out; bind it so its
+                        // controls stay on Soloist's own local API.
+                        let seen = self
+                            .remote
+                            .as_ref()
+                            .and_then(|remote| remote.state.device.clone());
+                        self.bind_soloist_device_from(seen.as_ref());
                         if let (Some(previous), Some(current)) = (
                             previous_shuffle,
                             self.remote
@@ -10827,12 +10894,13 @@ impl App {
                         }) {
                             self.intent_track = None;
                         }
-                        let hint = remote_error_hint(
+                        let mut hint = remote_error_hint(
                             error.status(),
                             self.devices_failure,
                             self.devices_failed_at,
                             self.locale,
                         );
+                        hint.push_str(&restriction_error_hint(&error, self.locale));
                         self.toast_error(format!(
                             "{}: {error}.{hint}",
                             remote_action_label(self.locale, action)
@@ -15851,6 +15919,7 @@ impl App {
                 // Choosing another player takes the refusal's banner away.
                 self.audio_key_banner = false;
                 self.clear_soloist_target();
+                self.soloist_reported_device = None;
                 self.queued_play = None;
                 self.clear_play_pending();
                 self.supersede_play_search();
@@ -15885,6 +15954,7 @@ impl App {
                 // Stops whatever is left first: a player that is only slow
                 // still runs, and starting it again would change nothing.
                 self.soloist_streams.clear();
+                self.soloist_reported_device = None;
                 self.backend.send(Command::Soloist {
                     enabled: false,
                     key: None,
@@ -17866,6 +17936,30 @@ fn remote_error_hint(
         gettext(locale, "Choose a device from the devices menu first.")
     };
     format!(" {hint}")
+}
+
+/// What a rejected player command adds when Spotify answers "Restriction
+/// violated". That answer names neither the device nor the playback, so say
+/// what it is about instead of leaving the raw refusal unexplained.
+fn restriction_error_hint(error: &crate::api::ApiError, locale: Locale) -> String {
+    match error {
+        crate::api::ApiError::Status {
+            status: 403,
+            message,
+        } if message
+            .to_ascii_lowercase()
+            .contains("restriction violated") =>
+        {
+            format!(
+                " {}",
+                gettext(
+                    locale,
+                    "Spotify refused this command for what is playing or for the current device."
+                )
+            )
+        }
+        _ => String::new(),
+    }
 }
 
 /// Availability explicitly reported for a song; session-only rows are unknown.
@@ -26933,6 +27027,163 @@ mod tests {
         app.backend.shutdown();
     }
 
+    /// The running child reports its own Spotify device id. Spotify can
+    /// leave a quiet Soloist out of the device list, which used to leave the
+    /// app stuck on "Verifying Soloist…" until another Spotify app was opened.
+    #[test]
+    fn a_soloist_that_reports_its_device_binds_without_the_device_list() {
+        use crate::soloist::{Status, Update};
+        let ctx = egui::Context::default();
+        let mut app = test_app("soloist-reported-device");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.settings.soloist_enabled = true;
+        app.devices.clear();
+        let name = "fastify++ Soloist (own)";
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        assert!(app.soloist_waiting(), "nothing names the device yet");
+        // A report for another player is not ours.
+        app.on_soloist(Update::Device {
+            name: "fastify++ Soloist (other)".into(),
+            id: "other-id".into(),
+        });
+        assert!(app.soloist_device_id.is_none());
+        app.on_soloist(Update::Device {
+            name: name.into(),
+            id: "own-id".into(),
+        });
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        assert!(!app.soloist_waiting());
+        assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
+        // Skip names that device, which the backend sends over Soloist's
+        // own local API rather than Spotify's Web API.
+        app.apply(Action::Next, &ctx);
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        // A device list that still omits Soloist does not undo the report.
+        app.devices.clear();
+        app.bind_soloist_device();
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        assert!(!app.soloist_waiting());
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_reported_device_waits_for_ready_and_is_forgotten_on_restart() {
+        use crate::soloist::{Status, Update};
+        let mut app = test_app("soloist-reported-restart");
+        app.backend.set_offline(true);
+        app.settings.soloist_enabled = true;
+        let name = "fastify++ Soloist (own)";
+        app.on_soloist(Update::Device {
+            name: name.into(),
+            id: "own-id".into(),
+        });
+        assert!(app.soloist_device_id.is_none(), "not signed in yet");
+        app.on_soloist(Update::Status(Status::Pairing {
+            name: name.into(),
+            version: "test".into(),
+        }));
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        assert!(!app.soloist_waiting());
+        app.on_soloist(Update::Status(Status::Starting));
+        assert!(app.soloist_device_id.is_none());
+        assert!(app.soloist_waiting());
+        app.on_soloist(Update::Status(Status::Pairing {
+            name: name.into(),
+            version: "test".into(),
+        }));
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        assert!(
+            app.soloist_device_id.is_none(),
+            "a new child must report its own device before controls work"
+        );
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_reported_device_replaces_a_stale_listed_device_with_soloist_s_name() {
+        use crate::soloist::{Status, Update};
+        let mut app = test_app("soloist-stale-listed");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.settings.soloist_enabled = true;
+        let name = "fastify++ Soloist (own)";
+        app.devices = vec![Device {
+            id: Some("listed-id".into()),
+            name: name.into(),
+            ..Default::default()
+        }];
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        assert_eq!(app.soloist_device_id.as_deref(), Some("listed-id"));
+        assert_eq!(app.selected_device.as_deref(), Some("listed-id"));
+        app.on_soloist(Update::Device {
+            name: name.into(),
+            id: "reported-id".into(),
+        });
+        assert_eq!(app.soloist_device_id.as_deref(), Some("reported-id"));
+        assert_eq!(app.selected_device.as_deref(), Some("reported-id"));
+        assert_eq!(app.target(), Target::Remote(Some("reported-id".into())));
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn a_playback_snapshot_names_a_soloist_missing_from_the_device_list() {
+        use crate::soloist::{Status, Update};
+        let mut app = test_app("soloist-snapshot-device");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.settings.soloist_enabled = true;
+        let name = "fastify++ Soloist (own)";
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        app.devices.clear();
+        assert!(app.soloist_waiting());
+        app.remote_poll_seq = 1;
+        app.handle_api(ApiResponse::PlaybackState {
+            seq: 1,
+            result: Ok(Some(crate::api::models::PlaybackState {
+                device: Some(Device {
+                    id: Some("own-id".into()),
+                    name: name.into(),
+                    is_active: true,
+                    ..Default::default()
+                }),
+                is_playing: true,
+                ..Default::default()
+            })),
+        });
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        assert!(!app.soloist_waiting());
+        assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
+        app.backend.shutdown();
+    }
+
     /// The list asked for as Soloist signs in comes back without it.
     #[test]
     fn a_soloist_that_just_signed_in_is_looked_for_again_soon() {
@@ -33111,6 +33362,60 @@ mod tests {
             ),
             ""
         );
+    }
+
+    /// Spotify's "Restriction violated" names neither the device nor the
+    /// playback. A refused remote command says what it is about instead of
+    /// leaving the raw refusal unexplained.
+    #[test]
+    fn a_restriction_violation_names_what_it_is_about() {
+        let mut app = test_app("restriction-hint");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.selected_device = Some("phone".into());
+        app.handle_api(ApiResponse::Remote {
+            action: RemoteAction::Next,
+            result: Err(crate::api::ApiError::Status {
+                status: 403,
+                message: "Player command failed: Restriction violated".into(),
+            }),
+        });
+        assert_eq!(
+            app.toasts.last().map(|toast| toast.message.as_str()),
+            Some(
+                "Couldn't skip: Player command failed: Restriction violated. \
+                 Spotify refused this command for what is playing or for the current device."
+            )
+        );
+
+        let restriction = crate::api::ApiError::Status {
+            status: 403,
+            message: "Player command failed: Restriction violated".into(),
+        };
+        assert_eq!(
+            restriction_error_hint(&restriction, Locale::English),
+            " Spotify refused this command for what is playing or for the current device."
+        );
+        for error in [
+            crate::api::ApiError::Status {
+                status: 403,
+                message: "Player command failed: Restricted device".into(),
+            },
+            crate::api::ApiError::Status {
+                status: 404,
+                message: "Player command failed: Restriction violated".into(),
+            },
+            crate::api::ApiError::RateLimited,
+        ] {
+            assert_eq!(
+                restriction_error_hint(&error, Locale::English),
+                "",
+                "{error:?}"
+            );
+        }
+        app.backend.shutdown();
     }
 
     #[test]

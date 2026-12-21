@@ -167,6 +167,13 @@ pub enum Update {
     /// Soloist logged its first Connect cluster message: it has registered
     /// with Spotify, so the device list can name it now.
     Registered,
+    /// The Connect device this running Soloist child registered as. Spotify
+    /// omits a quiet Soloist from its device list for a while, so its own
+    /// report is what lets fastify++ control it without depending on that list.
+    Device {
+        name: String,
+        id: String,
+    },
     /// The key could not be saved. It still serves until fastify++ quits.
     KeyNotKept,
 }
@@ -1095,7 +1102,24 @@ const REROUTE_LIMIT: Duration = Duration::from_secs(5);
 /// A second dropped event socket this soon after the last ends the player.
 const RECONNECT_WINDOW: Duration = Duration::from_secs(30);
 
-/// Drains one of the child's streams to the end, as a full pipe would stall it.
+/// The Connect device a running Soloist reports in its output, from a line
+/// such as `ready, device_name=fastify++ Soloist (768242fc) device_id=<id>`.
+fn ready_device(line: &str) -> Option<(String, String)> {
+    const LEAD: &str = "ready, device_name=";
+    let rest = &line[line.find(LEAD)? + LEAD.len()..];
+    let (name, rest) = rest.split_once(" device_id=")?;
+    let id = rest.split_whitespace().next()?;
+    let name = name.trim();
+    let valid = !name.is_empty()
+        && !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    valid.then(|| (name.to_owned(), id.to_owned()))
+}
+
+/// Drives one of the child's streams to the end, as a full pipe would stall it.
 async fn copy_output(
     stream: impl tokio::io::AsyncRead + Unpin,
     redaction: Arc<redact::Redaction>,
@@ -1106,6 +1130,7 @@ async fn copy_output(
     let mut lines = tokio::io::BufReader::new(stream).lines();
     let mut reader = quality::Reader::default();
     let mut registered = false;
+    let mut reported_device: Option<(String, String)> = None;
     while let Ok(Some(line)) = lines.next_line().await {
         let line = plain(&line);
         if line.contains(LISTENING_LINE) {
@@ -1114,6 +1139,15 @@ async fn copy_output(
         if !registered && line.contains(REGISTERED_LINE) {
             registered = true;
             (watch.notify)(Update::Registered);
+        }
+        if let Some(identity) = ready_device(&line)
+            && reported_device.as_ref() != Some(&identity)
+        {
+            reported_device = Some(identity.clone());
+            (watch.notify)(Update::Device {
+                name: identity.0,
+                id: identity.1,
+            });
         }
         if let Some(stream) = reader.line(&line) {
             (watch.notify)(Update::Stream(Some(stream)));
@@ -1289,8 +1323,10 @@ mod tests {
                 b"started with secret\n\
                   \x1b[32mapi: websocket server listening on 127.0.0.1:50389\x1b[0m\n\
                   logged in as listener\n\
+                  ready, device_name=fastify++ Soloist (768242fc) device_id=5bda7d0a-e14f-490f-a362-06502dd229f2\n\
                   websocket: received message with ident: hm://connect-state/v1/cluster\n\
                   websocket: received message with ident: hm://connect-state/v1/cluster\n\
+                  ready, device_name=fastify++ Soloist (768242fc) device_id=5bda7d0a-e14f-490f-a362-06502dd229f2\n\
                   \ttrack_uri: spotify:track:a\n\
                   \tcodec: flac\n\
                   \tbitrate: 1400000 bits/s\n\
@@ -1313,10 +1349,55 @@ mod tests {
             .filter(|update| matches!(update, Update::Registered))
             .count();
         assert_eq!(registered, 1, "registration is reported once");
+        let devices: Vec<_> = updates
+            .iter()
+            .filter_map(|update| match update {
+                Update::Device { name, id } => Some((name.as_str(), id.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            devices,
+            [(
+                "fastify++ Soloist (768242fc)",
+                "5bda7d0a-e14f-490f-a362-06502dd229f2"
+            )],
+            "the child's own device is reported once"
+        );
         assert!(updates.iter().any(|update| matches!(
             update,
             Update::Stream(Some(stream)) if stream.uri == "spotify:track:a" && stream.codec == "flac"
         )));
+    }
+
+    #[test]
+    fn a_ready_line_names_the_child_device_and_nothing_else_does() {
+        assert_eq!(
+            ready_device(
+                "ready, device_name=fastify++ Soloist (768242fc) device_id=5bda7d0a-e14f-490f-a362-06502dd229f2"
+            ),
+            Some((
+                "fastify++ Soloist (768242fc)".into(),
+                "5bda7d0a-e14f-490f-a362-06502dd229f2".into()
+            ))
+        );
+        // Prefixed logs still carry the report; a missing or malformed id does not.
+        assert!(
+            ready_device(
+                "[info] ready, device_name=fastify++ Soloist (abc) device_id=device-1 rest"
+            )
+            .is_some()
+        );
+        for line in [
+            "ready, device_name=fastify++ Soloist (abc)",
+            "ready, device_name= device_id=device-1",
+            "ready, device_name=fastify++ Soloist (abc) device_id=",
+            "already running, device_name=fastify++ Soloist (abc) device_id=device-1",
+            "device_name=fastify++ Soloist (abc) device_id=device-1",
+            "ready, device_name=fastify++ Soloist (abc) device_id=bad#id",
+        ] {
+            assert_eq!(ready_device(line), None, "{line:?}");
+        }
     }
     /// `run` wraps its failures in context; the interface has to see through it.
     #[test]

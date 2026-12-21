@@ -35,9 +35,11 @@ badge in the player bar shows what Soloist reports for the playing song.
    administrator account is needed.
 4. Open the Spotify desktop app on the same network, signed into the same
    account, and play a song. Choose the exact **Spotifast Soloist (…)** name
-   shown in setup from Spotify's list of devices. Spotifast checks that this
-   player appears in your signed-in account's device list before controlling
-   it. Choose **Start listening** once setup confirms the account.
+   shown in setup from Spotify's list of devices. Spotifast uses the device
+   identity Soloist reports as it signs in, and falls back to your signed-in
+   account's device list, before controlling it. The Spotify desktop app is
+   not needed again after this pairing. Choose **Start listening** once setup
+   confirms the account.
 
 If the device does not appear, **Soloist isn't in the list** in setup opens the
 same advice as this section, and it opens by itself after a while. Try the
@@ -80,11 +82,11 @@ quality, **Normalize volume**, **Spotify access** and **Turn off Soloist**, with
 a link to this guide.
 Setup itself stays in setup: with Soloist off, **Set up Soloist** there tries
 your saved key first and asks for one only if it has none.
-At launch, starting and account verification use the same loading screen as
+At launch, starting and identifying Soloist use the same loading screen as
 Spotify sign-in, with **Starting Soloist…** or **Verifying Soloist…** as its
 status, for a few seconds at most. If it takes longer, the app opens and a
 banner carries on. Playback commands, including shortcuts, are unavailable
-until the device is verified; they never start the built-in player as a
+until Soloist's device is known; they never start the built-in player as a
 fallback.
 
 Setup is for setting up. Once you have finished it, nothing Soloist does takes
@@ -95,10 +97,10 @@ seconds, and picks up what was playing unless something else is playing by
 then. A song you choose meanwhile waits and starts when Soloist is back. After
 that, or for a problem restarting cannot fix, such as a locked credential
 store, the banner says what happened and offers **Try again** and **Use the
-built-in player**. If Spotify signs Soloist out or stops listing it for longer
-than about 20 seconds, **Connect in Spotify** opens the pairing step. During
-setup a failure is shown straight away with **Try again**, except that a
-sign-in Spotify has not finished verifying is retried by itself.
+built-in player**. If Spotify signs Soloist out, or a running Soloist cannot be
+identified for longer than about 20 seconds, **Connect in Spotify** opens the
+pairing step. During setup a failure is shown straight away with **Try again**,
+except that a sign-in Spotify has not finished verifying is retried by itself.
 One short device list from Spotify does not unbind a running, signed-in Soloist.
 
 **Use the built-in player** stays available as a small link below each setup card.

@@ -476,6 +476,28 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
                         },
                     );
                 }
+                if let Some(soloist_id) = &soloist_id
+                    && !devices
+                        .iter()
+                        .any(|device| device.id.as_deref() == Some(soloist_id.as_str()))
+                {
+                    devices.insert(
+                        0,
+                        Device {
+                            id: Some(soloist_id.clone()),
+                            name: app
+                                .soloist_status
+                                .name()
+                                .unwrap_or("Soloist")
+                                .to_owned(),
+                            is_active: false,
+                            is_restricted: false,
+                            volume_percent: None,
+                            supports_volume: Some(true),
+                            kind: "computer".into(),
+                        },
+                    );
+                }
                 let active_id = match app.target() {
                     crate::app::Target::Local => local_id.clone(),
                     crate::app::Target::Remote(id) => id,

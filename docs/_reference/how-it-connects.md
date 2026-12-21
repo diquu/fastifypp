@@ -587,7 +587,9 @@ Sonos that another app is already steering when Spotifast starts. When the Web
 API refuses a command as restricted, Spotifast remembers the device it named,
 or for a command naming none the device the Connect cluster names as playing,
 as restricted and sends the same command over the Connect route once, so later
-commands go there directly.
+commands go there directly. An unexplained "Restriction violated" answer to a
+remote command adds a hint that Spotify refused it for what is playing or for
+the current device.
 
 Shuffle Play enables shuffle before starting the context, as it does for
 Web API devices. If enabling shuffle fails, playback does not start. On a Web
@@ -894,9 +896,12 @@ in the playlist removes nothing; the playlist reloads and shows the error.
 [Soloist setup](/soloist/) describes the optional Spotify-owned player.
 Spotifast downloads it directly from Spotify, stores its personal key in the
 system credential store, and starts one child with a loopback-only WebSocket.
-The device must appear in the signed-in account's Spotify device list before
-local control is enabled. For the first twenty seconds after Soloist signs in,
-Spotifast asks for that list once a second, then every twelve seconds. Basic
+The child reports its own Spotify device id as it signs in, and local control
+is enabled as soon as fastify++ binds to it, without waiting for Spotify's
+device list. The signed-in account's device list, and a playback snapshot that
+names Soloist, remain fallbacks for builds that do not report an id. While
+Soloist has no device id, for the first twenty seconds after it signs in,
+fastify++ asks for that list once a second, then every twelve seconds. Basic
 commands and state use the local API; collection starts keep their offset
 through the existing playback request.
 Library and metadata connections remain available through the existing Web
