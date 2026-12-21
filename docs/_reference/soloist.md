@@ -70,6 +70,10 @@ when Spotifast starts. You can still choose another Spotify Connect device.
 Spotifast shows its managed player as **This computer**, with a small Soloist
 label in the device picker. It does not show a remote-playback badge for it.
 Once Soloist is ready, the inactive built-in player's duplicate entry is hidden.
+Spotify can leave the idle Soloist out of its device list; Spotifast keeps it
+as the playback target anyway, so closing the Spotify desktop app does not
+require picking **This computer** again. Another device that is playing keeps
+the controls until it stops.
 Choose **Turn off Soloist** in Settings to stop it and restore the built-in
 player's entry and settings. Saved built-in preferences are kept.
 While Soloist is enabled, built-in playback preferences are hidden. On Linux

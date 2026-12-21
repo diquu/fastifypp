@@ -899,8 +899,11 @@ system credential store, and starts one child with a loopback-only WebSocket.
 The child reports its own Spotify device id as it signs in, and local control
 is enabled as soon as fastify++ binds to it, without waiting for Spotify's
 device list. The signed-in account's device list, and a playback snapshot that
-names Soloist, remain fallbacks for builds that do not report an id. While
-Soloist has no device id, for the first twenty seconds after it signs in,
+names Soloist, remain fallbacks for builds that do not report an id. Spotify
+leaving the idle Soloist out of its device list does not clear a chosen PC, and
+with no other device playing, playback defaults to the bound Soloist rather
+than the built-in engine. While Soloist has no device id, for the first twenty
+seconds after it signs in,
 fastify++ asks for that list once a second, then every twelve seconds. Basic
 commands and state use the local API; collection starts keep their offset
 through the existing playback request.

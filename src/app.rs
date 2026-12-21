@@ -2222,6 +2222,14 @@ impl App {
             let device = remote.state.device.as_ref();
             return Target::Remote(device.and_then(|device| device.id.clone()));
         }
+        // With nothing playing elsewhere, a running Soloist is this
+        // computer's player whether or not it was picked and even when
+        // Spotify leaves the quiet device out of its list.
+        if let Some(id) = &self.soloist_device_id
+            && self.settings.soloist_enabled
+        {
+            return Target::Remote(Some(id.clone()));
+        }
         if self.local_ready {
             Target::Local
         } else {
@@ -9124,6 +9132,7 @@ impl App {
                             }
                         }
                         if let Some(selected) = &self.selected_device
+                            && Some(selected.as_str()) != self.soloist_device_id.as_deref()
                             && !self.receivers.iter().any(|receiver| {
                                 crate::sonos::is_sonos(receiver)
                                     && receiver.device_id.as_deref() == Some(selected.as_str())
@@ -27180,6 +27189,97 @@ mod tests {
         });
         assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
         assert!(!app.soloist_waiting());
+        assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
+        app.backend.shutdown();
+    }
+
+    /// Spotify's device list leaves a quiet Soloist out. The list must keep
+    /// the picked PC, and play must reach Soloist rather than fall back to
+    /// the built-in engine or ask Spotify to play on no device at all.
+    #[test]
+    fn a_quiet_soloist_stays_the_target_when_the_device_list_omits_it() {
+        use crate::soloist::{Status, Update};
+        let mut app = test_app("soloist-quiet-target");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.settings.soloist_enabled = true;
+        app.local_ready = true;
+        let name = "fastify++ Soloist (own)";
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        app.on_soloist(Update::Device {
+            name: name.into(),
+            id: "own-id".into(),
+        });
+        app.handle_api(ApiResponse::Devices(Ok(Vec::new())));
+        assert_eq!(app.selected_device.as_deref(), Some("own-id"));
+        assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
+        app.backend.take_remote_play_requests();
+        app.play_request(PlayRequest::context("spotify:playlist:pl0"), false);
+        assert!(matches!(
+            app.backend.take_remote_play_requests().as_slice(),
+            [ApiRequest::Remote {
+                device_id: Some(id),
+                ..
+            }] if id == "own-id"
+        ));
+        // Even with no remembered pick, nothing else playing, the bound
+        // Soloist is where playback goes.
+        app.selected_device = None;
+        assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
+        app.backend.shutdown();
+    }
+
+    /// Binding while another device plays does not pull its playback here,
+    /// but once that device goes quiet the next command goes to Soloist.
+    #[test]
+    fn a_soloist_bound_while_a_phone_played_takes_over_once_it_stops() {
+        use crate::api::models::PlaybackState;
+        use crate::soloist::{Status, Update};
+        let mut app = test_app("soloist-quiet-after-phone");
+        app.backend.set_offline(true);
+        app.auth = AuthStatus::Connected {
+            username: "listener".into(),
+        };
+        app.settings.soloist_enabled = true;
+        let name = "fastify++ Soloist (own)";
+        app.on_soloist(Update::Status(Status::Ready {
+            name: name.into(),
+            version: "test".into(),
+            expires: u64::MAX,
+        }));
+        let seq = app.remote_poll_seq;
+        app.handle_api(ApiResponse::PlaybackState {
+            seq,
+            result: Ok(Some(PlaybackState {
+                device: Some(Device {
+                    id: Some("phone".into()),
+                    name: "Phone".into(),
+                    is_active: true,
+                    ..Default::default()
+                }),
+                is_playing: true,
+                item: Some(queued_song("spotify:track:a")),
+                ..Default::default()
+            })),
+        });
+        app.on_soloist(Update::Device {
+            name: name.into(),
+            id: "own-id".into(),
+        });
+        assert_eq!(app.soloist_device_id.as_deref(), Some("own-id"));
+        assert_eq!(app.selected_device, None, "the phone keeps its turn");
+        assert_eq!(app.target(), Target::Remote(Some("phone".into())));
+        app.handle_api(ApiResponse::PlaybackState {
+            seq,
+            result: Ok(None),
+        });
+        assert_eq!(app.selected_device, None);
         assert_eq!(app.target(), Target::Remote(Some("own-id".into())));
         app.backend.shutdown();
     }
