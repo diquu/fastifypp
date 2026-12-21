@@ -650,9 +650,14 @@ fn top_artists(app: &mut App, ui: &mut egui::Ui, stats: &Stats) {
             ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
         let plays = plural_plays(locale, artist.plays);
         if ui.is_rect_visible(rect) {
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(8), palette.surface_hover);
+            let reveal =
+                crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+            if reveal > 0.001 {
+                ui.painter().rect_filled(
+                    rect,
+                    CornerRadius::same(8),
+                    crate::motion::fade(palette.surface_hover, reveal),
+                );
             }
             let middle = rect.center().y;
             ui.painter().text(
@@ -709,9 +714,14 @@ fn top_albums(app: &mut App, ui: &mut egui::Ui, stats: &Stats) {
             ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
         let plays = plural_plays(locale, album.plays);
         if ui.is_rect_visible(rect) {
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(8), palette.surface_hover);
+            let reveal =
+                crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+            if reveal > 0.001 {
+                ui.painter().rect_filled(
+                    rect,
+                    CornerRadius::same(8),
+                    crate::motion::fade(palette.surface_hover, reveal),
+                );
             }
             let cover = Rect::from_min_size(
                 pos2(rect.left() + 5.0, rect.center().y - 20.0),

@@ -212,9 +212,13 @@ fn history_row(
     );
 
     if ui.is_rect_visible(rect) {
-        if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(8), palette.surface_hover);
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+        if reveal > 0.001 {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(8),
+                crate::motion::fade(palette.surface_hover, reveal),
+            );
         }
         let cover = egui::Rect::from_min_size(
             pos2(rect.left() + 5.0, rect.center().y - 20.0),

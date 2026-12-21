@@ -1031,13 +1031,24 @@ impl fastframe_ui::TableStyle for SongTableStyle {
             return;
         }
         let palette = &self.palette;
+        let clip = row.painter().clip_rect();
+        let reveal = crate::motion::hover(
+            row.painter().ctx(),
+            egui::Id::unique((
+                "song-table-row-hover",
+                clip.left().round() as i32,
+                clip.top().round() as i32,
+                row.row,
+            )),
+            row.state.hovered,
+        );
         let fill = if row.state.selected {
             // Neutral, so picking a song does not mark it as playing.
             palette
                 .secondary
-                .gamma_multiply(if row.state.hovered { 0.30 } else { 0.20 })
-        } else if row.state.hovered {
-            widgets::row_hover_fill(palette)
+                .gamma_multiply(0.20 + 0.10 * reveal.clamp(0.0, 1.0))
+        } else if reveal > 0.001 {
+            crate::motion::fade(widgets::row_hover_fill(palette), reveal)
         } else {
             return;
         };
@@ -7058,7 +7069,12 @@ mod tests {
         };
 
         draw(vec![]);
-        let tints = draw(vec![egui::Event::PointerMoved(egui::pos2(87.0, 28.0))]);
+        // The hovered tint eases in over a few frames; keep the pointer on
+        // the button until it settles.
+        let mut tints = Vec::new();
+        for _ in 0..12 {
+            tints = draw(vec![egui::Event::PointerMoved(egui::pos2(87.0, 28.0))]);
+        }
 
         assert!(
             tints.contains(&app.palette.accent_hover),

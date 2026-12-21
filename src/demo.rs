@@ -14340,8 +14340,13 @@ mod tests {
                     (bounds.x0 + bounds.x1) as f32 / 2.0,
                     (bounds.y0 + bounds.y1) as f32 / 2.0,
                 );
+                // The hovered tint eases in over a few frames; keep the
+                // pointer on the button until it settles.
                 frame(vec![egui::Event::PointerMoved(centre)]);
-                let output = frame(vec![egui::Event::PointerMoved(centre)]);
+                let mut output = frame(vec![egui::Event::PointerMoved(centre)]);
+                for _ in 0..11 {
+                    output = frame(vec![egui::Event::PointerMoved(centre)]);
+                }
                 // Icons are textured rects tinted by their fill.
                 let tints: Vec<_> = output
                     .shapes

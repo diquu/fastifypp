@@ -122,10 +122,15 @@ impl<'u> Line<'u> {
         let ui = &*self.ui;
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), text));
         theme::focus_ring(ui, &response);
-        if response.hovered() {
+        let reveal =
+            crate::motion::hover(ui.ctx(), response.id.with("underline"), response.hovered());
+        if reveal > 0.001 {
             let rect = response.rect;
-            ui.painter()
-                .hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(1.0, color));
+            ui.painter().hline(
+                rect.x_range(),
+                rect.bottom() - 1.0,
+                Stroke::new(1.0, crate::motion::fade(color, reveal)),
+            );
         }
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     }

@@ -189,18 +189,26 @@ fn row(
                 Icon::User,
                 Some(app.backend.art()),
             );
-            if response.hovered() {
+            let reveal =
+                crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+            if reveal > 0.001 {
                 ui.painter().circle_filled(
                     rect.center(),
                     AVATAR / 2.0,
-                    egui::Color32::from_black_alpha(140),
+                    crate::motion::fade(egui::Color32::from_black_alpha(140), reveal),
                 );
                 let icon = if playing_here == Some(true) {
                     Icon::PauseFilled
                 } else {
                     Icon::PlayFilled
                 };
-                theme::paint_icon(ui, icon, rect, 16.0, egui::Color32::WHITE);
+                theme::paint_icon(
+                    ui,
+                    icon,
+                    rect,
+                    16.0,
+                    crate::motion::fade(egui::Color32::WHITE, reveal),
+                );
             }
             if friend.playing {
                 // Inside the avatar's box, so the list's edge never cuts it.

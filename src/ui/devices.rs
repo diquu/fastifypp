@@ -117,9 +117,17 @@ fn enable_playback_row(app: &mut App, ui: &mut egui::Ui) {
             | crate::backend::LocalPlayback::WaitingForNetwork
     );
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
-    if response.hovered() && !authorizing {
-        ui.painter()
-            .rect_filled(rect, egui::CornerRadius::same(6), palette.surface_hover);
+    let reveal = crate::motion::hover(
+        ui.ctx(),
+        response.id.with("hover"),
+        response.hovered() && !authorizing,
+    );
+    if reveal > 0.001 {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(6),
+            crate::motion::fade(palette.surface_hover, reveal),
+        );
     }
     let icon_rect =
         Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), Vec2::splat(22.0));
@@ -178,9 +186,17 @@ fn receiver_row(app: &mut App, ui: &mut egui::Ui, receiver: &crate::zeroconf::Re
     let palette = app.palette;
     let activating = app.activating_receiver.as_deref() == Some(receiver.name.as_str());
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
-    if response.hovered() && !activating {
-        ui.painter()
-            .rect_filled(rect, egui::CornerRadius::same(6), palette.surface_hover);
+    let reveal = crate::motion::hover(
+        ui.ctx(),
+        response.id.with("hover"),
+        response.hovered() && !activating,
+    );
+    if reveal > 0.001 {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(6),
+            crate::motion::fade(palette.surface_hover, reveal),
+        );
     }
     let icon_rect =
         Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), Vec2::splat(22.0));
@@ -563,11 +579,16 @@ pub fn popup(app: &mut App, ctx: &egui::Context) {
                                 response.widget_info(|| {
                                     egui::WidgetInfo::labeled(egui::Role::Button, true, &name)
                                 });
-                                if response.hovered() {
+                                let reveal = crate::motion::hover(
+                                    ui.ctx(),
+                                    response.id.with("hover"),
+                                    response.hovered(),
+                                );
+                                if reveal > 0.001 {
                                     ui.painter().rect_filled(
                                         rect,
                                         CornerRadius::same(6),
-                                        palette.surface_hover,
+                                        crate::motion::fade(palette.surface_hover, reveal),
                                     );
                                 }
                                 let color = if active && !is_soloist { palette.accent } else { palette.text };

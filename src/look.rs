@@ -7,10 +7,11 @@
 //! or the album-art tint reach the components the same way they reach
 //! fastify++'s own views.
 
-use egui::{Color32, Rect, StrokeKind, Vec2};
+use egui::{Color32, Frame, Rect, Stroke, StrokeKind, Ui, Vec2};
 use fastframe_ui::{
-    BaseColors, ButtonConfiguration, ButtonStyle, Colors, ControlSizes, Elevation, Look, PerSize,
-    ShadowColors, ShadowShape, Size, Theme, Tokens,
+    BaseColors, ButtonConfiguration, ButtonRole, ButtonStyle, Colors, ControlSizes, Elevation,
+    Look, MenuItemColors, MenuItemConfiguration, MenuStyle, PerSize, ShadowColors, ShadowShape,
+    Size, Theme, Tint, Tokens, TypeStyle, Weight,
 };
 
 use crate::theme::{Icon, Palette, RADIUS, RADIUS_SMALL};
@@ -96,6 +97,7 @@ pub fn look(palette: &Palette) -> Look {
             metrics.settings.row_height = 0.0;
             metrics.settings.row_padding = 0.0;
         })
+        .replace(fastframe_ui::menu_styles::Standard, AnimatedMenu)
 }
 
 /// Draws fastframe-ui's components in fastify++'s look and `palette`,
@@ -115,11 +117,57 @@ pub fn size_for(edge: f32) -> Size {
     [Size::XSmall, Size::Small, Size::Medium, Size::Large][index]
 }
 
+/// A frameless icon button whose tint eases between its resting and hovered
+/// colours, and whose glyph eases down a little while pressed, like
+/// fastframe-ui's [`FramelessIcon`](fastframe_ui::button_styles::FramelessIcon).
+/// Keyboard focus shows the hovered colour at once.
+pub struct IconStyle {
+    pub icon: Icon,
+    pub size: f32,
+    pub color: Color32,
+    pub hover: Color32,
+}
+
+impl ButtonStyle for IconStyle {
+    fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
+        let state = button.state;
+        let hovered = crate::motion::hover(
+            ui.ctx(),
+            button.id.with("hover"),
+            state.enabled && state.hovered,
+        );
+        let lit = if state.enabled && state.focused {
+            1.0
+        } else {
+            hovered
+        };
+        let tint = if state.enabled {
+            crate::motion::mix(self.color, self.hover, lit)
+        } else {
+            crate::motion::fade(self.color, 0.5)
+        };
+        let pressed = crate::motion::state(
+            ui.ctx(),
+            button.id.with("pressed"),
+            state.enabled && state.pressed,
+            crate::motion::ANIMATION_TIME,
+        );
+        let size = self.size * (1.0 - 0.08 * pressed);
+        let rect = Rect::from_center_size(button.rect.center(), Vec2::splat(size));
+        self.icon.image(tint, size).paint_at(ui, rect);
+        button.paint_focus_ring(button.tokens(), button.corner_radius);
+    }
+
+    fn fits_icon(&self) -> bool {
+        true
+    }
+}
+
 /// A play triangle's frameless icon: fastframe-ui's
 /// [`FramelessIcon`](fastframe_ui::button_styles::FramelessIcon), moved by
 /// the triangle's optical offset ([`crate::theme::play_glyph_offset`]),
-/// which fastframe-ui's style has no room for. Every other icon button
-/// draws with fastframe-ui's own.
+/// which fastframe-ui's style has no room for, and eased like [`IconStyle`].
+/// Every other icon button draws with [`IconStyle`].
 pub struct PlayIconStyle {
     pub icon: Icon,
     pub size: f32,
@@ -128,20 +176,30 @@ pub struct PlayIconStyle {
 }
 
 impl ButtonStyle for PlayIconStyle {
-    fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+    fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
         let state = button.state;
+        let hovered = crate::motion::hover(
+            ui.ctx(),
+            button.id.with("hover"),
+            state.enabled && state.hovered,
+        );
+        let lit = if state.enabled && state.focused {
+            1.0
+        } else {
+            hovered
+        };
         let tint = if !state.enabled {
             self.color.gamma_multiply(0.5)
-        } else if state.hovered || state.focused {
-            self.hover
         } else {
-            self.color
+            crate::motion::mix(self.color, self.hover, lit)
         };
-        let size = if state.pressed {
-            self.size * 0.92
-        } else {
-            self.size
-        };
+        let pressed = crate::motion::state(
+            ui.ctx(),
+            button.id.with("pressed"),
+            state.pressed,
+            crate::motion::ANIMATION_TIME,
+        );
+        let size = self.size * (1.0 - 0.08 * pressed);
         let icon_rect = Rect::from_center_size(
             button.rect.center() + crate::theme::play_glyph_offset(self.icon, size),
             Vec2::splat(size),
@@ -156,15 +214,14 @@ impl ButtonStyle for PlayIconStyle {
 pub struct SoftStyle;
 
 impl ButtonStyle for SoftStyle {
-    fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+    fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
         let theme = button.tokens();
         let state = button.state;
+        let hover = crate::motion::hover(ui.ctx(), button.id.with("hover"), state.hovered);
         let fill = if state.selected {
             theme.foreground
-        } else if state.hovered {
-            theme.secondary.hover
         } else {
-            theme.secondary.background
+            crate::motion::mix(theme.secondary.background, theme.secondary.hover, hover)
         };
         let text = if state.selected {
             // `background` is translucent glass: raw, its text washes out on
@@ -190,6 +247,125 @@ impl ButtonStyle for SoftStyle {
         crate::theme::medium(13.0)
     }
 }
+
+/// fastify++'s pill button: fastframe-ui's [`Pill`](fastframe_ui::button_styles::Pill),
+/// with its fill and outline easing to the hovered colours under the pointer.
+pub struct PillStyle;
+
+impl ButtonStyle for PillStyle {
+    fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
+        let theme = button.tokens();
+        let radius = button.rect.height() / 2.0;
+        if button.paint_colors(ui, theme, radius) {
+            return;
+        }
+        let state = button.state;
+        let hover = crate::motion::hover(
+            ui.ctx(),
+            button.id.with("hover"),
+            state.enabled && state.hovered,
+        );
+        let primary = button.tint == Some(Tint::Primary) || button.role == ButtonRole::Primary;
+        let text = if primary {
+            let fill = crate::motion::mix(theme.primary.background, theme.primary.hover, hover);
+            button.paint_frame(radius, fill, None);
+            theme.primary.foreground
+        } else {
+            let edge = crate::motion::mix(theme.muted_foreground, theme.foreground, hover);
+            button.painter().rect_stroke(
+                button.rect,
+                radius,
+                Stroke::new(1.0, edge),
+                StrokeKind::Inside,
+            );
+            theme.foreground
+        };
+        let text = if state.enabled {
+            text
+        } else {
+            crate::motion::fade(text, 0.5)
+        };
+        button.paint_focus_ring(theme, radius);
+        button.paint_content(ui, text, false);
+    }
+
+    fn font(
+        &self,
+        ctx: &egui::Context,
+        theme: &Tokens,
+        size: Size,
+        _tint: Option<Tint>,
+    ) -> egui::FontId {
+        TypeStyle::new(theme.shape.controls.text_sizes[size], Weight::SemiBold).font_id(ctx)
+    }
+}
+
+/// fastframe-ui's fastframe menu style, with each row's highlight easing in
+/// and out under the pointer or keyboard focus instead of snapping.
+pub struct AnimatedMenu;
+
+impl MenuStyle for AnimatedMenu {
+    fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>) {
+        let ctx = ui.ctx();
+        let theme = fastframe_ui::tokens(ctx);
+        let state = item.state;
+        let row_id = egui::Id::unique((
+            "fastifypp-menu-row",
+            item.rect.left().round() as i32,
+            item.rect.top().round() as i32,
+        ));
+        let lit = state.enabled && (item.highlighted || item.open);
+        // A row that was not on screen last pass starts at its target: a
+        // reopened menu must not replay the highlight it closed with.
+        let seen_id = row_id.with("seen");
+        let pass = ctx.cumulative_pass_nr();
+        let fresh = ctx
+            .data(|data| data.get_temp::<u64>(seen_id))
+            .is_none_or(|seen| seen + 1 < pass);
+        ctx.data_mut(|data| data.insert_temp(seen_id, pass));
+        let reveal = if fresh {
+            crate::motion::state(ctx, row_id, lit, 0.0)
+        } else {
+            crate::motion::hover(ctx, row_id, lit)
+        };
+        if reveal > 0.001 {
+            let base = if item.role == ButtonRole::Destructive {
+                let alpha: f32 = if theme.dark { 0.18 } else { 0.1 };
+                crate::motion::fade(theme.danger.background, alpha)
+            } else if theme.dark {
+                theme.secondary.hover
+            } else {
+                theme.secondary.background
+            };
+            item.paint_highlight(crate::motion::fade(base, reveal));
+        }
+        let secondary = if state.enabled {
+            theme.muted_foreground
+        } else {
+            crate::motion::fade(theme.muted_foreground, 0.5)
+        };
+        let ink = self.foreground(&theme, item);
+        item.paint_content(ui, MenuItemColors::new(ink, secondary));
+    }
+
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
+        <fastframe_ui::fastframe_styles::Menu as MenuStyle>::foreground(
+            &fastframe_ui::fastframe_styles::Menu,
+            theme,
+            item,
+        )
+    }
+
+    fn frame(&self, theme: &Tokens) -> Frame {
+        <fastframe_ui::fastframe_styles::Menu as MenuStyle>::frame(
+            &fastframe_ui::fastframe_styles::Menu,
+            theme,
+        )
+    }
+}
+
+/// The styles, shared so a `Button::style` can borrow them for `'static`.
+pub static PILL: PillStyle = PillStyle;
 
 /// fastify++'s focus ring: the accent, two points out, on any button.
 fn focus_ring(ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
@@ -275,6 +451,194 @@ mod tests {
                 "on_text must read on a text-filled disc (dark={}): {ratio:.2}",
                 palette.dark
             );
+        }
+    }
+
+    /// Draws a button in a small window, returning the frame and its rect.
+    fn draw_button(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        button: &dyn Fn(&mut Ui) -> egui::Response,
+    ) -> (egui::FullOutput, Rect) {
+        let mut rect = Rect::NOTHING;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(320.0, 120.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                rect = button(ui).rect;
+            },
+        );
+        output.textures_delta.clear();
+        (output, rect)
+    }
+
+    fn filled_rect(output: &egui::FullOutput, rect: Rect) -> Option<Color32> {
+        output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Rect(shape) if shape.rect == rect => Some(shape.fill),
+                _ => None,
+            })
+    }
+
+    /// Soft and primary pill buttons ease their fill to the hovered colour
+    /// under the pointer, and show it at once when less motion is asked for.
+    #[test]
+    fn button_fills_ease_to_hover_and_snap_under_reduced_motion() {
+        for reduced in [false, true] {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            let palette = Palette::dark();
+            crate::theme::apply(&ctx, &palette);
+            crate::motion::apply(&ctx, reduced);
+            let tokens = fastframe_ui::tokens(&ctx);
+            let cases: [(&str, Color32, Color32); 2] = [
+                ("soft", tokens.secondary.background, tokens.secondary.hover),
+                ("pill", tokens.primary.background, tokens.primary.hover),
+            ];
+            for (kind, rest, hovered) in cases {
+                let button = |ui: &mut Ui| match kind {
+                    "soft" => ui.add(
+                        fastframe_ui::Button::new("Save")
+                            .size(Size::Small)
+                            .style(&SOFT),
+                    ),
+                    _ => ui.add(
+                        fastframe_ui::Button::new("Play")
+                            .role(ButtonRole::Primary)
+                            .size(Size::Medium)
+                            .style(&PILL),
+                    ),
+                };
+                let draw = |events| draw_button(&ctx, events, &button);
+                let (_, rect) = draw(vec![egui::Event::PointerGone]);
+                let center = rect.center();
+                let (first, _) = draw(vec![egui::Event::PointerMoved(center)]);
+                if reduced {
+                    assert_eq!(
+                        filled_rect(&first, rect),
+                        Some(hovered),
+                        "{kind}: reduced motion shows the hovered fill at once"
+                    );
+                    // egui keeps the pointer's place for one more frame after
+                    // PointerGone, so the second frame is the one that sees
+                    // the pointer gone from the button.
+                    let _ = draw(vec![egui::Event::PointerGone]);
+                    let (gone, _) = draw(vec![egui::Event::PointerGone]);
+                    assert_eq!(
+                        filled_rect(&gone, rect),
+                        Some(rest),
+                        "{kind}: reduced motion snaps back at once"
+                    );
+                    continue;
+                }
+                let start = filled_rect(&first, rect).expect("the fill eases in");
+                assert_ne!(start, rest, "{kind}: the first frame is still easing in");
+                assert_ne!(start, hovered, "{kind}: the first frame is not settled");
+                let mut settled = first;
+                for _ in 0..20 {
+                    settled = draw(vec![egui::Event::PointerMoved(center)]).0;
+                }
+                assert_eq!(
+                    filled_rect(&settled, rect),
+                    Some(hovered),
+                    "{kind}: the fill settles on the hovered colour"
+                );
+                // egui keeps the pointer's place for one more frame after
+                // PointerGone; the next frame is the first one leaving, and
+                // the one after is already easing back.
+                let _ = draw(vec![egui::Event::PointerGone]);
+                let _ = draw(vec![egui::Event::PointerGone]);
+                let (gone, _) = draw(vec![egui::Event::PointerGone]);
+                let leaving = filled_rect(&gone, rect).expect("the fill eases out");
+                assert_ne!(leaving, hovered, "{kind}: leaving eases back");
+                assert_ne!(leaving, rest, "{kind}: leaving does not snap");
+                let mut back = gone;
+                for _ in 0..20 {
+                    back = draw(vec![egui::Event::PointerGone]).0;
+                }
+                assert_eq!(
+                    filled_rect(&back, rect),
+                    Some(rest),
+                    "{kind}: the fill settles back at rest"
+                );
+            }
+        }
+    }
+
+    /// Icon buttons and play discs ease their tint between the resting and
+    /// hovered colours and snap straight to it under reduced motion.
+    #[test]
+    fn icon_tints_ease_to_hover_and_snap_under_reduced_motion() {
+        for reduced in [false, true] {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            let palette = Palette::dark();
+            crate::theme::apply(&ctx, &palette);
+            crate::motion::apply(&ctx, reduced);
+            let cases: [(&str, Icon, f32); 2] = [
+                ("icon", Icon::Heart, 17.0),
+                ("play", Icon::PlayFilled, 26.0),
+            ];
+            for (kind, icon, size) in cases {
+                let button = |ui: &mut Ui| {
+                    ui.push_id(kind, |ui| {
+                        crate::theme::icon_button(
+                            ui,
+                            icon,
+                            size,
+                            palette.secondary,
+                            palette.text,
+                            "Toggle",
+                        )
+                    })
+                    .inner
+                };
+                let draw = |events| draw_button(&ctx, events, &button);
+                let (_, rect) = draw(vec![egui::Event::PointerGone]);
+                let center = rect.center();
+                let (first, _) = draw(vec![egui::Event::PointerMoved(center)]);
+                let tint = |output: &egui::FullOutput| {
+                    output
+                        .shapes
+                        .iter()
+                        .find_map(|clipped| match &clipped.shape {
+                            egui::epaint::Shape::Rect(shape)
+                                if shape.brush.is_some() && rect.contains(shape.rect.center()) =>
+                            {
+                                Some(shape.fill)
+                            }
+                            _ => None,
+                        })
+                };
+                if reduced {
+                    assert_eq!(
+                        tint(&first),
+                        Some(palette.text),
+                        "{kind}: reduced motion shows the hovered tint at once"
+                    );
+                    continue;
+                }
+                let start = tint(&first).expect("the tint eases in");
+                assert_ne!(start, palette.secondary, "{kind}: still easing in");
+                assert_ne!(start, palette.text, "{kind}: not settled yet");
+                let mut settled = first;
+                for _ in 0..20 {
+                    settled = draw(vec![egui::Event::PointerMoved(center)]).0;
+                }
+                assert_eq!(
+                    tint(&settled),
+                    Some(palette.text),
+                    "{kind}: the tint settles on the hovered colour"
+                );
+            }
         }
     }
 }

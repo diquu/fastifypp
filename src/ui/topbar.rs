@@ -177,12 +177,20 @@ fn nav_button(
             egui::Color32::from_black_alpha(20)
         };
         ui.painter().circle_filled(rect.center(), 16.0, fill);
+        let hovered = crate::motion::hover(
+            ui.ctx(),
+            response.id.with("hover"),
+            enabled && response.hovered(),
+        );
+        let reveal = if enabled && response.has_focus() {
+            1.0
+        } else {
+            hovered
+        };
         let color = if !enabled {
             palette.dim
-        } else if response.hovered() || response.has_focus() {
-            palette.text
         } else {
-            palette.secondary
+            crate::motion::mix(palette.secondary, palette.text, reveal)
         };
         theme::paint_icon(ui, icon, rect, 20.0, color);
     }
@@ -433,11 +441,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &account_label)
                 });
                 if ui.is_rect_visible(rect) {
-                    let fill = if response.hovered() || response.has_focus() {
-                        palette.surface_hover
-                    } else {
-                        palette.surface
-                    };
+                    let hovered = crate::motion::hover(
+                        ui.ctx(),
+                        response.id.with("hover"),
+                        response.hovered(),
+                    );
+                    let reveal = if response.has_focus() { 1.0 } else { hovered };
+                    let fill = crate::motion::mix(palette.surface, palette.surface_hover, reveal);
                     ui.painter().circle_filled(rect.center(), 18.0, fill);
                     let inner = egui::Rect::from_center_size(rect.center(), Vec2::splat(28.0));
                     match avatar.as_deref() {
@@ -532,17 +542,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     let (rect, response) =
                         ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::hover());
                     if ui.is_rect_visible(rect) {
-                        let fill = if response.hovered() {
-                            if palette.dark {
-                                egui::Color32::from_rgb(38, 110, 205)
-                            } else {
-                                egui::Color32::from_rgb(66, 133, 244)
-                            }
-                        } else if palette.dark {
-                            egui::Color32::from_rgb(28, 92, 178)
+                        let (fill, hover_fill) = if palette.dark {
+                            (
+                                egui::Color32::from_rgb(28, 92, 178),
+                                egui::Color32::from_rgb(38, 110, 205),
+                            )
                         } else {
-                            egui::Color32::from_rgb(41, 121, 255)
+                            (
+                                egui::Color32::from_rgb(41, 121, 255),
+                                egui::Color32::from_rgb(66, 133, 244),
+                            )
                         };
+                        let reveal = crate::motion::hover(
+                            ui.ctx(),
+                            response.id.with("hover"),
+                            response.hovered(),
+                        );
+                        let fill = crate::motion::mix(fill, hover_fill, reveal);
                         ui.painter().circle_filled(rect.center(), 14.5, fill);
                         theme::paint_icon(
                             ui,

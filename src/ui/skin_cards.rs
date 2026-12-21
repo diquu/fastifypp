@@ -135,11 +135,8 @@ pub fn grid(
         }
         let response = response.on_hover_text(card.label);
         // The section around them is `surface`: a card must stand off it.
-        let fill = if response.hovered() {
-            palette.surface_hover
-        } else {
-            palette.window
-        };
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+        let fill = crate::motion::mix(palette.window, palette.surface_hover, reveal);
         let rounding = CornerRadius::same(ROUNDING);
         ui.painter().rect_filled(rect, rounding, fill);
         let inner = rect.shrink(PADDING);

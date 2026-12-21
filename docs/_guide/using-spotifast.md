@@ -705,9 +705,12 @@ Spotifast follows the system when it asks for less motion: **Animation
 effects** turned off in Windows, **Reduce motion** on macOS, or GNOME's
 **Animations** turned off. Its animations then show where they end at once:
 the player bar's colour changes without fading, lyrics jump to the sung line,
-hover highlights and the play buttons on covers appear fully, a section opens
-or closes in one step, and a new theme replaces the old one without the
-reveal. Spinners still turn.
+hover highlights, buttons, menu rows, table rows, links and sliders switch to
+their hovered look at once, the play buttons on covers appear fully, a section
+opens or closes in one step, and a new theme replaces the old one without the
+reveal. Spinners still turn. With motion on, buttons, menu rows, links,
+sliders and the other hover highlights ease into that look and back out when
+the pointer leaves.
 
 In **Settings > Appearance**, **Compact track list** puts each song on one
 line. In narrow lists, the added date follows the artist credits with a spaced

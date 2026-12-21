@@ -756,7 +756,12 @@ fn show_icon_button(
         // which every row would pay every frame.
         show(button.style(&Unpainted))
     } else if frameless {
-        let style = fastframe_ui::button_styles::FramelessIcon { color, hover };
+        let style = crate::look::IconStyle {
+            icon,
+            size,
+            color,
+            hover,
+        };
         show(button.style(&style))
     } else {
         let style = crate::look::PlayIconStyle {
@@ -998,7 +1003,7 @@ pub fn pill_button(ui: &mut egui::Ui, _palette: &Palette, label: &str, primary: 
         fastframe_ui::Button::new(label)
             .role(role)
             .size(fastframe_ui::Size::Medium)
-            .style(&fastframe_ui::button_styles::Pill),
+            .style(&crate::look::PILL),
     )
 }
 
@@ -1100,22 +1105,28 @@ fn soft_button_inner(
         .is_some_and(|dismiss| dismiss.hovered() || dismiss.has_focus());
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered() || over_dismiss;
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), hovered);
         let fill = if active {
             palette.text
-        } else if hovered {
-            palette.surface_hover
         } else {
-            palette.surface
+            crate::motion::mix(palette.surface, palette.surface_hover, reveal)
         };
         ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
         let mut x = rect.left() + padding.x;
         if let Some(icon) = icon {
-            let icon = if dismiss.is_some() && hovered {
-                Icon::X
+            if dismiss.is_some() {
+                if reveal < 0.999 {
+                    icon.image(crate::motion::fade(color, 1.0 - reveal), icon_size)
+                        .paint_at(ui, icon_rect);
+                }
+                if reveal > 0.001 {
+                    Icon::X
+                        .image(crate::motion::fade(color, reveal), icon_size)
+                        .paint_at(ui, icon_rect);
+                }
             } else {
-                icon
-            };
-            icon.image(color, icon_size).paint_at(ui, icon_rect);
+                icon.image(color, icon_size).paint_at(ui, icon_rect);
+            }
             x += icon_width;
         }
         let pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
@@ -1360,10 +1371,14 @@ pub fn link(
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), &text));
     focus_ring(ui, &response);
-    if response.hovered() {
+    let reveal = crate::motion::hover(ui.ctx(), response.id.with("underline"), response.hovered());
+    if reveal > 0.001 {
         let rect = response.rect;
-        ui.painter()
-            .hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(1.0, color));
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom() - 1.0,
+            Stroke::new(1.0, crate::motion::fade(color, reveal)),
+        );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

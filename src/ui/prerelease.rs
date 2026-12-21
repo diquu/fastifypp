@@ -343,19 +343,44 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, data: &Prerelease) {
                 Sense::hover()
             },
         );
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 4.0, palette.surface_hover);
+        let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+        if reveal > 0.001 {
+            ui.painter().rect_filled(
+                rect,
+                4.0,
+                crate::motion::fade(palette.surface_hover, reveal),
+            );
         }
         if response.clicked() {
             response.request_focus();
         }
         let mut play_clicked = false;
-        if enabled && response.contains_pointer() {
-            let button = egui::Rect::from_center_size(
+        let button =
+            egui::Rect::from_center_size(rect.left_center() + vec2(20.0, 0.0), Vec2::splat(24.0));
+        let play_reveal = crate::motion::hover(
+            ui.ctx(),
+            response.id.with("play-reveal"),
+            enabled && response.contains_pointer(),
+        );
+        if play_reveal < 0.999 {
+            ui.painter().text(
                 rect.left_center() + vec2(20.0, 0.0),
-                Vec2::splat(24.0),
+                egui::Align2::CENTER_CENTER,
+                (index + 1).to_string(),
+                theme::regular(14.0),
+                crate::motion::fade(palette.secondary, 1.0 - play_reveal),
             );
-            theme::paint_icon(ui, Icon::PlayFilled, button, 16.0, palette.text);
+        }
+        if play_reveal > 0.001 {
+            theme::paint_icon(
+                ui,
+                Icon::PlayFilled,
+                button,
+                16.0,
+                crate::motion::fade(palette.text, play_reveal),
+            );
+        }
+        if enabled && response.contains_pointer() {
             let play = ui.interact(
                 button,
                 ui.make_persistent_id(("prerelease-play", &data.uri, index)),
@@ -365,14 +390,6 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, data: &Prerelease) {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, gettext(locale, "Play"))
             });
             play_clicked = play.clicked();
-        } else {
-            ui.painter().text(
-                rect.left_center() + vec2(20.0, 0.0),
-                egui::Align2::CENTER_CENTER,
-                (index + 1).to_string(),
-                theme::regular(14.0),
-                palette.secondary,
-            );
         }
         let mut name = track
             .as_ref()

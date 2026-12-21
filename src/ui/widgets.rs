@@ -565,9 +565,15 @@ fn menu_item_response(
         },
     );
     if ui.is_rect_visible(rect) {
-        if (response.hovered() || highlighted) && enabled {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(6), palette.surface_hover);
+        let lit = enabled && (response.hovered() || highlighted);
+        let eased = crate::motion::hover(ui.ctx(), response.id.with("hover"), lit);
+        let reveal = if enabled && highlighted { 1.0 } else { eased };
+        if reveal > 0.001 {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(6),
+                crate::motion::fade(palette.surface_hover, reveal),
+            );
         }
         let color = if enabled { palette.text } else { palette.dim };
         let mut x = rect.left() + 10.0;
@@ -3880,10 +3886,14 @@ pub fn thin_slider_at(
                 bar.min,
                 pos2(bar.left() + bar.width() * shown.clamp(0.0, 1.0), bar.max.y),
             );
-            let fill = if active { palette.accent } else { palette.text };
+            let fill = crate::motion::mix(palette.text, palette.accent, active);
             painter.rect_filled(filled, 2.0, fill);
-            if active {
-                painter.circle_filled(pos2(filled.right(), bar.center().y), 6.0, palette.text);
+            if active > 0.001 {
+                painter.circle_filled(
+                    pos2(filled.right(), bar.center().y),
+                    4.5 + 1.5 * active,
+                    crate::motion::fade(palette.text, active),
+                );
             }
         },
     )
@@ -4098,11 +4108,8 @@ pub fn wavy_slider_at(
             // motion, so the wave never spins frames where nobody sees it.
             let time = fastframe_ui::motion::indicator_time(ui, 60.0).unwrap_or(0.0);
             let ppp = ui.ctx().pixels_per_point();
-            let amplitude = if active {
-                WAVE_ACTIVE_AMPLITUDE
-            } else {
-                WAVE_REST_AMPLITUDE
-            };
+            let amplitude =
+                WAVE_REST_AMPLITUDE + (WAVE_ACTIVE_AMPLITUDE - WAVE_REST_AMPLITUDE) * active;
             let track_color = if palette.dark {
                 Color32::from_white_alpha(50)
             } else {
@@ -4127,16 +4134,20 @@ pub fn wavy_slider_at(
                     &wave,
                     left,
                     fill_right,
-                    if active { palette.accent } else { palette.text },
+                    crate::motion::mix(palette.text, palette.accent, active),
                 );
                 painter.add(egui::Shape::mesh(played));
             }
-            if active {
+            if active > 0.001 {
                 let handle = pos2(
                     fill_right,
                     rect.center().y + wave_offset(fill_right - left, amplitude, time),
                 );
-                painter.circle_filled(handle, WAVE_HANDLE_RADIUS, palette.text);
+                painter.circle_filled(
+                    handle,
+                    WAVE_HANDLE_RADIUS * (0.6 + 0.4 * active),
+                    crate::motion::fade(palette.text, active),
+                );
             }
         },
     )
@@ -4153,13 +4164,14 @@ struct SliderSpec<'a> {
 
 /// The shared interaction of both thin sliders: press preview, drag,
 /// release, click, wheel, arrow keys and accessibility all map to a fraction
-/// of `rect`'s width, then `paint` draws the shown value. `active` is true
-/// while hovered, focused or dragged.
+/// of `rect`'s width, then `paint` draws the shown value. `active` is how
+/// strongly the bar shows its hovered look: eased in and out under the
+/// pointer, snapping to full strength while focused or dragged.
 fn slider_at(
     ui: &Ui,
     palette: &Palette,
     spec: &SliderSpec<'_>,
-    paint: impl FnOnce(&egui::Painter, &Palette, f32, bool),
+    paint: impl FnOnce(&egui::Painter, &Palette, f32, f32),
 ) -> SliderEvent {
     let id = spec.id;
     let value = spec.value;
@@ -4253,10 +4265,13 @@ fn slider_at(
         }
     });
     if ui.is_rect_visible(rect) {
-        let active = response.hovered()
-            || response.has_focus()
-            || response.dragged()
-            || dragging_value.is_some();
+        let hovered =
+            crate::motion::hover(ui.ctx(), response.id.with("active"), response.hovered());
+        let active = if response.has_focus() || response.dragged() || dragging_value.is_some() {
+            1.0
+        } else {
+            hovered
+        };
         paint(ui.painter(), palette, shown, active);
     }
     event
@@ -5305,6 +5320,105 @@ mod tests {
             }
         }
     }
+
+    /// The thin slider's played colour and handle ease in under the pointer,
+    /// snap to full strength while dragged, and snap under reduced motion.
+    #[test]
+    fn thin_slider_active_look_eases_under_hover_and_snaps_when_dragged_or_reduced() {
+        for reduced in [false, true] {
+            let ctx = egui::Context::default();
+            crate::motion::apply(&ctx, reduced);
+            let id = egui::Id::unique("hover-slider");
+            let palette = Palette::dark();
+            let frame = |events| {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 100.0))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        thin_slider(ui, &palette, id, "Volume", 0.5, 100.0, None);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+            };
+            let handle_of = |output: &egui::FullOutput| {
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Circle(circle) => Some((circle.radius, circle.fill)),
+                        _ => None,
+                    })
+            };
+            let fill_of = |output: &egui::FullOutput| {
+                let mut bars = output
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Rect(rect)
+                            if (rect.rect.height() - 4.0).abs() < 0.01 =>
+                        {
+                            Some(rect.fill)
+                        }
+                        _ => None,
+                    });
+                bars.next()?;
+                bars.next()
+            };
+            frame(vec![egui::Event::PointerGone]);
+            let rect = ctx.read_response(id).unwrap().rect;
+            let pos = rect.center();
+            let press = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let first = frame(vec![egui::Event::PointerMoved(pos)]);
+            if reduced {
+                let (radius, fill) =
+                    handle_of(&first).expect("reduced motion shows the handle at once");
+                assert_eq!(fill, palette.text);
+                assert!((radius - 6.0).abs() < 0.001, "{radius}");
+                assert_eq!(fill_of(&first), Some(palette.accent));
+                continue;
+            }
+            let (radius, fill) = handle_of(&first).expect("the handle eases in");
+            assert!(
+                radius > 4.5 && radius < 6.0,
+                "the handle is still growing: {radius}"
+            );
+            assert_ne!(fill, palette.text);
+            let played = fill_of(&first).expect("the played bar eases to the accent");
+            assert_ne!(played, palette.text);
+            assert_ne!(played, palette.accent);
+            let mut settled = first;
+            for _ in 0..20 {
+                settled = frame(vec![egui::Event::PointerMoved(pos)]);
+            }
+            let (radius, fill) = handle_of(&settled).expect("the handle stays visible");
+            assert!((radius - 6.0).abs() < 0.001, "the handle settles: {radius}");
+            assert_eq!(fill, palette.text);
+            assert_eq!(fill_of(&settled), Some(palette.accent));
+            // Pressing snaps the active look on at once, even after leaving.
+            frame(vec![egui::Event::PointerGone]);
+            frame(vec![egui::Event::PointerGone]);
+            let pressed = frame(vec![egui::Event::PointerMoved(pos), press(true)]);
+            let (radius, fill) =
+                handle_of(&pressed).expect("a dragged slider shows its handle at once");
+            assert!(
+                (radius - 6.0).abs() < 0.001,
+                "dragging snaps the handle: {radius}"
+            );
+            assert_eq!(fill, palette.text);
+            assert_eq!(fill_of(&pressed), Some(palette.accent));
+            frame(vec![press(false)]);
+        }
+    }
+
     /// The wavy seek bar keeps the flat slider's pointer contract: pressing
     /// previews the position under the pointer and releasing commits it,
     /// even though every mark of the bar rides the wave.
@@ -5616,25 +5730,29 @@ mod tests {
         // Animation moves the wave every 60th of a second whether or not a
         // song is playing; a frame between ticks holds the same pose so the
         // 60 fps grid does not jitter.
-        let (later, _) = draw(&ctx, 1.0 + 1.0 / 60.0, true, false, 0.5);
-        assert_ne!(
-            ribbon_meshes(&output),
-            ribbon_meshes(&later),
-            "the wave moves between 60 fps frames even while paused"
-        );
         let (between, _) = draw(&ctx, 1.0 + 0.005, true, false, 0.5);
         assert_eq!(
             ribbon_meshes(&output),
             ribbon_meshes(&between),
             "a frame between ticks keeps the same pose"
         );
+        let (later, _) = draw(&ctx, 1.0 + 1.0 / 60.0, true, false, 0.5);
+        assert_ne!(
+            ribbon_meshes(&output),
+            ribbon_meshes(&later),
+            "the wave moves between 60 fps frames even while paused"
+        );
 
-        // Hovered, the swell grows, the played ribbon takes the accent and
-        // the handle rides the crest at the shown value.
-        draw(&ctx, 2.0, true, true, 0.25);
-        let (hovered, event) = draw(&ctx, 2.0, true, true, 0.25);
+        // Hovered, the swell eases out to its taller size, the played ribbon
+        // takes the accent and the handle rides the crest at the shown value.
+        let hover_start = 2.0;
+        for step in 0..20 {
+            draw(&ctx, hover_start + step as f64 / 60.0, true, true, 0.25);
+        }
+        let hover_time = hover_start + 19.0 / 60.0;
+        let (hovered, event) = draw(&ctx, hover_time, true, true, 0.25);
         assert!(matches!(event, SliderEvent::None));
-        let time = wave_time(2.0);
+        let time = wave_time(hover_time);
         let meshes = ribbon_meshes(&hovered);
         assert_eq!(meshes.len(), 2);
         let hovered_track = samples(
@@ -5695,7 +5813,7 @@ mod tests {
             delay(&hovered)
         );
         // Hovering still animates: the next 60 fps frame moves the active wave.
-        let (hovered_later, _) = draw(&ctx, 2.0 + 1.0 / 60.0, true, true, 0.25);
+        let (hovered_later, _) = draw(&ctx, hover_time + 1.0 / 60.0, true, true, 0.25);
         assert_ne!(
             ribbon_meshes(&hovered),
             ribbon_meshes(&hovered_later),

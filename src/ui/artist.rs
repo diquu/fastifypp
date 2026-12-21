@@ -412,15 +412,15 @@ fn upcoming_release(
     if response.gained_focus() {
         response.scroll_to_me(None);
     }
-    ui.painter().rect_filled(
-        rect,
-        theme::RADIUS as f32,
-        if response.hovered() || response.has_focus() {
-            palette.surface_hover
-        } else {
-            egui::Color32::TRANSPARENT
-        },
-    );
+    let hovered = crate::motion::hover(ui.ctx(), response.id.with("hover"), response.hovered());
+    let reveal = if response.has_focus() { 1.0 } else { hovered };
+    if reveal > 0.001 {
+        ui.painter().rect_filled(
+            rect,
+            theme::RADIUS as f32,
+            crate::motion::fade(palette.surface_hover, reveal),
+        );
+    }
     let cover = egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 4.0), egui::Vec2::splat(88.0));
     widgets::paint_cover(
         ui,

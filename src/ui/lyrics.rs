@@ -1285,12 +1285,17 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
                 );
                 let row_height = galley.size().y + pad_top + pad_bottom;
                 let (rect, response) = ui.allocate_exact_size(vec2(row_width, row_height), sense);
+                let hover = crate::motion::hover(
+                    &ctx,
+                    response.id.with("line-hover"),
+                    lyrics.synced && response.hovered() && !is_active,
+                );
                 let painter = ui.painter();
-                if lyrics.synced && response.hovered() && !is_active && lit < 0.05 {
+                if lyrics.synced && hover > 0.001 && !is_active && lit < 0.05 {
                     painter.rect_filled(
                         rect,
                         egui::CornerRadius::same(super::glass::CARD_RADIUS),
-                        with_alpha(palette.surface, 0.55),
+                        with_alpha(palette.surface, 0.55 * hover),
                     );
                 }
                 if lit > 0.01 {

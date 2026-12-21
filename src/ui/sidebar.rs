@@ -117,11 +117,8 @@ fn cover_play_button(
             Icon::PlayFilled
         };
         let icon_size = (cover_rect.width() * 0.24).clamp(18.0, 26.0);
-        let color = if play_hover {
-            app.palette.accent
-        } else {
-            egui::Color32::WHITE
-        };
+        let hover_fill = crate::motion::hover(ui.ctx(), play.id.with("hover"), play_hover);
+        let color = crate::motion::mix(egui::Color32::WHITE, app.palette.accent, hover_fill);
         icon.image(crate::motion::fade(color, reveal), icon_size)
             .paint_at(
                 ui,
@@ -198,11 +195,8 @@ fn grid_play_button(
         parent.hovered() || playing_here || button.has_focus(),
     );
     if reveal > 0.001 {
-        let fill = if button.hovered() {
-            app.palette.accent_hover
-        } else {
-            app.palette.accent
-        };
+        let fill_hover = crate::motion::hover(ui.ctx(), button.id.with("hover"), button.hovered());
+        let fill = crate::motion::mix(app.palette.accent, app.palette.accent_hover, fill_hover);
         ui.painter().add(
             egui::epaint::Shadow {
                 offset: [0, 4],
@@ -694,21 +688,30 @@ fn paint_expanded_art(app: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Vec2::splat(20.0),
     );
     let over_chevron = ui.rect_contains_pointer(chevron_rect);
+    let chevron_shown = crate::motion::hover(
+        ui.ctx(),
+        art.id.with("collapse-reveal"),
+        art.hovered() || over_chevron,
+    );
     if art.hovered() || over_chevron {
         let chevron = ui.interact(
             chevron_rect,
             egui::Id::unique("sidebar-art-collapse"),
             Sense::click(),
         );
-        ui.painter().circle_filled(
-            chevron_rect.center(),
-            10.0,
-            palette.panel.gamma_multiply(0.9),
-        );
-        Icon::ChevronDown.image(palette.text, 14.0).paint_at(
-            ui,
-            Rect::from_center_size(chevron_rect.center(), Vec2::splat(14.0)),
-        );
+        if chevron_shown > 0.001 {
+            ui.painter().circle_filled(
+                chevron_rect.center(),
+                10.0 * (0.85 + 0.15 * chevron_shown),
+                crate::motion::fade(palette.panel.gamma_multiply(0.9), chevron_shown),
+            );
+            Icon::ChevronDown
+                .image(crate::motion::fade(palette.text, chevron_shown), 14.0)
+                .paint_at(
+                    ui,
+                    Rect::from_center_size(chevron_rect.center(), Vec2::splat(14.0)),
+                );
+        }
         if chevron.clicked() {
             app.settings.art_expanded = false;
             app.actions.push(Action::SettingsChanged);

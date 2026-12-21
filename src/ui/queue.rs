@@ -192,16 +192,12 @@ pub fn fullscreen_column(app: &mut App, ui: &mut egui::Ui) {
     let ui = &mut inner;
     // The handle stays invisible until hovered, then fades a slim edge in:
     // the theme text color, so it reads white on dark and black on bright.
-    let show = ui.ctx().animate_value_with_time(
+    let show = crate::motion::hover(
+        ui.ctx(),
         egui::Id::unique("queue-column-edge"),
-        if grip.hovered() || grip.dragged() {
-            1.0
-        } else {
-            0.0
-        },
-        0.15,
+        grip.hovered() || grip.dragged(),
     );
-    if show > 0.0 {
+    if show > 0.001 {
         ui.painter().vline(
             strip.center().x,
             strip.y_range(),

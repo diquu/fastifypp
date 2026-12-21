@@ -2945,6 +2945,11 @@ fn eq_slider(ui: &mut egui::Ui, palette: &Palette, label: &str, value: &mut f32,
                 changed = true;
             }
         }
+        let reveal = crate::motion::hover(
+            ui.ctx(),
+            response.id.with("hover"),
+            response.hovered() || response.dragged(),
+        );
         if ui.is_rect_visible(rect) {
             let painter = ui.painter();
             painter.rect_filled(track, 2.0, palette.surface_active);
@@ -2962,13 +2967,13 @@ fn eq_slider(ui: &mut egui::Ui, palette: &Palette, label: &str, value: &mut f32,
             );
             let handle = pos2(track.center().x, y_of(*value));
             painter.circle_filled(handle, 7.0, palette.text);
-            if response.hovered() || response.dragged() {
+            if reveal > 0.001 {
                 painter.text(
                     pos2(track.center().x, rect.top() + 2.0),
                     egui::Align2::CENTER_TOP,
                     format!("{value:+.1}"),
                     theme::regular(11.0),
-                    palette.secondary,
+                    crate::motion::fade(palette.secondary, reveal),
                 );
             }
         }
