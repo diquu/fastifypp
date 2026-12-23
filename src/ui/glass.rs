@@ -3,7 +3,7 @@
 
 use egui::{
     Color32, ColorImage, Context, CornerRadius, Id, Mesh, Painter, Rect, Stroke, StrokeKind,
-    TextureFilter, TextureHandle, TextureId, TextureOptions, TextureWrapMode, Vec2, pos2, vec2,
+    TextureHandle, TextureId, TextureOptions, Vec2, pos2, vec2,
 };
 
 use crate::app::App;
@@ -140,9 +140,9 @@ fn paint_backdrop(
     let dark = palette.dark || mode == Backdrop::Lyrics;
     // Deep tinted base so the window never flashes bare while art loads.
     let base = if dark {
-        Color32::from_rgb(0x0a, 0x08, 0x12)
+        Color32::from_rgb(0x0b, 0x0a, 0x18)
     } else {
-        Color32::from_rgb(0xf6, 0xf3, 0xfc)
+        Color32::from_rgb(0xf5, 0xf2, 0xfc)
     };
     painter.rect_filled(rect, 0.0, base);
 
@@ -155,15 +155,18 @@ fn paint_backdrop(
             fill_uv(rect.size(), size)
         };
         let (top, bottom) = match (mode, dark) {
-            // The art stays vivid and recognizable, merely veiled enough for
-            // glass panels and letters to read cleanly on top of it.
-            (Backdrop::Lyrics, _) => (Color32::from_gray(242), Color32::from_gray(184)),
-            (_, true) => (Color32::from_gray(238), Color32::from_gray(188)),
-            // A light window washes the art a little toward white behind ink.
-            (_, false) => (
-                Color32::from_rgba_unmultiplied(255, 255, 255, 74),
-                Color32::from_rgba_unmultiplied(255, 255, 255, 46),
+            // Keep the blurred art bright and saturated: the glass panes
+            // tint what is behind them, they do not grey it out.
+            (Backdrop::Lyrics, _) => (
+                Color32::from_white_alpha(255),
+                Color32::from_white_alpha(232),
             ),
+            (_, true) => (
+                Color32::from_white_alpha(255),
+                Color32::from_white_alpha(238),
+            ),
+            // A light window washes the art a little toward white behind ink.
+            (_, false) => (Color32::from_white_alpha(64), Color32::from_white_alpha(38)),
         };
         painter.add(shaded_image(texture, rect, uv, [top, bottom]));
     }
@@ -181,9 +184,9 @@ fn paint_backdrop(
     );
 
     let (scrim_top, scrim_bottom) = match (mode, dark) {
-        (Backdrop::Lyrics, _) => (16, 122),
-        (Backdrop::Window, true) => (14, 86),
-        (Backdrop::Window, false) => (16, 68),
+        (Backdrop::Lyrics, _) => (0, 100),
+        (Backdrop::Window, true) => (0, 46),
+        (Backdrop::Window, false) => (8, 40),
     };
     if dark {
         painter.add(vertical_gradient(
@@ -205,7 +208,7 @@ fn paint_backdrop(
         painter.add(vertical_gradient(
             floor,
             Color32::TRANSPARENT,
-            Color32::from_black_alpha(if mode == Backdrop::Lyrics { 104 } else { 62 }),
+            Color32::from_black_alpha(if mode == Backdrop::Lyrics { 88 } else { 36 }),
         ));
     }
 }
@@ -289,9 +292,9 @@ pub fn paint_blobs(
     let dark = palette.dark || mode == Backdrop::Lyrics;
     let pulse = pulse.clamp(0.0, 1.0);
     let alpha = match (mode, dark) {
-        (Backdrop::Lyrics, _) => 80.0,
-        (Backdrop::Window, true) => 56.0,
-        (Backdrop::Window, false) => 44.0,
+        (Backdrop::Lyrics, _) => 92.0,
+        (Backdrop::Window, true) => 74.0,
+        (Backdrop::Window, false) => 52.0,
     } * (1.0 + 0.55 * pulse);
     let span = rect.width().hypot(rect.height()) * 0.5;
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -449,9 +452,9 @@ pub fn vertical_gradient(rect: Rect, top: Color32, bottom: Color32) -> egui::Sha
     egui::Shape::mesh(mesh)
 }
 
-/// Paints a floating rounded glass card: layered shadows, a tinted body that
-/// catches light at the top and deepens at the base, then the liquid finish
-/// of frosted grain, inner refraction bands and a crisp specular edge.
+/// Paints a floating rounded glass card: a soft drop shadow, a translucent
+/// tinted body that brightens toward the top, then the liquid finish of a
+/// clean sheen, a drifting specular pool and a crisp luminous rim.
 pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, palette: &Palette) {
     paint_card_pulse(painter, rect, radius, fill, palette, 0.0);
 }
@@ -481,32 +484,34 @@ pub fn paint_card_pulse(
             .round() as u8
     };
     let (top, bottom) = if palette.dark {
-        let lift = 0.14;
+        // The pane catches light along its top edge and settles into its own
+        // tint lower down, keeping the same transparency all the way through.
+        let lift = 0.10;
         (
             Color32::from_rgba_unmultiplied(
                 mix(r, 255.0, lift),
                 mix(g, 255.0, lift),
                 mix(b, 255.0, lift),
-                a.saturating_add(4),
+                a.saturating_add(6),
             ),
             Color32::from_rgba_unmultiplied(
-                mix(r, 0.0, 0.16),
-                mix(g, 0.0, 0.16),
-                mix(b, 0.0, 0.14),
-                a.saturating_add(14),
+                mix(r, 0.0, 0.10),
+                mix(g, 0.0, 0.10),
+                mix(b, 0.0, 0.08),
+                a.saturating_add(8),
             ),
         )
     } else {
         (
-            Color32::from_rgba_unmultiplied(255, 255, 255, a.saturating_add(16)),
-            Color32::from_rgba_unmultiplied(r, g, b, a.saturating_sub(6)),
+            Color32::from_rgba_unmultiplied(255, 255, 255, a.saturating_add(18)),
+            Color32::from_rgba_unmultiplied(r, g, b, a.saturating_sub(4)),
         )
     };
     paint_rounded_veil(painter, rect, radius_f, top, bottom);
     paint_liquid_finish(painter, rect, radius, palette, 1.0, pulse);
 }
 
-/// Two shadows under a glass pane: a wide ambient one in the palette's
+/// Two shadows under a glass pane: a wide, soft ambient one in the palette's
 /// shadow colour and a tight contact one that seats the pane on the surface.
 fn paint_card_shadow(painter: &Painter, rect: Rect, corner: CornerRadius, palette: &Palette) {
     let [sr, sg, sb, sa] = palette.shadow.to_srgba_unmultiplied();
@@ -514,28 +519,28 @@ fn paint_card_shadow(painter: &Painter, rect: Rect, corner: CornerRadius, palett
         |fraction: f32| -> u8 { (f32::from(sa) * fraction).round().clamp(0.0, 255.0) as u8 };
     painter.add(
         egui::epaint::Shadow {
-            offset: [0, if palette.dark { 12 } else { 8 }],
-            blur: if palette.dark { 44 } else { 30 },
-            spread: if palette.dark { 2 } else { 0 },
-            color: Color32::from_rgba_unmultiplied(sr, sg, sb, alpha(0.76)),
+            offset: [0, if palette.dark { 8 } else { 6 }],
+            blur: if palette.dark { 34 } else { 26 },
+            spread: 0,
+            color: Color32::from_rgba_unmultiplied(sr, sg, sb, alpha(0.58)),
         }
         .as_shape(rect, corner),
     );
     painter.add(
         egui::epaint::Shadow {
             offset: [0, 1],
-            blur: 4,
+            blur: 3,
             spread: 0,
-            color: Color32::from_rgba_unmultiplied(sr, sg, sb, alpha(0.58)),
+            color: Color32::from_rgba_unmultiplied(sr, sg, sb, alpha(0.40)),
         }
         .as_shape(rect, corner),
     );
 }
 
-/// The frosted-glass finish laid over a rounded pane's fill: grain, a soft
-/// top shade, a drifting specular pool, edge refraction and the rim line.
+/// The liquid-glass finish laid over a rounded pane's fill: a soft top
+/// sheen, a drifting specular pool, inner refraction bands and the rim line.
 pub fn paint_glass_finish(painter: &Painter, rect: Rect, radius: u8, palette: &Palette) {
-    paint_liquid_finish(painter, rect, radius, palette, 0.82, 0.0);
+    paint_liquid_finish(painter, rect, radius, palette, 0.9, 0.0);
 }
 
 /// The whole liquid finish at `strength` (0..=1), with `pulse` feeding the
@@ -560,39 +565,23 @@ fn paint_liquid_finish(
         .min(rect.height() * 0.5);
     let inset = 1.0_f32.min(rect.width() * 0.25).min(rect.height() * 0.25);
 
-    paint_grain(
+    // A clean sheet of light across the pane: brightest at the top shoulder
+    // and fading to nothing at the foot, giving the glass its body without
+    // muddying what shows through it.
+    let sheen_top = if dark { 20.0 } else { 46.0 } * strength;
+    paint_rounded_veil(
         painter,
         rect,
         radius_f,
-        (if dark { 34.0 } else { 26.0 }) * strength,
-    );
-
-    // Light entering the top edge falls off into the pane: a soft inner
-    // shade just under the rim gives the sheet visible thickness.
-    let top_depth = (rect.height() * 0.15)
-        .clamp(3.0, 18.0)
-        .min(rect.height() * 0.5 - inset - 0.5)
-        .max(0.5);
-    let shade = if dark {
-        Color32::from_black_alpha((40.0 * strength).round() as u8)
-    } else {
-        Color32::from_white_alpha((44.0 * strength).round() as u8)
-    };
-    paint_ring(
-        painter,
-        rect.shrink(inset),
-        (radius_f - inset).max(0.0),
-        rect.shrink(inset + top_depth),
-        (radius_f - inset - top_depth).max(0.0),
-        &|point| shade.gamma_multiply(top_edge_weight(point, rect)),
-        &|_| Color32::TRANSPARENT,
+        Color32::from_white_alpha(sheen_top.round() as u8),
+        Color32::TRANSPARENT,
     );
 
     // A wide, low specular pool that slides with the pointer across the
     // window, as if every pane reflected the same room light.
     let light_x = glass_light_x(painter.ctx(), rect);
-    let band_h = (rect.height() * 0.30)
-        .clamp(10.0, 46.0)
+    let band_h = (rect.height() * 0.34)
+        .clamp(12.0, 56.0)
         .min(rect.height() - 2.0);
     let band_w = (rect.width() * 0.72).clamp(16.0, rect.width() - 2.0);
     let cx = rect.left() + band_w * 0.5 + (rect.width() - band_w) * light_x;
@@ -600,7 +589,7 @@ fn paint_liquid_finish(
         pos2(cx - band_w * 0.5, rect.top() + inset + 1.0),
         vec2(band_w, band_h),
     );
-    let sheen_alpha = (if dark { 26.0 } else { 54.0 } * strength).round() as u8;
+    let sheen_alpha = (if dark { 34.0 } else { 74.0 } * strength).round() as u8;
     paint_soft_glow(painter, pool, Color32::from_white_alpha(sheen_alpha));
 
     paint_edge_lines(painter, rect, corner, palette, strength, pulse);
@@ -712,7 +701,7 @@ fn paint_edge_lines(
         .max(0.5);
     let [ar, ag, ab, _] = palette.accent_hover.to_srgba_unmultiplied();
     let caustic_peak =
-        (if dark { 48.0 } else { 30.0 } * strength * (1.0 + 0.7 * pulse)).clamp(0.0, 120.0);
+        (if dark { 42.0 } else { 34.0 } * strength * (1.0 + 0.7 * pulse)).clamp(0.0, 120.0);
     let caustic_color = |point: egui::Pos2| {
         let t = ((point.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
         let hx = ((point.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
@@ -734,7 +723,7 @@ fn paint_edge_lines(
 
     // Crisp inner top highlight, biased toward the upper-left light source.
     let line = 1.1_f32;
-    let peak = if dark { 208.0 } else { 238.0 };
+    let peak = if dark { 235.0 } else { 255.0 };
     let highlight_weight = |point: egui::Pos2| -> f32 {
         let t = ((point.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
         let hx = ((point.x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
@@ -824,79 +813,6 @@ fn paint_ring(
     painter.add(egui::Shape::mesh(mesh));
 }
 
-/// Frosted-glass grain: a tiny repeating texture of faint light and dark
-/// specks, fanned inside the rounded outline so nothing spills at corners.
-fn paint_grain(painter: &Painter, rect: Rect, radius_f: f32, alpha: f32) {
-    let alpha = alpha.round().clamp(0.0, 255.0) as u8;
-    if alpha == 0 {
-        return;
-    }
-    let ctx = painter.ctx();
-    let grain = grain_texture(ctx);
-    const TILE: f32 = 64.0;
-    let uv = |point: egui::Pos2| {
-        pos2(
-            (point.x - rect.left()) / TILE,
-            (point.y - rect.top()) / TILE,
-        )
-    };
-    let tint = Color32::from_white_alpha(alpha);
-    let points = rounded_perimeter(rect, radius_f, 8);
-    let mut mesh = Mesh::with_texture(grain.id());
-    let center = rect.center();
-    mesh.vertices.push(egui::epaint::Vertex {
-        pos: center,
-        uv: uv(center),
-        color: tint,
-    });
-    for point in &points {
-        mesh.vertices.push(egui::epaint::Vertex {
-            pos: *point,
-            uv: uv(*point),
-            color: tint,
-        });
-    }
-    for index in 0..points.len() {
-        let next = (index + 1) % points.len();
-        mesh.add_triangle(0, index as u32 + 1, next as u32 + 1);
-    }
-    painter.add(egui::Shape::mesh(mesh));
-}
-
-fn grain_texture(ctx: &Context) -> TextureHandle {
-    let id = Id::unique("glass-grain-texture");
-    if let Some(handle) = ctx.data(|data| data.get_temp::<TextureHandle>(id)) {
-        return handle;
-    }
-    const SIDE: usize = 96;
-    let mut rgba = Vec::with_capacity(SIDE * SIDE * 4);
-    let mut state: u32 = 0x9e37_79b9;
-    for _ in 0..SIDE * SIDE {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let bits = state >> 15;
-        let level = (bits & 0xff) as f32 / 255.0;
-        let speck = ((level - 0.32).max(0.0) / 0.68 * 120.0).round() as u8;
-        if bits & 0x100 != 0 {
-            rgba.extend_from_slice(&[255, 255, 255, speck]);
-        } else {
-            rgba.extend_from_slice(&[0, 0, 0, speck]);
-        }
-    }
-    let image = ColorImage::from_rgba_unmultiplied([SIDE, SIDE], &rgba);
-    let handle = ctx.load_texture(
-        "glass-grain",
-        image,
-        TextureOptions {
-            magnification: TextureFilter::Linear,
-            minification: TextureFilter::Linear,
-            wrap_mode: TextureWrapMode::Repeat,
-            mipmap_mode: None,
-        },
-    );
-    ctx.data_mut(|data| data.insert_temp(id, handle.clone()));
-    handle
-}
-
 /// Fills a rounded control inside glass with a faint top-to-bottom sheen
 /// and a hairline edge, for selected rows and softly raised pills.
 pub fn paint_soft_pill(
@@ -944,7 +860,13 @@ pub fn paint_soft_pill(
 
 /// A rounded-rectangle fan at the corners that fades `top` into `bottom`
 /// vertically across `rect`.
-fn paint_rounded_veil(painter: &Painter, rect: Rect, radius: f32, top: Color32, bottom: Color32) {
+pub(crate) fn paint_rounded_veil(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    bottom: Color32,
+) {
     if rect.width() <= 1.0 || rect.height() <= 1.0 {
         return;
     }

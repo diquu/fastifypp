@@ -921,7 +921,7 @@ const BACKDROP_SIDE: u32 = 512;
 
 /// Saturation boost for the backdrop, so the liquid glass and drifting
 /// colour lights pick up the art's hues strongly.
-const BACKDROP_SATURATION: f32 = 1.3;
+const BACKDROP_SATURATION: f32 = 1.55;
 
 /// Blur applied to a library thumbnail standing in for a cover.
 ///

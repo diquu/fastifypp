@@ -775,9 +775,6 @@ const EXTRAS_WIDTH: f32 =
 
 /// The width of the blue Spotify DJ button shown while DJ plays.
 const DJ_BUTTON_WIDTH: f32 = 36.0;
-/// Livi's photo, cropped to the button's 3:2 face and rounded corners.
-const DJ_PORTRAIT: &[u8] = include_bytes!("../../assets/dj-livi.png");
-const DJ_PORTRAIT_TEXTURE_ID: &str = "spotify-dj-portrait";
 
 /// The volume slider's width within `room` points right of the transport:
 /// its normal width, narrowing so the controls stay clear of the transport
@@ -1098,25 +1095,12 @@ fn dj_button(app: &mut App, ui: &mut egui::Ui, show: bool, transport_right: f32)
     }
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let lit = response.hovered() || response.has_focus();
-    let fill = if lit {
-        Color32::from_rgb(64, 176, 250)
-    } else {
-        Color32::from_rgb(30, 155, 240)
-    };
     let painter = ui.painter();
-    painter.rect_filled(rect, 8.0, fill);
-    if let Some(portrait) = dj_portrait(ui.ctx()) {
-        painter.image(
-            portrait.id(),
-            rect,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
+    paint_dj_mark(painter, rect, lit);
     if response.has_focus() {
         painter.rect_stroke(
             rect.expand(2.0),
-            10.0,
+            12.0,
             egui::Stroke::new(1.5, palette.text),
             egui::StrokeKind::Outside,
         );
@@ -1133,18 +1117,157 @@ fn dj_button(app: &mut App, ui: &mut egui::Ui, show: bool, transport_right: f32)
     }
 }
 
-/// Decodes and caches the DJ portrait once per egui context.
-fn dj_portrait(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let id = egui::Id::unique(DJ_PORTRAIT_TEXTURE_ID);
-    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
-        return Some(texture);
+/// Where the ring's upper-right shoulder eases inward for the wave, in
+/// radians (screen space, y down) and how broadly the bend spreads.
+const DJ_SHIFT_ANGLE: f32 = -0.88;
+const DJ_SHIFT_SIGMA: f32 = 0.44;
+const DJ_SHIFT_DEPTH: f32 = 0.18;
+/// The span of the teal crest that rides outside the ring's upper-right arc.
+const DJ_CREST_START: f32 = -2.04;
+const DJ_CREST_END: f32 = -0.06;
+
+/// The Spotify DJ mark: a deep blue rounded tile with a soft vertical light
+/// gradient, holding a bright green ring whose upper-right shoulder eases
+/// inward under a translucent teal wave crest.
+fn paint_dj_mark(painter: &egui::Painter, rect: Rect, lit: bool) {
+    let radius = 9.5_f32.min(rect.width() * 0.5).min(rect.height() * 0.5);
+    let (top, bottom) = if lit {
+        (
+            Color32::from_rgb(34, 130, 232),
+            Color32::from_rgb(16, 96, 196),
+        )
+    } else {
+        (
+            Color32::from_rgb(16, 104, 208),
+            Color32::from_rgb(8, 80, 172),
+        )
+    };
+    painter.rect_filled(rect, radius, bottom);
+    super::glass::paint_rounded_veil(painter, rect, radius, top, bottom);
+    // A hairline rim along the top shoulder seats the tile in the bar.
+    painter.rect_stroke(
+        rect.shrink(0.5),
+        (radius - 0.5).max(0.0),
+        egui::Stroke::new(0.8, Color32::from_white_alpha(if lit { 64 } else { 44 })),
+        egui::StrokeKind::Inside,
+    );
+
+    let height = rect.height();
+    let center = pos2(rect.center().x + 0.15, rect.center().y);
+    let stroke = (height * 0.094).max(1.6);
+    let half = stroke * 0.5;
+    let rx = height * 0.402;
+    let ry = height * 0.420;
+    let green = if lit {
+        Color32::from_rgb(38, 240, 152)
+    } else {
+        Color32::from_rgb(25, 230, 140)
+    };
+
+    paint_dj_crest(painter, center, rx, ry, half, stroke, lit);
+    // The ring is a smooth antialiased loop, eased inward at the wave crest.
+    let steps = 144_usize;
+    let mut ring = Vec::with_capacity(steps);
+    for step in 0..steps {
+        let angle = step as f32 / steps as f32 * std::f32::consts::TAU;
+        let shift = dj_shift(angle);
+        ring.push(pos2(
+            center.x + rx * shift * angle.cos(),
+            center.y + ry * shift * angle.sin(),
+        ));
     }
-    let decoded = image::load_from_memory(DJ_PORTRAIT).ok()?.to_rgba8();
-    let size = [decoded.width() as usize, decoded.height() as usize];
-    let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
-    let texture = ctx.load_texture(DJ_PORTRAIT_TEXTURE_ID, image, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
-    Some(texture)
+    painter.add(egui::Shape::closed_line(
+        ring,
+        egui::Stroke::new(stroke, green),
+    ));
+}
+
+/// How far the ring's radius eases inward at `angle`: `1.0` everywhere
+/// except a smooth shoulder at the upper right for the wave to curl over.
+fn dj_shift(angle: f32) -> f32 {
+    let delta = (angle - DJ_SHIFT_ANGLE + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    1.0 - DJ_SHIFT_DEPTH * (-(delta / DJ_SHIFT_SIGMA).powi(2)).exp()
+}
+
+/// The soft teal wave crest riding outside the ring's eased shoulder: thin
+/// at both tips, fullest at the top-right corner, shading from green-teal
+/// where it meets the ring to a translucent cyan at the outer lip.
+#[allow(clippy::too_many_arguments)]
+fn paint_dj_crest(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    rx: f32,
+    ry: f32,
+    half: f32,
+    stroke: f32,
+    lit: bool,
+) {
+    let steps = 56_usize;
+    let lift = if lit { 1.0 } else { 0.94 };
+    let inner_color = Color32::from_rgba_unmultiplied(25, 214, 158, 235);
+    let outer_color = Color32::from_rgba_unmultiplied(30, 188, 198, 220);
+    let mut mesh = egui::Mesh::default();
+    // Each cross-section is three vertices: the inner lip tucked behind the
+    // ring, the outer lip and a transparent fringe so the crest melts into
+    // the tile instead of ending on a hard mesh edge.
+    for step in 0..=steps {
+        let t = step as f32 / steps as f32;
+        let angle = DJ_CREST_START + (DJ_CREST_END - DJ_CREST_START) * t;
+        let profile = (std::f32::consts::PI * t).sin().powf(0.88);
+        let thickness = stroke * (0.06 + 0.80 * profile) * lift;
+        let fade = ((std::f32::consts::PI * t).sin() * 3.0).clamp(0.0, 1.0);
+        let cos = angle.cos();
+        let sin = angle.sin();
+        let point = pos2(center.x + rx * cos, center.y + ry * sin);
+        let nx = cos / rx;
+        let ny = sin / ry;
+        let norm = (nx * nx + ny * ny).sqrt().max(1e-4);
+        let normal = vec2(nx / norm, ny / norm);
+        let base = pos2(
+            point.x + normal.x * (half - 0.35),
+            point.y + normal.y * (half - 0.35),
+        );
+        let lip = pos2(base.x + normal.x * thickness, base.y + normal.y * thickness);
+        let fringe = pos2(lip.x + normal.x * 0.75, lip.y + normal.y * 0.75);
+        let vertices = [
+            (
+                base,
+                Color32::from_rgba_unmultiplied(
+                    inner_color.r(),
+                    inner_color.g(),
+                    inner_color.b(),
+                    (f32::from(inner_color.a()) * fade).round() as u8,
+                ),
+            ),
+            (
+                lip,
+                Color32::from_rgba_unmultiplied(
+                    outer_color.r(),
+                    outer_color.g(),
+                    outer_color.b(),
+                    (f32::from(outer_color.a()) * fade).round() as u8,
+                ),
+            ),
+            (fringe, Color32::TRANSPARENT),
+        ];
+        for (vertex, color) in vertices {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: vertex,
+                uv: egui::epaint::WHITE_UV,
+                color,
+            });
+        }
+    }
+    for step in 0..steps {
+        let base = step as u32 * 3;
+        let next = base + 3;
+        for lane in 0..2 {
+            mesh.add_triangle(base + lane, next + lane, next + lane + 1);
+            mesh.add_triangle(base + lane, next + lane + 1, base + lane + 1);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 #[cfg(test)]

@@ -855,7 +855,7 @@ fn header_wash(
         let mixed = blend(palette.window, art, strength);
         let [r, g, b, _] = mixed.to_srgba_unmultiplied();
         // A translucent wash lets the blurred wallpaper show through.
-        let alpha = if palette.dark { 0x66 } else { 0x78 };
+        let alpha = if palette.dark { 0x38 } else { 0x68 };
         return Some((
             Color32::from_rgba_unmultiplied(r, g, b, alpha),
             Color32::TRANSPARENT,
@@ -1344,7 +1344,7 @@ mod tests {
         let wash = |strength| {
             let mixed = blend(palette.window, art, strength);
             let [r, g, b, _] = mixed.to_srgba_unmultiplied();
-            Color32::from_rgba_unmultiplied(r, g, b, 0x66)
+            Color32::from_rgba_unmultiplied(r, g, b, 0x38)
         };
         assert_eq!(page, wash(0.85));
         assert_eq!(overview, wash(0.45));
