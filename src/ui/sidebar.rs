@@ -547,9 +547,6 @@ fn permute<T>(entries: &mut [T], order: &[usize]) {
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let expanded_art = has_expanded_art(app);
-    let floating_art = app.settings.sidebar_grid && expanded_art;
-    // The traffic lights float over the top-left of the sidebar now, so the
-    // first nav row has to start below them.
     let top = 12
         + theme::titlebar_inset(ui.ctx()) as i8
         + super::linux_left_controls_inset(ui.ctx()) as i8;
@@ -572,40 +569,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(Frame::new());
     let response = panel.show(ui, |ui| {
-        let card = super::glass::floating_panel(ui, &palette, palette.panel, 6.0);
-        // A slow wash of the accent light in the glass shoulders gives the
-        // sidebar depth without touching the rows' contrast.
-        let glow = Rect::from_min_size(
-            card.min,
-            vec2(card.width(), 210.0_f32.min(card.height() * 0.4)),
-        );
-        super::glass::paint_bloom(
-            ui.ctx(),
-            ui.painter(),
-            glow,
-            palette.accent,
-            if palette.dark { 0.12 } else { 0.07 },
-        );
-        ui.expand_to_include_rect(ui.max_rect());
-        // The traffic lights float over the top-left of the sidebar now, so
-        // the first nav row starts below them, inside the glass card.
-        let content = Rect::from_min_max(
-            pos2(card.left() + 6.0, card.top() + f32::from(top) - 6.0),
-            pos2(card.right() - 6.0, card.bottom() - 6.0),
-        );
-        let mut content_ui = super::glass::child_ui(ui, content);
-        let ui = &mut content_ui;
-        let art_rect = expanded_art.then(|| expanded_art_rect(ui));
-        if let Some(rect) = art_rect.filter(|_| !floating_art) {
-            reserve_expanded_art(ui, rect);
-        }
-        contents(app, ui, art_rect.filter(|_| floating_art));
-        if let Some(rect) = art_rect {
-            if floating_art {
-                paint_grid_art_mask(app, ui, rect, card);
-            }
-            paint_expanded_art(app, ui, rect);
-        }
+        panel_contents(app, ui, top, palette, expanded_art);
     });
     let width = response.response.rect.width();
     if (width - app.settings.sidebar_width).abs() > 1.0
@@ -614,6 +578,144 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.settings.sidebar_width = width;
         app.actions.push(Action::SettingsChanged);
     }
+}
+
+/// Draws the sidebar in a clipped slot while the shell slides it open or
+/// closed. The contents keep the resting width so rows do not reflow as the
+/// edge travels; once fully open the normal resizable panel takes over.
+pub(crate) fn show_transition(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    visible: f32,
+    full_width: f32,
+    interactive: bool,
+) {
+    if visible <= 0.01 || full_width <= 0.01 {
+        return;
+    }
+    let palette = app.palette;
+    let expanded_art = has_expanded_art(app);
+    let top = 12
+        + theme::titlebar_inset(ui.ctx()) as i8
+        + super::linux_left_controls_inset(ui.ctx()) as i8;
+    let visible = visible.min(full_width);
+    let panel = egui::Panel::left("sidebar-transition")
+        .exact_size(visible)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(Frame::new());
+    panel.show(ui, |ui| {
+        let outer = ui.max_rect();
+        let content_rect = Rect::from_min_size(
+            pos2(outer.left() + visible - full_width, outer.top()),
+            vec2(full_width, outer.height()),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(content_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        child.set_clip_rect(outer.intersect(ui.clip_rect()));
+        if !interactive {
+            child.style_mut().visuals.disabled_alpha = 1.0;
+            child.disable();
+        }
+        panel_contents(app, &mut child, top, palette, expanded_art);
+    });
+}
+
+/// The sidebar's glass card, navigation, search, rows and expanded art.
+fn panel_contents(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    top: i8,
+    palette: crate::theme::Palette,
+    expanded_art: bool,
+) {
+    let art_progress = art_amount(app, ui.ctx(), expanded_art);
+    let art_visible = expanded_art || art_progress > 0.001;
+    let floating_art = app.settings.sidebar_grid && art_visible;
+    let card = super::glass::floating_panel(ui, &palette, palette.panel, 6.0);
+    // Accent light caught inside the pane: a soft bloom in the upper light
+    // corner and its reflection along the lower glass, kept subtle so rows
+    // keep their contrast.
+    let wash = card.shrink2(vec2(10.0, 8.0));
+    let upper = Rect::from_min_size(
+        wash.min,
+        vec2(
+            (wash.width() * 0.92).max(0.0),
+            190.0_f32.min(wash.height() * 0.38),
+        ),
+    );
+    super::glass::paint_bloom(
+        ui.ctx(),
+        ui.painter(),
+        upper,
+        palette.accent_hover,
+        if palette.dark { 0.075 } else { 0.05 },
+    );
+    let lower_h = 150.0_f32.min(wash.height() * 0.3);
+    let lower = Rect::from_min_size(
+        pos2(wash.left() + wash.width() * 0.18, wash.bottom() - lower_h),
+        vec2(wash.width() * 0.82, lower_h),
+    );
+    super::glass::paint_bloom(
+        ui.ctx(),
+        ui.painter(),
+        lower,
+        palette.accent,
+        if palette.dark { 0.055 } else { 0.035 },
+    );
+    ui.expand_to_include_rect(ui.max_rect());
+    // The traffic lights float over the top-left of the sidebar now, so
+    // the first nav row starts below them, inside the glass card.
+    let content = Rect::from_min_max(
+        pos2(card.left() + 6.0, card.top() + f32::from(top) - 6.0),
+        pos2(card.right() - 6.0, card.bottom() - 6.0),
+    );
+    let mut content_ui = super::glass::child_ui(ui, content);
+    let ui = &mut content_ui;
+    let art_rect = art_visible.then(|| expanded_art_rect(ui));
+    if let Some(rect) = art_rect.filter(|_| !floating_art) {
+        reserve_expanded_art(ui, rect, art_progress);
+    }
+    contents(app, ui, art_rect.filter(|_| floating_art));
+    if let Some(rect) = art_rect {
+        let opacity = art_progress.clamp(0.0, 1.0);
+        ui.scope(|ui| {
+            ui.multiply_opacity(opacity);
+            if floating_art {
+                paint_grid_art_mask(app, ui, rect, card);
+            }
+            paint_expanded_art(app, ui, rect);
+        });
+    }
+}
+
+/// Advances the expanded-art spring and returns how far it is open.
+fn art_amount(app: &mut App, ctx: &egui::Context, expanded: bool) -> f32 {
+    let target = if expanded { 1.0 } else { 0.0 };
+    if !app.shell.art_primed {
+        app.shell.art.snap(target);
+        app.shell.art_primed = true;
+        return target;
+    }
+    app.shell.art.set_target(target);
+    if crate::motion::reduced(ctx) {
+        app.shell.art.snap_to_target();
+    } else {
+        let dt = ctx.input(|input| input.stable_dt).clamp(0.0, 0.1);
+        let tuning = if target > app.shell.art.value() {
+            crate::motion::SMOOTH
+        } else {
+            crate::motion::SNAP
+        };
+        app.shell.art.step(dt, tuning);
+        if !app.shell.art.is_settled() {
+            ctx.request_repaint();
+        }
+    }
+    app.shell.art.value().clamp(0.0, 1.0)
 }
 
 fn expanded_art_rect(ui: &egui::Ui) -> Rect {
@@ -627,9 +729,13 @@ fn expanded_art_rect(ui: &egui::Ui) -> Rect {
     )
 }
 
-fn reserve_expanded_art(ui: &mut egui::Ui, rect: Rect) {
+fn reserve_expanded_art(ui: &mut egui::Ui, rect: Rect, progress: f32) {
+    let height = (rect.height() + EXPANDED_ART_GAP) * progress.clamp(0.0, 1.0);
+    if height <= 0.5 {
+        return;
+    }
     egui::Panel::bottom("sidebar-art-space")
-        .exact_size(rect.height() + EXPANDED_ART_GAP)
+        .exact_size(height)
         .resizable(false)
         .show_separator_line(false)
         .frame(Frame::new())

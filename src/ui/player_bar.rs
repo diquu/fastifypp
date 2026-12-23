@@ -43,7 +43,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 pos2(panel.left() + 12.0, panel.top() + 6.0),
                 pos2(panel.right() - 12.0, panel.bottom() - 6.0),
             );
-            super::glass::paint_card(ui.painter(), card, 26, fill, &palette);
+            super::glass::paint_card_pulse(
+                ui.painter(),
+                card,
+                26,
+                fill,
+                &palette,
+                app.ambient_pulse,
+            );
             // Keep the panel's own rect as its used rect so its resizable
             // size never collapses to the content child's smaller extent.
             ui.expand_to_include_rect(ui.max_rect());
@@ -768,6 +775,9 @@ const EXTRAS_WIDTH: f32 =
 
 /// The width of the blue Spotify DJ button shown while DJ plays.
 const DJ_BUTTON_WIDTH: f32 = 36.0;
+/// Livi's photo, cropped to the button's 3:2 face and rounded corners.
+const DJ_PORTRAIT: &[u8] = include_bytes!("../../assets/dj-livi.png");
+const DJ_PORTRAIT_TEXTURE_ID: &str = "spotify-dj-portrait";
 
 /// The volume slider's width within `room` points right of the transport:
 /// its normal width, narrowing so the controls stay clear of the transport
@@ -1081,32 +1091,36 @@ fn dj_button(app: &mut App, ui: &mut egui::Ui, show: bool, transport_right: f32)
     }
     let palette = app.palette;
     let tooltip = gettext(app.locale, "Spotify DJ");
-    let font = theme::semibold(11.5);
-    let galley = ui
-        .painter()
-        .layout_no_wrap("DJ".to_owned(), font, Color32::WHITE);
     let size = vec2(DJ_BUTTON_WIDTH, 24.0);
     let left = ui.min_rect().left() - ui.spacing().item_spacing.x - size.x;
     if left - transport_right < TRANSPORT_GAP {
         return;
     }
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let fill = if response.hovered() || response.has_focus() {
+    let lit = response.hovered() || response.has_focus();
+    let fill = if lit {
         Color32::from_rgb(64, 176, 250)
     } else {
         Color32::from_rgb(30, 155, 240)
     };
-    ui.painter().rect_filled(rect, 8.0, fill);
+    let painter = ui.painter();
+    painter.rect_filled(rect, 8.0, fill);
+    if let Some(portrait) = dj_portrait(ui.ctx()) {
+        painter.image(
+            portrait.id(),
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
     if response.has_focus() {
-        ui.painter().rect_stroke(
+        painter.rect_stroke(
             rect.expand(2.0),
             10.0,
             egui::Stroke::new(1.5, palette.text),
             egui::StrokeKind::Outside,
         );
     }
-    let text_pos = rect.center() - galley.size() / 2.0;
-    ui.painter().galley(text_pos, galley, Color32::WHITE);
     let enabled = ui.is_enabled();
     let label = tooltip.clone();
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.clone()));
@@ -1117,6 +1131,20 @@ fn dj_button(app: &mut App, ui: &mut egui::Ui, show: bool, transport_right: f32)
             offset_index: None,
         });
     }
+}
+
+/// Decodes and caches the DJ portrait once per egui context.
+fn dj_portrait(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(DJ_PORTRAIT_TEXTURE_ID);
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
+        return Some(texture);
+    }
+    let decoded = image::load_from_memory(DJ_PORTRAIT).ok()?.to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+    let texture = ctx.load_texture(DJ_PORTRAIT_TEXTURE_ID, image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    Some(texture)
 }
 
 #[cfg(test)]

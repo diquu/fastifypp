@@ -124,6 +124,43 @@ impl AudioTap {
     }
 }
 
+/// Number of newest samples the ambient light's low-frequency energy reads:
+/// about 85 ms at Spotify's 44.1 kHz output.
+const BASS_SAMPLES: usize = 3_760;
+
+/// Low-frequency (bass and kick) energy of the newest samples in `tap`,
+/// normalised to 0..=1. A short boxcar average removes highs before the RMS
+/// is taken, so vocals and cymbals barely move it while bass notes drive it.
+pub fn bass_energy(tap: &AudioTap) -> f32 {
+    bass_energy_of(&tap.window(BASS_SAMPLES, 0))
+}
+
+fn bass_energy_of(samples: &[f32]) -> f32 {
+    let width = (SAMPLE_RATE as usize / 500).max(1);
+    if samples.len() < width {
+        return 0.0;
+    }
+    let mean = samples.iter().sum::<f32>() / samples.len() as f32;
+    let mut window_sum = 0.0f32;
+    let mut energy = 0.0f32;
+    let mut count = 0usize;
+    for (index, sample) in samples.iter().enumerate() {
+        window_sum += *sample - mean;
+        if index >= width {
+            window_sum -= samples[index - width] - mean;
+        }
+        if index + 1 >= width {
+            let avg = window_sum / width as f32;
+            energy += avg * avg;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    ((energy / count as f32).sqrt() * 16.0).clamp(0.0, 1.0)
+}
+
 fn record_mono(samples: &mut VecDeque<f32>, interleaved: &[f64], gain: f32) {
     for frame in interleaved.as_chunks::<{ NUM_CHANNELS as usize }>().0 {
         let mono = frame.iter().sum::<f64>() as f32 / frame.len() as f32 * gain;
@@ -775,6 +812,28 @@ mod tests {
         tap.push(&interleaved, 1.0);
         let samples = tap.samples.lock().unwrap();
         assert_eq!(samples.len(), KEPT);
+    }
+
+    #[test]
+    fn bass_energy_follows_low_tones_and_ignores_high_ones() {
+        let tap = AudioTap::new();
+        assert_eq!(super::bass_energy(&tap), 0.0, "no samples yet");
+        let tone = |hz: f32| -> Vec<f64> {
+            sine(hz, 1.0, super::BASS_SAMPLES)
+                .into_iter()
+                .flat_map(|sample| [f64::from(sample), f64::from(sample)])
+                .collect()
+        };
+        tap.push(&tone(60.0), 1.0);
+        let low = super::bass_energy(&tap);
+        tap.clear();
+        tap.push(&tone(8_000.0), 1.0);
+        let high = super::bass_energy(&tap);
+        tap.clear();
+        tap.push(&vec![0.0; 2 * super::BASS_SAMPLES], 1.0);
+        assert!(low > 0.5, "a 60 Hz tone drives the pulse: {low}");
+        assert!(high < low * 0.25, "8 kHz barely moves it: {low} vs {high}");
+        assert_eq!(super::bass_energy(&tap), 0.0, "silence is zero");
     }
 
     #[test]

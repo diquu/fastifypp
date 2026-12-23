@@ -797,6 +797,14 @@ pub struct App {
     /// Friend activity takes the right panel's place, so at most one of the
     /// Queue, Lyrics and Friend activity is open.
     pub show_friends_panel: bool,
+    /// Panel and view transitions, kept across frames so a reversal bends
+    /// instead of snapping.
+    pub shell: crate::motion::ShellMotion,
+    /// The window geometry to put back when leaving the compact desktop player.
+    pub compact_restore: Option<fastframe_shell::window::Geometry>,
+    /// Smoothed low-frequency energy of the playing audio, 0..=1, for the
+    /// beat-reactive backdrop light.
+    pub ambient_pulse: f32,
     /// What friends last played. A refresh keeps the last answer on screen.
     pub friends: Loadable<Vec<crate::session_reads::FriendActivity>>,
     friends_in_flight: bool,
@@ -1422,6 +1430,16 @@ impl App {
         // `prefs.json` mirrors it for the palette's recent searches.
         let mut prefs = crate::prefs::Prefs::load(&dirs.prefs_file());
         prefs.set_recent_searches(settings.search_history.iter().cloned());
+        let initial_shell = crate::motion::ShellMotion::new(
+            settings.sidebar_visible,
+            if session.queue_open.unwrap_or(false) {
+                crate::motion::RightTarget::Queue
+            } else {
+                crate::motion::RightTarget::None
+            },
+            false,
+            false,
+        );
         let mut app = Self {
             custom_themes: theme::Catalog::default(),
             storage_usage: crate::storage::Usage::default(),
@@ -1617,6 +1635,9 @@ impl App {
             show_queue_panel: session.queue_open.unwrap_or(false),
             show_lyrics_panel: false,
             show_friends_panel: false,
+            shell: initial_shell,
+            compact_restore: None,
+            ambient_pulse: 0.0,
             friends: Loadable::NotLoaded,
             friends_in_flight: false,
             friends_fetched_at: None,
@@ -15237,16 +15258,19 @@ impl App {
             }
             Action::ToggleSidebar => {
                 self.settings.sidebar_visible = !self.settings.sidebar_visible;
+                self.shell.wake();
                 self.settings_dirty = true;
             }
             Action::ToggleQueuePanel => {
                 self.show_queue_panel = !self.show_queue_panel;
+                self.shell.wake();
                 if self.show_queue_panel {
                     self.show_friends_panel = false;
                     self.refresh_queue(true);
                 }
             }
             Action::ToggleLyricsPanel => {
+                self.shell.wake();
                 if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
                     self.show_lyrics_panel = false;
                     self.leave_lyrics_fullscreen(ctx);
@@ -15260,13 +15284,27 @@ impl App {
             }
             Action::ToggleFriendsPanel => {
                 self.show_friends_panel = !self.show_friends_panel;
+                self.shell.wake();
                 if self.show_friends_panel {
                     self.show_queue_panel = false;
                     self.show_lyrics_panel = false;
                     self.refresh_friends();
                 }
             }
+            Action::ToggleClearDesk => {
+                self.settings.clear_desk_enabled = !self.settings.clear_desk_enabled;
+                if self.settings.clear_desk_enabled {
+                    self.show_queue_panel = false;
+                    self.show_friends_panel = false;
+                }
+                self.shell.wake();
+                self.mark_settings_dirty();
+            }
+            Action::ToggleCompactPlayer => {
+                self.set_compact_player(!self.settings.compact_player, ctx);
+            }
             Action::SetLyricsFullscreen(fullscreen) => {
+                self.shell.wake();
                 if fullscreen && self.lyrics_fullscreen.is_none() {
                     self.lyrics_fullscreen =
                         Some(self.lyrics_fullscreen_restoring.take().unwrap_or_else(|| {
@@ -16474,6 +16512,7 @@ impl App {
         self.handle_media_commands();
         self.sync_power(ctx);
         self.sync_motion(ctx);
+        self.sync_ambient();
         self.handle_tray();
         self.handle_app_menu(ctx);
         #[cfg(target_os = "macos")]
@@ -16509,12 +16548,93 @@ impl App {
         }
     }
 
+    /// Whether the drifting background animation is being held still to
+    /// save battery on this computer.
+    pub fn animation_paused_by_battery(&self) -> bool {
+        self.settings.pause_animation_on_battery && self.power.conditions().on_battery
+    }
+
+    /// Follows the playing audio's low-frequency energy for the ambient
+    /// backdrop light, smoothing out beat-to-beat jitter between frames.
+    fn sync_ambient(&mut self) {
+        let playing = self.now_playing().is_some_and(|now| now.playing);
+        let raw = if playing
+            && self.settings.ambient_light
+            && !self.animation_paused_by_battery()
+            && !self.motion.reduced()
+        {
+            crate::vis::bass_energy(&self.tap)
+        } else {
+            0.0
+        };
+        self.ambient_pulse += (raw - self.ambient_pulse) * 0.35;
+        if self.ambient_pulse < 0.0005 && raw == 0.0 {
+            self.ambient_pulse = 0.0;
+        }
+    }
+
+    /// Enters or leaves the compact always-on-top desktop player, saving the
+    /// normal window's geometry to restore on the way out.
+    fn set_compact_player(&mut self, compact: bool, ctx: &egui::Context) {
+        use egui::ViewportCommand;
+        if compact == self.settings.compact_player {
+            return;
+        }
+        self.settings.compact_player = compact;
+        self.mark_settings_dirty();
+        self.shell.wake();
+        if compact {
+            if self.lyrics_fullscreen.is_some() {
+                self.leave_lyrics_fullscreen(ctx);
+            }
+            self.compact_restore = Some(self.window_geometry);
+            self.show_queue_panel = false;
+            self.show_friends_panel = false;
+            self.show_lyrics_panel = false;
+            if ctx.input(|input| input.viewport().maximized.unwrap_or(false)) {
+                ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
+            }
+            ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(egui::vec2(
+                crate::window::COMPACT_MIN_SIZE[0],
+                crate::window::COMPACT_MIN_SIZE[1],
+            )));
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(
+                crate::window::COMPACT_SIZE[0],
+                crate::window::COMPACT_SIZE[1],
+            )));
+            if crate::window::window_level_unavailable() {
+                self.toast(crate::window::on_top_unavailable(self.locale).into_owned());
+            } else {
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
+            }
+        } else {
+            if !crate::window::window_level_unavailable() {
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+            }
+            ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(egui::vec2(
+                crate::window::MAIN_MIN_SIZE[0],
+                crate::window::MAIN_MIN_SIZE[1],
+            )));
+            if let Some(geometry) = self.compact_restore.take() {
+                if let Some([width, height]) = geometry.size {
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(width, height)));
+                }
+                if let Some([x, y]) = geometry.position {
+                    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(egui::pos2(x, y)));
+                }
+                if geometry.maximized {
+                    ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
+                }
+            }
+        }
+    }
+
     /// Follows the open window's size, position and maximized state, so the
     /// next window opens as it was left. Not while a replaced window's
     /// closing frames describe the window going away, nor while fullscreen
     /// lyrics own the window.
     fn remember_geometry(&mut self, ctx: &egui::Context) {
-        if self.window_hidden || self.switch_intent {
+        if self.window_hidden || self.switch_intent || self.settings.compact_player {
             return;
         }
         if self.lyrics_fullscreen.is_none() && self.lyrics_fullscreen_restoring.is_none() {
@@ -16531,6 +16651,7 @@ impl App {
     fn refit_undersized_window(&mut self, ctx: &egui::Context) {
         if self.window_hidden
             || self.switch_intent
+            || self.settings.compact_player
             || self.lyrics_fullscreen.is_some()
             || self.lyrics_fullscreen_restoring.is_some()
             || crate::window::fixed_size()

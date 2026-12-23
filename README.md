@@ -24,9 +24,14 @@
 
 - **Liquid glass look.** The playing cover becomes a vivid, full-window frosted backdrop with
   drifting colour light and a soft veil. Panels for the sidebar, top bar, queue, friends, lyrics,
-  and player bar float over it as rounded smoked-glass cards with a glossy top light, bright
-  rims, and soft shadows. Quick tiles, search pill, shelf covers, and the full-screen cover sit
-  in frosted glass frames, with matching white fritted glass in the light palette.
+  and player bar float over it as rounded smoked-glass cards with two-layer shadows, a lit body
+  gradient, frosted micro-grain, a top depth band, a specular pool that follows the pointer, an
+  inner shoulder highlight, an accent caustic along the lower glass, and a hairline rim. The
+  sidebar washes its corners with accent light, and the player bar's caustic breathes with the
+  playing song's low end. Quick tiles, search pill, shelf covers, and the full-screen cover sit
+  in frosted glass frames, with matching white fritted glass in the light palette. Sidebar,
+  queue, friends and lyrics transitions settle with damped springs, and snap at once when the
+  system asks for reduced motion.
 - **Liquid Lyrics-inspired karaoke.** The sung line sits in a glowing glass card. In the lyrics
   panel and full screen, each word fills in the direction it reads (right to left included)
   at 60 fps with a flowing white-to-violet gradient, halo and glow, a gentle lift and pop on
@@ -141,7 +146,7 @@ cargo install --git https://github.com/diquu/fastifypp --locked
 ```
 
 Windows users can instead run the NSIS installer attached to the
-[v0.1.4 release](https://github.com/diquu/fastifypp/releases/tag/v0.1.4). It installs for the
+[v0.1.5 release](https://github.com/diquu/fastifypp/releases/tag/v0.1.5). It installs for the
 current user under `%LOCALAPPDATA%\Programs\fastify++` without administrator rights, closes a
 running fastify++ copy if needed, adds Start Menu and Desktop shortcuts with the new icon,
 refreshes the Windows icon cache, and registers an uninstaller in Windows Settings.

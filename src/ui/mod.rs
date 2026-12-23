@@ -87,19 +87,52 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     glass::paint_wallpaper(app, ui, ui.max_rect());
     player_bar::show(app, ui);
-    if app.lyrics_fullscreen.is_some() || app.show_lyrics_panel {
+    let lyrics_open = app.lyrics_fullscreen.is_some() || app.show_lyrics_panel;
+    let right_target = if app.show_friends_panel {
+        crate::motion::RightTarget::Friends
+    } else if app.show_queue_panel {
+        crate::motion::RightTarget::Queue
+    } else {
+        crate::motion::RightTarget::None
+    };
+    let targets = crate::motion::ShellTargets {
+        sidebar: app.settings.sidebar_visible && !lyrics_open,
+        right: if lyrics_open {
+            crate::motion::RightTarget::None
+        } else {
+            right_target
+        },
+        lyrics: lyrics_open,
+    };
+    let dt = ctx.input(|input| input.stable_dt).clamp(0.0, 0.1);
+    if !app.shell.primed {
+        app.shell.sync(targets);
+        app.shell.primed = true;
+        app.shell.animating = false;
+    }
+    let moving = if app.shell.animating {
+        let moving = app.shell.advance(ctx, targets, dt);
+        if !moving {
+            app.shell.animating = false;
+        }
+        moving
+    } else {
+        app.shell.sync(targets);
+        false
+    };
+    if moving {
+        ctx.request_repaint();
+    }
+    let lyrics_at_rest = lyrics_open && app.shell.lyrics.value() >= 1.0;
+    if lyrics_at_rest {
         lyrics::fullscreen(app, ui);
     } else {
-        if app.settings.sidebar_visible {
-            sidebar::show(app, ui);
+        let remaining = ui.available_rect_before_wrap();
+        draw_shell(app, ui, targets, right_target);
+        let reveal = app.shell.lyrics.value();
+        if reveal > 0.001 || lyrics_open {
+            lyrics_transition(app, ui, remaining, reveal, lyrics_open);
         }
-        if app.show_queue_panel {
-            queue::side_panel(app, ui);
-        }
-        if app.show_friends_panel {
-            friends::side_panel(app, ui);
-        }
-        central(app, ui);
     }
     keep_room_for_panels(app, ctx);
     devices::popup(app, ctx);
@@ -110,6 +143,233 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     toasts(app, ctx, theme::PLAYER_BAR_HEIGHT + 16.0);
     caption_buttons(ui, &app.palette, app.locale);
     fastframe_titlebar::resize(ui);
+}
+
+/// The window's ordinary shell: sidebar, shared right dock and page. At rest
+/// the panels use their own resizable containers; while a spring is moving
+/// they draw into clipped slots so the page shifts smoothly with them.
+fn draw_shell(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    targets: crate::motion::ShellTargets,
+    right_target: crate::motion::RightTarget,
+) {
+    let ctx = ui.ctx().clone();
+    let sidebar_t = app.shell.sidebar.value().clamp(0.0, 1.0);
+    if targets.sidebar && sidebar_t >= 1.0 {
+        sidebar::show(app, ui);
+    } else if sidebar_t > 0.001 {
+        let beside = if app.show_queue_panel || app.show_lyrics_panel || app.show_friends_panel {
+            theme::SIDE_PANEL_MIN_WIDTH
+        } else {
+            0.0
+        };
+        let room = ui.available_width() - topbar::least_width(&ctx) - beside;
+        let max = 600.0_f32.min(room).max(SIDEBAR_MIN_WIDTH);
+        let full = app.settings.sidebar_width.clamp(SIDEBAR_MIN_WIDTH, max);
+        sidebar::show_transition(app, ui, full * sidebar_t, full, targets.sidebar);
+    }
+
+    let right_t = app.shell.right.value().clamp(0.0, 1.0);
+    if right_t > 0.001 {
+        let content = app.shell.right_content.value().clamp(0.0, 1.0);
+        let at_rest = right_t >= 1.0
+            && match right_target {
+                crate::motion::RightTarget::Queue => content <= 0.001,
+                crate::motion::RightTarget::Friends => content >= 1.0 - 0.001,
+                crate::motion::RightTarget::None => false,
+            };
+        if at_rest {
+            match right_target {
+                crate::motion::RightTarget::Queue => queue::side_panel(app, ui),
+                crate::motion::RightTarget::Friends => friends::side_panel(app, ui),
+                crate::motion::RightTarget::None => {}
+            }
+        } else {
+            let room =
+                (ui.available_width() - topbar::least_width(&ctx)).max(theme::SIDE_PANEL_MIN_WIDTH);
+            let max = 560.0_f32.min(room).max(theme::SIDE_PANEL_MIN_WIDTH);
+            let full = app
+                .settings
+                .queue_width
+                .clamp(theme::SIDE_PANEL_MIN_WIDTH, max);
+            right_transition(app, ui, full * right_t, full, right_target, content);
+        }
+    }
+    central(app, ui);
+}
+
+/// Renders the right dock while it slides in, out, or swaps between queue
+/// and friends. The active panel receives input; the outgoing one fades
+/// underneath with its actions dropped.
+fn right_transition(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    visible: f32,
+    full_width: f32,
+    target: crate::motion::RightTarget,
+    content: f32,
+) {
+    if visible <= 0.01 || full_width <= 0.01 {
+        return;
+    }
+    let visible = visible.min(full_width);
+    let panel = egui::Panel::right("right-slot-transition")
+        .exact_size(visible)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(Frame::new());
+    panel.show(ui, |ui| {
+        let outer = ui.max_rect();
+        let clip = outer.intersect(ui.clip_rect());
+        let content_rect = Rect::from_min_size(
+            pos2(outer.right() - visible, outer.top()),
+            vec2(full_width, outer.height()),
+        );
+        match target {
+            crate::motion::RightTarget::None => {
+                let panel = app.shell.last_right;
+                draw_right_pass(app, ui, content_rect, clip, panel, 1.0, false);
+            }
+            crate::motion::RightTarget::Queue if content <= 0.001 => {
+                draw_right_pass(
+                    app,
+                    ui,
+                    content_rect,
+                    clip,
+                    crate::motion::RightPanel::Queue,
+                    1.0,
+                    true,
+                );
+            }
+            crate::motion::RightTarget::Friends if content >= 1.0 - 0.001 => {
+                draw_right_pass(
+                    app,
+                    ui,
+                    content_rect,
+                    clip,
+                    crate::motion::RightPanel::Friends,
+                    1.0,
+                    true,
+                );
+            }
+            crate::motion::RightTarget::Queue => {
+                // Friends leaves while the queue fades back in.
+                if content > 0.001 {
+                    draw_right_pass(
+                        app,
+                        ui,
+                        content_rect,
+                        clip,
+                        crate::motion::RightPanel::Friends,
+                        content,
+                        false,
+                    );
+                }
+                draw_right_pass(
+                    app,
+                    ui,
+                    content_rect,
+                    clip,
+                    crate::motion::RightPanel::Queue,
+                    (1.0 - content).clamp(0.0, 1.0),
+                    true,
+                );
+            }
+            crate::motion::RightTarget::Friends => {
+                // Queue fades out as friends arrives.
+                if content < 1.0 - 0.001 {
+                    draw_right_pass(
+                        app,
+                        ui,
+                        content_rect,
+                        clip,
+                        crate::motion::RightPanel::Queue,
+                        (1.0 - content).clamp(0.0, 1.0),
+                        false,
+                    );
+                }
+                draw_right_pass(
+                    app,
+                    ui,
+                    content_rect,
+                    clip,
+                    crate::motion::RightPanel::Friends,
+                    content.clamp(0.0, 1.0),
+                    true,
+                );
+            }
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_right_pass(
+    app: &mut App,
+    parent: &mut egui::Ui,
+    rect: Rect,
+    clip: Rect,
+    panel: crate::motion::RightPanel,
+    alpha: f32,
+    interactive: bool,
+) {
+    let before = app.actions.len();
+    let mut pass = parent.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    pass.set_clip_rect(clip);
+    pass.multiply_opacity(alpha.clamp(0.0, 1.0));
+    if !interactive {
+        pass.style_mut().visuals.disabled_alpha = 1.0;
+        pass.disable();
+    }
+    match panel {
+        crate::motion::RightPanel::Queue => queue::panel_contents(app, &mut pass),
+        crate::motion::RightPanel::Friends => friends::panel_contents(app, &mut pass),
+    }
+    if !interactive {
+        app.actions.truncate(before);
+    }
+}
+
+/// Full-screen lyrics entering or leaving over the shell. Drawn in its own
+/// layer above the panels so both sides can crossfade; an exiting view is
+/// disabled and its actions dropped.
+fn lyrics_transition(app: &mut App, ui: &mut egui::Ui, rect: Rect, reveal: f32, interactive: bool) {
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return;
+    }
+    let t = reveal.clamp(0.0, 1.0);
+    let eased = crate::motion::ease_out(t);
+    let offset = (1.0 - eased) * 14.0;
+    let layer = egui::LayerId::new(
+        egui::Order::Middle,
+        egui::Id::unique("lyrics-transition-layer"),
+    );
+    let mut pass = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layer_id(layer)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    pass.set_clip_rect(rect);
+    pass.multiply_opacity(eased.clamp(0.0, 1.0));
+    if !interactive {
+        pass.style_mut().visuals.disabled_alpha = 1.0;
+        pass.disable();
+    }
+    let before = app.actions.len();
+    let mut view = pass.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.translate(vec2(0.0, offset)))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    lyrics::fullscreen(app, &mut view);
+    if !interactive {
+        app.actions.truncate(before);
+    }
 }
 
 /// The main window's narrowest width with these panels open: their least

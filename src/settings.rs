@@ -67,6 +67,32 @@ pub enum TrayIcon {
     Black,
 }
 
+/// How the currently sung lyric line is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsStyle {
+    /// A flat accent fill without the liquid lift and shimmer.
+    Classic,
+    /// A flowing gradient with glow, lift and a travelling glint.
+    #[default]
+    Liquid,
+    /// Brighter colors with a wider, stronger halo.
+    Neon,
+}
+
+impl LyricsStyle {
+    pub const ALL: [LyricsStyle; 3] = [Self::Classic, Self::Liquid, Self::Neon];
+
+    pub fn label(self, locale: crate::i18n::Locale) -> std::borrow::Cow<'static, str> {
+        use crate::i18n::gettext;
+        match self {
+            Self::Classic => gettext(locale, "Classic"),
+            Self::Liquid => gettext(locale, "Liquid"),
+            Self::Neon => gettext(locale, "Neon"),
+        }
+    }
+}
+
 /// Whether a Home shelf is drawn. Hidden shelves still refresh normally.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -309,6 +335,22 @@ pub struct Settings {
     pub lyrics_line_spacing: f32,
     /// Hide timed lyric rows without words, such as instrumental breaks.
     pub lyrics_hide_instrumental_gaps: bool,
+    /// How the sung lyric line is drawn.
+    pub lyrics_style: LyricsStyle,
+    /// Show lines that are only parenthesised or bracketed backing vocals.
+    pub lyrics_show_adlibs: bool,
+    /// Count down the remaining seconds on instrumental breaks.
+    pub lyrics_instrumental_countdown: bool,
+    /// Keep lyrics on a plain backdrop without the album cover.
+    pub lyrics_hide_cover: bool,
+    /// Hide the sidebar, right dock and top bar for a distraction-free view.
+    pub clear_desk_enabled: bool,
+    /// Let the drifting backdrop colours pulse with the playing song's bass.
+    pub ambient_light: bool,
+    /// Shrink the window to a compact always-on-top player.
+    pub compact_player: bool,
+    /// Stop the drifting backdrop animation while running on battery.
+    pub pause_animation_on_battery: bool,
     pub queue_width: f32,
     /// Use compact single-line rows without cover art in track lists.
     pub tracklist_compact: bool,
@@ -463,6 +505,14 @@ impl Default for Settings {
             lyrics_text_scale: 1.0,
             lyrics_line_spacing: 1.0,
             lyrics_hide_instrumental_gaps: false,
+            lyrics_style: LyricsStyle::default(),
+            lyrics_show_adlibs: true,
+            lyrics_instrumental_countdown: false,
+            lyrics_hide_cover: false,
+            clear_desk_enabled: false,
+            ambient_light: true,
+            compact_player: false,
+            pause_animation_on_battery: false,
             queue_width: 360.0,
             tracklist_compact: false,
             middle_click_autoscroll: false,

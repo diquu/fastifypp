@@ -1754,6 +1754,10 @@ pub enum Action {
     ToggleLyricsPanel,
     /// Show or hide what friends are listening to, in the right panel.
     ToggleFriendsPanel,
+    /// Enter or leave the distraction-free clear-desk view.
+    ToggleClearDesk,
+    /// Shrink the window to, or restore it from, the compact desktop player.
+    ToggleCompactPlayer,
     SetLyricsFullscreen(bool),
     LyricsLineShown(Option<usize>),
     FollowLyrics,

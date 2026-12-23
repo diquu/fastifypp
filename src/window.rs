@@ -107,6 +107,21 @@ pub fn usable_size(size: Option<[f32; 2]>) -> Option<[f32; 2]> {
     size.filter(|size| size[0] >= MAIN_MIN_SIZE[0] && size[1] >= MAIN_MIN_SIZE[1])
 }
 
+/// The compact desktop player's preferred window size in points.
+pub const COMPACT_SIZE: [f32; 2] = [436.0, 700.0];
+/// The compact window's smallest allowed size in points.
+pub const COMPACT_MIN_SIZE: [f32; 2] = [340.0, 560.0];
+
+/// Whether the active display backend cannot raise a window above others
+/// from the app, as winit's Wayland backend cannot. Uses the session
+/// environment rather than a raw display handle, which eframe does not
+/// expose to the app.
+pub fn window_level_unavailable() -> bool {
+    cfg!(target_os = "linux")
+        && (std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|session| session == "wayland"))
+}
+
 /// The size, in egui points at egui's `zoom`, to give back a main window
 /// whose inner size `inner` the system left under the minimum, or `None`
 /// when it is not. Windows does this when the monitor the window was on goes

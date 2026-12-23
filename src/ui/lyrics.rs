@@ -100,6 +100,26 @@ fn blend(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
     egui::Color32::from(egui::Rgba::from(from) * (1.0 - t) + egui::Rgba::from(to) * t)
 }
 
+/// Brightness of a quiet lyric line by its distance from the line being
+/// sung: three contrast tiers plus the active line, so the eye rests where
+/// the song is while nearby and far lines stay readable.
+const TONE_ACTIVE: f32 = 0.90;
+const TONE_NEAR: f32 = 0.66;
+const TONE_MID: f32 = 0.48;
+const TONE_FAR: f32 = 0.32;
+
+fn line_tone(index: usize, active: Option<usize>) -> f32 {
+    let Some(active) = active else {
+        return TONE_MID;
+    };
+    match index.abs_diff(active) {
+        0 => TONE_ACTIVE,
+        1..=2 => TONE_NEAR,
+        3..=5 => TONE_MID,
+        _ => TONE_FAR,
+    }
+}
+
 /// How far the line at `index` has been sung, from 0 at its start to 1 once
 /// its own words are done, or at the end of the track for the last line.
 /// `None` when the lyrics carry no timing.
@@ -495,40 +515,89 @@ impl LiquidStyle {
     /// The liquid colours of an active line in `palette`, breathing with
     /// `time`; `fullscreen` lines are bigger and glow wider, and `reduced`
     /// motion keeps the karaoke fill while dropping the lively lifts.
-    fn new(palette: &crate::theme::Palette, time: f32, fullscreen: bool, reduced: bool) -> Self {
+    fn new(
+        palette: &crate::theme::Palette,
+        time: f32,
+        fullscreen: bool,
+        reduced: bool,
+        style: crate::settings::LyricsStyle,
+    ) -> Self {
+        use crate::settings::LyricsStyle;
         let flow = 0.5 + 0.5 * (time * 0.8).sin();
-        let (top, bottom) = if palette.dark {
-            (
+        let (top, bottom) = match (style, palette.dark) {
+            (LyricsStyle::Classic, true) => {
+                let tint = palette.accent_hover;
+                (tint, tint)
+            }
+            (LyricsStyle::Classic, false) => {
+                let tint = palette.accent;
+                (tint, tint)
+            }
+            (LyricsStyle::Neon, true) => (
+                blend(Color32::WHITE, palette.accent_hover, 0.30 + 0.16 * flow),
+                blend(palette.accent, Color32::WHITE, 0.22 + 0.20 * flow),
+            ),
+            (LyricsStyle::Neon, false) => (
+                blend(palette.accent, Color32::WHITE, 0.12 + 0.10 * flow),
+                blend(palette.accent_hover, Color32::WHITE, 0.18 + 0.14 * flow),
+            ),
+            (LyricsStyle::Liquid, true) => (
                 blend(Color32::WHITE, palette.accent_hover, 0.14 + 0.12 * flow),
                 blend(palette.accent, palette.accent_hover, 0.25 + 0.45 * flow),
-            )
-        } else {
-            (
+            ),
+            (LyricsStyle::Liquid, false) => (
                 blend(palette.accent, Color32::WHITE, 0.08 + 0.10 * flow),
                 palette.accent_hover,
-            )
+            ),
+        };
+        let (bands, pop_lift, pop_scale, glint) = match style {
+            LyricsStyle::Classic => (1, 0.0, 0.0, false),
+            LyricsStyle::Neon => (
+                if fullscreen { 14 } else { 8 },
+                if reduced {
+                    0.0
+                } else if fullscreen {
+                    3.0
+                } else {
+                    1.4
+                },
+                if reduced {
+                    0.0
+                } else if fullscreen {
+                    0.09
+                } else {
+                    0.065
+                },
+                !reduced,
+            ),
+            LyricsStyle::Liquid => (
+                if fullscreen { 8 } else { 5 },
+                if reduced {
+                    0.0
+                } else if fullscreen {
+                    2.5
+                } else {
+                    1.0
+                },
+                if reduced {
+                    0.0
+                } else if fullscreen {
+                    0.07
+                } else {
+                    0.055
+                },
+                !reduced,
+            ),
         };
         Self {
             top,
             bottom,
             glow: palette.accent,
             shimmer: Color32::WHITE,
-            bands: if fullscreen { 8 } else { 5 },
-            pop_lift: if reduced {
-                0.0
-            } else if fullscreen {
-                2.5
-            } else {
-                1.0
-            },
-            pop_scale: if reduced {
-                0.0
-            } else if fullscreen {
-                0.07
-            } else {
-                0.055
-            },
-            glint: !reduced,
+            bands,
+            pop_lift,
+            pop_scale,
+            glint,
         }
     }
 }
@@ -780,6 +849,50 @@ fn paint_liquid_underline(
     );
 }
 
+/// Whether a line is only a parenthesised or bracketed aside, such as
+/// backing vocals or spoken ad-libs.
+fn is_adlib(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.chars().count() < 3 {
+        return false;
+    }
+    let first = trimmed.chars().next();
+    let last = trimmed.chars().last();
+    matches!(
+        (first, last),
+        (Some('('), Some(')'))
+            | (Some('['), Some(']'))
+            | (Some('{'), Some('}'))
+            | (Some('\u{FF08}'), Some('\u{FF09}'))
+    )
+}
+
+/// The marker shown on a timed lyric line with no words: a note, or with
+/// `countdown` a note and the remaining time to the next timed line.
+fn instrumental_marker(
+    lyrics: &crate::lyrics::Lyrics,
+    index: usize,
+    position_ms: u32,
+    countdown: bool,
+) -> String {
+    if !countdown {
+        return "\u{266a}".to_string();
+    }
+    let next = lyrics
+        .lines
+        .iter()
+        .skip(index + 1)
+        .filter_map(|line| line.at_ms)
+        .find(|&at| at > position_ms);
+    match next {
+        Some(at) => {
+            let secs = at.saturating_sub(position_ms).div_ceil(1000);
+            format!("\u{266a} {}:{:02}", secs / 60, secs % 60)
+        }
+        None => "\u{266a}".to_string(),
+    }
+}
+
 /// How far one click moves the lyrics offset, matching the Settings step.
 const OFFSET_STEP_MS: i32 = 250;
 
@@ -963,8 +1076,13 @@ pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
             let rect = ui.max_rect();
             background(app, ui, rect);
             let top = theme::titlebar_inset(ui.ctx()) + 24.0;
-            if app.now_playing().is_some() && rect.width() >= COVER_BESIDE_MIN_WIDTH {
-                with_cover(app, ui, rect, top);
+            let blend = if app.now_playing().is_some() && !app.settings.lyrics_hide_cover {
+                cover_blend(rect.width())
+            } else {
+                0.0
+            };
+            if blend > 0.001 {
+                with_cover(app, ui, rect, top, blend);
                 return;
             }
             let width = fullscreen_content_width(rect.width());
@@ -988,10 +1106,29 @@ const LYRICS_BESIDE_WIDTH: f32 = 640.0;
 /// ones keep a single column with a small cover in the heading.
 const COVER_BESIDE_MIN_WIDTH: f32 = 900.0;
 
+/// Below this width the compact, single-column lyrics are used. Between
+/// this and [`COVER_BESIDE_MIN_WIDTH`] the cover column grows continuously
+/// into place instead of the layout snapping at one breakpoint.
+const COVER_BLEND_FROM: f32 = 760.0;
+
+/// How much of the beside-cover arrangement is in place at `viewport_width`:
+/// 0 for the compact column, 1 once the cover and words sit side by side.
+fn cover_blend(viewport_width: f32) -> f32 {
+    let t =
+        (viewport_width - COVER_BLEND_FROM) / (COVER_BESIDE_MIN_WIDTH - COVER_BLEND_FROM).max(1.0);
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Height of the compact track heading above the lyrics (`20 + 52 + 16`),
+/// which the beside layout gives up as the cover takes over.
+const COMPACT_HEADING_HEIGHT: f32 = 88.0;
+
 /// Full screen with the cover large: beside the lyrics when there are
 /// words to follow, and alone in the middle when there are none, a calm
 /// view of what is playing.
-fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
+fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32, blend: f32) {
+    let blend = blend.clamp(0.0, 1.0);
     let outer = Rect::from_min_max(
         pos2(rect.left() + 48.0, rect.top() + top),
         pos2(rect.right() - 48.0, rect.bottom() - 40.0),
@@ -1029,46 +1166,74 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         let mut queue_ui = ui.new_child(UiBuilder::new().max_rect(queue_rect));
         super::queue::fullscreen_column(app, &mut queue_ui);
     }
+    if blend < 0.999 && words {
+        // The compact heading shrinks away as the full cover arrives.
+        let compact_width = fullscreen_content_width(rect.width());
+        let heading_top = header.min_rect().bottom() + 20.0;
+        let heading_rect = Rect::from_min_size(
+            pos2(rect.center().x - compact_width / 2.0, heading_top),
+            vec2(compact_width, 52.0),
+        );
+        let mut heading = ui.new_child(UiBuilder::new().max_rect(heading_rect));
+        heading.multiply_opacity((1.0 - blend).clamp(0.0, 1.0));
+        track_heading(app, &mut heading);
+    }
     if words {
-        if app.show_queue_panel {
+        let compact_width = fullscreen_content_width(rect.width());
+        let lyrics_top = below.top() + (COMPACT_HEADING_HEIGHT - 24.0) * (1.0 - blend);
+        let (column, lyrics) = if app.show_queue_panel {
             // The cover docks left; the lyrics take the middle that remains.
             let room = lyrics_end - below.left();
-            let side = (room * 0.42).min(below.height() - 90.0).clamp(160.0, 520.0);
+            let full_side = (room * 0.42).min(below.height() - 90.0).clamp(160.0, 520.0);
+            let side = full_side * blend;
+            let gap_eff = gap * blend;
+            let column_height = side + 90.0 * blend;
             let column = Rect::from_min_size(
-                pos2(below.left(), below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
+                pos2(below.left(), below.center().y - column_height / 2.0),
+                vec2(side, column_height),
             );
-            big_cover(app, ui, column, Align::Min);
-            let lyrics_avail = lyrics_end - column.right() - gap;
+            let lyrics_avail = lyrics_end - column.right() - gap_eff;
             let lyrics_width = lyrics_avail.clamp(80.0, LYRICS_BESIDE_WIDTH);
             // Centre the block between the cover and the queue when there is
             // room to spare; it hugs the cover on narrow windows.
-            let lyrics_x = column.right() + gap + (lyrics_avail - lyrics_width).max(0.0) / 2.0;
+            let lyrics_x = column.right() + gap_eff + (lyrics_avail - lyrics_width).max(0.0) / 2.0;
             let lyrics = Rect::from_min_max(
-                pos2(lyrics_x, below.top()),
+                pos2(lyrics_x, lyrics_top),
                 pos2(lyrics_x + lyrics_width, below.bottom()),
             );
-            let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
-            fullscreen_contents(app, &mut content);
+            (column, lyrics)
         } else {
             // The cover and the lyrics are one group, centred in the window.
-            let side = (below.width() * 0.38)
+            // From the compact column the cover grows out of the centre while
+            // the words settle beside it.
+            let full_side = (below.width() * 0.38)
                 .min(below.height() - 90.0)
                 .clamp(200.0, 520.0);
-            let lyrics_width = (below.width() - side - gap).min(LYRICS_BESIDE_WIDTH);
-            let left = below.center().x - (side + gap + lyrics_width) / 2.0;
+            let beside_width = (below.width() - full_side - gap).min(LYRICS_BESIDE_WIDTH);
+            let side = full_side * blend;
+            let gap_eff = gap * blend;
+            let lyrics_width = compact_width + (beside_width - compact_width) * blend;
+            let total = side + gap_eff + lyrics_width;
+            let left = below.center().x - total / 2.0;
+            let column_height = side + 90.0 * blend;
             let column = Rect::from_min_size(
-                pos2(left, below.center().y - (side + 90.0) / 2.0),
-                vec2(side, side + 90.0),
+                pos2(left, below.center().y - column_height / 2.0),
+                vec2(side, column_height),
             );
-            big_cover(app, ui, column, Align::Min);
             let lyrics = Rect::from_min_max(
-                pos2(column.right() + gap, below.top()),
-                pos2(column.right() + gap + lyrics_width, below.bottom()),
+                pos2(left + side + gap_eff, lyrics_top),
+                pos2(left + side + gap_eff + lyrics_width, below.bottom()),
             );
-            let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
-            fullscreen_contents(app, &mut content);
+            (column, lyrics)
+        };
+        if column.width() > 1.0 {
+            ui.scope(|ui| {
+                ui.multiply_opacity(blend.max(0.35));
+                big_cover(app, ui, column, Align::Min);
+            });
         }
+        let mut content = ui.new_child(UiBuilder::new().max_rect(lyrics));
+        fullscreen_contents(app, &mut content);
     } else {
         let span = Rect::from_min_max(
             pos2(below.left(), below.top()),
@@ -1077,11 +1242,17 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         // Without the queue the span is the whole room, matching the stock
         // centred cover exactly.
         let min_side = if app.show_queue_panel { 160.0 } else { 200.0 };
-        let side = (span.height() - 140.0)
+        let full_side = (span.height() - 140.0)
             .min(span.width() * 0.5)
             .clamp(min_side, 560.0);
+        let side = full_side * blend;
         let column = Rect::from_center_size(span.center(), vec2(side, side + 90.0));
-        big_cover(app, ui, column, Align::Center);
+        if side > 1.0 {
+            ui.scope(|ui| {
+                ui.multiply_opacity(blend.max(0.35));
+                big_cover(app, ui, column, Align::Center);
+            });
+        }
         // Why there are no words, quietly, under the song, or that they
         // are still being fetched.
         let (heading, detail) = match &app.lyrics {
@@ -1117,7 +1288,7 @@ fn with_cover(app: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) {
         if matches!(app.lyrics, Loadable::Failed(_)) {
             let retry = Rect::from_center_size(
                 pos2(column.center().x, heading.bottom() + 24.0),
-                vec2(column.width(), 32.0),
+                vec2(column.width().max(120.0), 32.0),
             );
             let mut retry_ui = ui.new_child(
                 UiBuilder::new()
@@ -1309,17 +1480,19 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
 fn track_heading(app: &mut App, ui: &mut egui::Ui) {
     if let Some(now) = app.now_playing() {
         ui.horizontal(|ui| {
-            let size = 52.0;
-            let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-            widgets::playing_cover(
-                ui,
-                &theme::Palette::dark(),
-                app.backend.art(),
-                "lyrics-heading",
-                app.small_art(&now, size),
-                rect,
-                4.0,
-            );
+            if !app.settings.lyrics_hide_cover {
+                let size = 52.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+                widgets::playing_cover(
+                    ui,
+                    &theme::Palette::dark(),
+                    app.backend.art(),
+                    "lyrics-heading",
+                    app.small_art(&now, size),
+                    rect,
+                    4.0,
+                );
+            }
             ui.vertical(|ui| {
                 ui.add(
                     egui::Label::new(
@@ -1409,6 +1582,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     let offset_ms = app.current_lyrics_offset();
     let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
     let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
+    let style = app.settings.lyrics_style;
+    let show_adlibs = app.settings.lyrics_show_adlibs;
+    let countdown = app.settings.lyrics_instrumental_countdown;
     let text_scale = app.settings.lyrics_scale();
     let line_gap = FULLSCREEN_LINE_GAP * app.settings.lyrics_spacing();
     let active = lyrics.active_line(position_ms);
@@ -1440,7 +1616,6 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     // Its lighting comes from the song clock, warming up before its
     // timestamp and settling after the next line starts.
     // A moving picture asks more of the quiet lines than a still one.
-    let quiet = palette.text.gamma_multiply(0.42);
     ui.spacing_mut().scroll.fade.strength = 0.0;
     let output = crate::autoscroll::show(
         ui,
@@ -1475,8 +1650,16 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 if hide_gaps && lyrics.is_instrumental_gap(index) {
                     continue;
                 }
+                if !show_adlibs && is_adlib(&line.text) {
+                    continue;
+                }
                 let is_active = active == Some(index);
                 let lit = line_lit(&lyrics, index, position_ms, reduced);
+                let quiet = if lyrics.synced {
+                    palette.text.gamma_multiply(line_tone(index, active))
+                } else {
+                    palette.text
+                };
                 let color = if lyrics.synced {
                     blend(quiet, accent_palette.accent, lit)
                 } else {
@@ -1493,8 +1676,10 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 let wrap = ui.available_width() / SUNG_LINE_GROWTH * drawn;
                 let font = theme::bold(size * drawn);
                 // A timed line with no words is the band playing on.
+                let marker;
                 let text = if line.text.is_empty() && lyrics.synced {
-                    "\u{266a}"
+                    marker = instrumental_marker(&lyrics, index, position_ms, countdown);
+                    marker.as_str()
                 } else {
                     line.text.as_str()
                 };
@@ -1542,7 +1727,7 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                         galley.clone(),
                         blend(quiet, accent_palette.accent, lit * 0.20),
                     );
-                    let style = LiquidStyle::new(&accent_palette, time, true, reduced);
+                    let style = LiquidStyle::new(&accent_palette, time, true, reduced, style);
                     let progress = line_progress(&lyrics, index, position_ms, now.duration_ms);
                     let fractions = match progress {
                         Some(progress) => word_progress(text, progress),
