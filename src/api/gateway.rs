@@ -560,6 +560,7 @@ mod tests {
             }),
             source,
             std::sync::Arc::new(|_| {}),
+            Default::default(),
         ))
     }
 

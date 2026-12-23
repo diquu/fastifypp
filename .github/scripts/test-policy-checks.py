@@ -97,10 +97,10 @@ winit = { version = "0.30", registry = "mirror" }
 def asset_files(**extra):
     files = {
         "docs/_config.yml": b"logo: /assets/images/logo.svg\nimage: /screenshot.png\n",
-        "docs/_guide/winamp.md": b"![The mini player](/assets/images/winamp.png)\n",
-        "README.md": b'<img src="docs/assets/images/winamp.png">\n',
+        "docs/_guide/using-spotifast.md": b"![Lyrics filling the window](/assets/images/soloist-setup.png)\n",
+        "README.md": b'<img src="docs/assets/images/soloist-setup.png">\n',
         "docs/assets/images/logo.svg": b"<svg/>",
-        "docs/assets/images/winamp.png": b"\x89PNG\0",
+        "docs/assets/images/soloist-setup.png": b"\x89PNG\0",
         "docs/screenshot.png": b"\x89PNG\0",
         "src/app.rs": b"// Before the queue moves, the cursor stays put.\n",
         "packaging/release-notes/v1.0.0/icon.png": b"\x89PNG\0",
@@ -238,10 +238,10 @@ class ReviewMediaTest(unittest.TestCase):
 
     def test_media_in_the_description_or_an_author_comment_passes(self):
         self.assertIsNone(media.problem(["src/ui/sidebar.rs"], [self.ATTACHMENT], set()))
-        self.assertIsNone(media.problem(["src/skin/wsz.rs"], [None, '<img src="x.png" width="400">'], set()))
+        self.assertIsNone(media.problem(["src/ui/glass.rs"], [None, '<img src="x.png" width="400">'], set()))
 
     def test_changes_that_draw_nothing_pass(self):
-        self.assertIsNone(media.problem(["src/player.rs", "docs/_guide/winamp.md"], [""], set()))
+        self.assertIsNone(media.problem(["src/player.rs", "docs/_guide/using-spotifast.md"], [""], set()))
 
     def test_the_maintainer_label_passes_a_change_with_nothing_to_show(self):
         self.assertIsNone(media.problem(["src/ui/queue.rs"], ["Fixes a crash."], {"no-visual-change"}))
@@ -268,9 +268,9 @@ class CiScopeTest(unittest.TestCase):
         self.assertNotIn("windows-11-arm", systems)
 
     def test_documentation_alone_tests_on_linux(self):
-        self.assertEqual(ci_scope.scope("push", ["docs/_guide/winamp.md", "README.md"], set()), (False, [ci_scope.LINUX]))
+        self.assertEqual(ci_scope.scope("push", ["docs/_guide/using-spotifast.md", "README.md"], set()), (False, [ci_scope.LINUX]))
         self.assertEqual(ci_scope.scope("push", [".github/triage.yml"], set()), (False, [ci_scope.LINUX]))
-        self.assertTrue(ci_scope.scope("pull_request", ["docs/_guide/winamp.md", "src/app.rs"], set())[0])
+        self.assertTrue(ci_scope.scope("pull_request", ["docs/_guide/using-spotifast.md", "src/app.rs"], set())[0])
 
     def test_an_unreadable_change_runs_everything(self):
         self.assertEqual(ci_scope.scope("pull_request", None, set()), (True, ci_scope.EVERYTHING))

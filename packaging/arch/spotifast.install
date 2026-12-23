@@ -4,7 +4,7 @@ Spotifast setup:
 
   Launch it, press Sign in with Spotify, and approve in the browser.
   Playing music on this computer is one more one-time approval from the
-  device menu (the speaker icon), and needs Spotify Premium.
+  device menu (the speaker icon) when Spotify offers local playback.
 
   Closing the window keeps the music playing in the system tray; quit from
   the tray menu or with Ctrl+Q.

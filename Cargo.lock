@@ -2115,7 +2115,7 @@ dependencies = [
 
 [[package]]
 name = "fastifypp"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -2170,8 +2170,6 @@ dependencies = [
  "log",
  "md-5",
  "mdns-sd",
- "memmap2",
- "notify",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -2206,7 +2204,6 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-sys 0.60.2",
  "winresource",
- "x11rb",
  "zbus 5.19.0",
  "zbus-secret-service-keyring-store",
  "zip",

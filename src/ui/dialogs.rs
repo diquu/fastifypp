@@ -358,32 +358,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 Dialog::GlobalShortcuts => global_shortcuts_dialog(app, ui),
                 Dialog::ListenLaterTags { .. } => listen_later_tags(app, ui),
-                Dialog::PremiumNeeded => {
-                    theme::text(
-                        ui,
-                        gettext(locale, "This account cannot play music here"),
-                        theme::bold(20.0),
-                        palette.text,
-                    );
-                    ui.add_space(8.0);
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(gettext(
-                                locale,
-                                "Playback needs Spotify Premium. Free accounts can browse and search, but cannot play music through fastify++.",
-                            ))
-                            .font(theme::regular(14.0))
-                            .color(palette.secondary),
-                        )
-                        .wrap(),
-                    );
-                    ui.add_space(20.0);
-                    buttons(ui, |ui| {
-                        if theme::pill_button(ui, &palette, &gettext(locale, "OK"), true).clicked() {
-                            app.actions.push(Action::CloseDialog);
-                        }
-                    });
-                }
             }
         });
     if let Some(surface) = &response.response {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{Align, CornerRadius, Layout, Rect, Sense, Vec2, pos2, vec2};
 
-use crate::api::models::{Artist, ArtistRef, PlayableItem, SearchResults, pick_image};
+use crate::api::models::{Artist, ArtistRef, PlayableItem, SearchResults, Track, pick_image};
 use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::{Action, Loadable, Page, RowContext, SearchFilter};
@@ -40,25 +40,50 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     let results = match &app.search.results {
         // The results are shared behind an Arc, so this is a pointer clone.
-        Loadable::Loaded(results) => results.clone(),
+        Loadable::Loaded(results) => Some(results.clone()),
         Loadable::Loading | Loadable::NotLoaded => {
             if !pending {
                 widgets::skeleton_rows(ui, &palette, app.locale, 6);
             }
-            return;
+            None
         }
         Loadable::Failed(error) => {
             let error = error.clone();
             if app.search.error.is_none() {
                 widgets::error_row(ui, app, &error, None);
             }
-            return;
+            None
         }
     };
-    if results.is_empty() && (pending || app.search.error.is_some()) {
-        return;
+    let spotify_blank = results.as_ref().is_none_or(|results| results.is_empty());
+    if let Some(results) = results.as_ref().filter(|results| !results.is_empty()) {
+        match app.search.filter {
+            SearchFilter::All => all(app, ui, results),
+            SearchFilter::Songs => songs(app, ui, results, usize::MAX),
+            SearchFilter::Artists => artists_grid(app, ui, results),
+            SearchFilter::Albums => albums_grid(app, ui, results),
+            SearchFilter::Playlists => playlists_grid(app, ui, results),
+            SearchFilter::Podcasts => shows_grid(app, ui, results),
+            SearchFilter::Episodes => episodes(app, ui, results, usize::MAX),
+        }
     }
-    if results.is_empty() {
+    let show_external = matches!(app.search.filter, SearchFilter::All | SearchFilter::Songs);
+    let spotify_tracks: Vec<_> = results
+        .as_ref()
+        .and_then(|results| results.tracks.as_ref())
+        .map(|page| page.items.clone())
+        .unwrap_or_default();
+    let external_shown = if show_external {
+        external_section(app, ui, &spotify_tracks)
+    } else {
+        0
+    };
+    if !pending
+        && app.search.error.is_none()
+        && spotify_blank
+        && external_shown == 0
+        && !app.search.external_pending
+    {
         widgets::empty_state(
             ui,
             &palette,
@@ -70,16 +95,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         );
         return;
     }
-    match app.search.filter {
-        SearchFilter::All => all(app, ui, &results),
-        SearchFilter::Songs => songs(app, ui, &results, usize::MAX),
-        SearchFilter::Artists => artists_grid(app, ui, &results),
-        SearchFilter::Albums => albums_grid(app, ui, &results),
-        SearchFilter::Playlists => playlists_grid(app, ui, &results),
-        SearchFilter::Podcasts => shows_grid(app, ui, &results),
-        SearchFilter::Episodes => episodes(app, ui, &results, usize::MAX),
-    }
-    if app.search.filter != SearchFilter::All {
+    if !spotify_blank && app.search.filter != SearchFilter::All {
         // Spotify answers a personal app ten of each kind at a time; a page
         // filtered to one kind continues as it scrolls, as library lists do.
         if app.search.more.is_some() {
@@ -87,6 +103,145 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         }
         let can_load = app.can_load_more_search().is_some();
         widgets::load_more_when_near_end(ui, app, Page::Search, can_load);
+    }
+}
+
+/// Songs from Apple Music, Deezer, YouTube Music and SoundCloud that
+/// Spotify's loaded results do not list. Returns how many rows are shown.
+fn external_section(app: &mut App, ui: &mut egui::Ui, spotify_tracks: &[Track]) -> usize {
+    let palette = app.palette;
+    let locale = app.locale;
+    let query = app.search.committed.clone();
+    let state = match &app.search.external {
+        Loadable::Loaded(tracks) => Some(tracks.clone()),
+        Loadable::Loading | Loadable::NotLoaded => None,
+        Loadable::Failed(_) => None,
+    };
+    let loading = app.search.external_pending || matches!(app.search.external, Loadable::Loading);
+    let failed = matches!(app.search.external, Loadable::Failed(_));
+    ui.add_space(16.0);
+    theme::section_title(ui, &palette, &gettext(locale, "Other music services"));
+    ui.add_space(4.0);
+    let mut shown = 0usize;
+    if let Some(tracks) = state {
+        let kept = crate::catalog::missing_from_spotify(&tracks, spotify_tracks);
+        for track in &kept {
+            external_row(app, ui, track);
+            shown += 1;
+        }
+    }
+    if loading {
+        widgets::loading_row(ui, &palette, locale);
+    } else if failed && shown == 0 {
+        theme::subtle(
+            ui,
+            &palette,
+            &gettext(locale, "Other services could not be searched"),
+        );
+    }
+    if !query.is_empty() {
+        let label = gettext(locale, "Search on Amazon Music");
+        if theme::soft_button(ui, &palette, Some(Icon::ExternalLink), &label, false).clicked() {
+            app.actions
+                .push(Action::OpenUrl(crate::catalog::amazon_search_url(&query)));
+        }
+    }
+    shown
+}
+
+fn external_row(app: &mut App, ui: &mut egui::Ui, track: &crate::catalog::ExternalTrack) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let hovered = ui.rect_contains_pointer(rect);
+    let reveal = crate::motion::hover(ui.ctx(), response.id.with("hover"), hovered);
+    let fill = crate::motion::mix(palette.surface, palette.surface_hover, reveal);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(theme::RADIUS), fill);
+    let cover = Rect::from_min_size(rect.min + vec2(8.0, 8.0), Vec2::splat(40.0));
+    widgets::paint_cover(
+        ui,
+        &palette,
+        track.artwork.as_deref(),
+        cover,
+        theme::RADIUS_SMALL as f32,
+        Icon::Music,
+        Some(app.backend.art()),
+    );
+    let action_label =
+        gettext(locale, "Open in {service}").replace("{service}", track.service.name());
+    let text_right = if rect.width() > 540.0 {
+        rect.right() - 190.0
+    } else {
+        rect.right() - 16.0
+    };
+    let text_clip = Rect::from_min_max(
+        pos2(cover.right() + 12.0, rect.top()),
+        pos2(text_right, rect.bottom()),
+    );
+    let painter = ui
+        .painter()
+        .with_clip_rect(text_clip.intersect(ui.clip_rect()));
+    let mut subtitle = track.artist.clone();
+    if !track.album.is_empty() {
+        subtitle.push_str(" • ");
+        subtitle.push_str(&track.album);
+    }
+    if track.duration_ms > 0 {
+        subtitle.push_str(" • ");
+        subtitle.push_str(&crate::util::format_duration_ms(track.duration_ms));
+    }
+    crate::bidi::paint_line(
+        &painter,
+        text_clip.left(),
+        text_clip.right(),
+        rect.center().y - 8.0,
+        &track.title,
+        theme::medium(14.0),
+        palette.text,
+    );
+    crate::bidi::paint_line(
+        &painter,
+        text_clip.left(),
+        text_clip.right(),
+        rect.center().y + 10.0,
+        &subtitle,
+        theme::regular(12.5),
+        palette.secondary,
+    );
+    if rect.width() > 540.0 {
+        let button_rect = Rect::from_min_max(
+            pos2(rect.right() - 178.0, rect.center().y - 14.0),
+            pos2(rect.right() - 8.0, rect.center().y + 14.0),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(button_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        if theme::soft_button(
+            &mut child,
+            &palette,
+            Some(Icon::ExternalLink),
+            &action_label,
+            false,
+        )
+        .clicked()
+        {
+            app.actions.push(Action::OpenUrl(track.url.clone()));
+        }
+    }
+    let accessible = format!("{}. {}", track.title, action_label);
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, accessible.as_str()));
+    theme::focus_ring(ui, &response);
+    if response.clicked() {
+        app.actions.push(Action::OpenUrl(track.url.clone()));
+    } else if hovered {
+        let _ = response.on_hover_text(&action_label);
     }
 }
 

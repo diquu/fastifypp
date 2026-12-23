@@ -55,6 +55,35 @@ impl ApiError {
     pub fn is_network(&self) -> bool {
         matches!(self, Self::Network(_))
     }
+
+    /// The error as a sentence in `locale`, keeping server-supplied text.
+    pub fn localized(&self, locale: crate::i18n::Locale) -> String {
+        use crate::i18n::gettext;
+        match self {
+            Self::NotSignedIn => gettext(locale, "Not signed in.").into_owned(),
+            Self::Status { message, .. } => message.clone(),
+            Self::RateLimited => gettext(
+                locale,
+                "Spotify is rate limiting requests; try again in a moment",
+            )
+            .into_owned(),
+            Self::QuotaExhausted => gettext(
+                locale,
+                "Spotify's Development Mode quota is exhausted; try again after the quota resets",
+            )
+            .into_owned(),
+            Self::SignInExpired { .. } => gettext(
+                locale,
+                "Your Spotify sign-in expired; please sign in again.",
+            )
+            .into_owned(),
+            Self::Network(error) => {
+                gettext(locale, "Network error: {error}").replace("{error}", error)
+            }
+            Self::Decode(error) => gettext(locale, "Unexpected response from Spotify: {error}")
+                .replace("{error}", error),
+        }
+    }
 }
 
 impl From<reqwest::Error> for ApiError {
@@ -115,6 +144,7 @@ pub struct WebTokens {
     remember: std::sync::atomic::AtomicBool,
     storage_error: std::sync::Arc<dyn Fn(crate::credentials::Error) + Send + Sync>,
     source: ApiSource,
+    locale: crate::i18n::SharedLocale,
 }
 
 impl WebTokens {
@@ -124,6 +154,7 @@ impl WebTokens {
         lease: crate::credentials::Lease,
         source: ApiSource,
         storage_error: std::sync::Arc<dyn Fn(crate::credentials::Error) + Send + Sync>,
+        locale: crate::i18n::SharedLocale,
     ) -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
             http: http.into(),
@@ -132,6 +163,7 @@ impl WebTokens {
             remember: std::sync::atomic::AtomicBool::new(false),
             storage_error,
             source,
+            locale,
         })
     }
 
@@ -165,6 +197,7 @@ impl WebTokens {
                 &self.http.client().map_err(ApiError::Network)?,
                 &client_id,
                 &refresh_token,
+                self.locale.get(),
             )
             .await
             {
@@ -172,6 +205,7 @@ impl WebTokens {
                     &client_id,
                     response,
                     Some(&refresh_token),
+                    self.locale.get(),
                 ) {
                     Ok(updated) => {
                         if !self.lease.current() {
@@ -1536,6 +1570,7 @@ mod tests {
                 .lease(crate::credentials::Slot::Shared),
                 source,
                 Arc::new(|_| {}),
+                Default::default(),
             ))));
             assert_eq!(activity.shared_rate_limits(), 0);
             client.me().await.unwrap();
@@ -1760,6 +1795,7 @@ mod tests {
             store.lease(slot),
             ApiSource::Shared,
             std::sync::Arc::new(|_| {}),
+            Default::default(),
         );
         // Verification can use a token in memory without persisting it yet.
         assert_eq!(tokens.access_token(None).await.unwrap(), "dummy-access");
@@ -1877,6 +1913,7 @@ mod tests {
             .lease(crate::credentials::Slot::Shared),
             ApiSource::Shared,
             Arc::new(|_| {}),
+            Default::default(),
         ))));
         client
     }
@@ -2015,6 +2052,7 @@ mod tests {
                 .lease(crate::credentials::Slot::Shared),
                 ApiSource::Shared,
                 Arc::new(|_| {}),
+                Default::default(),
             ))));
             let mut uris = vec![
                 "spotify:track:a".into(),
@@ -2122,6 +2160,7 @@ mod tests {
                 .lease(crate::credentials::Slot::Shared),
                 ApiSource::Shared,
                 Arc::new(|_| {}),
+                Default::default(),
             ))));
             let result = client
                 .upload_playlist_cover("test-playlist", "/9j/test")

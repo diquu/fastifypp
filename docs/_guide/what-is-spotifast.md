@@ -17,8 +17,11 @@ Linux, macOS, and Windows. It opens in well under a second and typically uses
 
 Your Spotify playlists stay on your account.
 
-**Playback needs Spotify Premium.** Free accounts can browse and search, but
-cannot play music through Spotifast on this computer or another device.
+**No Premium prompt.** fastify++ has no paywall of its own and never asks for
+a Spotify Premium plan. Browsing, search, library management and Spotify
+Connect controls stay available whenever Spotify allows them. Local playback
+depends on what Spotify permits for the signed-in account and platform, and
+the app keeps working without it when local playback is unavailable.
 
 ![Spotifast Home with the playlist library, recommendations, queue, and player visible](/screenshot.png)
 
@@ -41,9 +44,13 @@ cannot play music through Spotifast on this computer or another device.
   result, to open that page.
 - **Background playback.** Closing the window keeps the music playing from
   the system tray. Use your keyboard's media keys to play, pause, and skip.
-- **Themes.** Choose light, dark, or your own colours. On Omarchy, Spotifast
-  can follow your desktop theme automatically. Pages can also take a colour
-  from album art.
+- **Themes.** Choose light, dark, or your own colours. Import Spicetify
+  `color.ini` palettes as fastify++ themes, or write a JSON palette in the
+  themes folder. On Omarchy, Spotifast can follow your desktop theme
+  automatically. Pages can also take a colour from album art.
+- **Sound modes and lyrics.** The Settings equalizer offers 83 named sound
+  modes across seven groups, plus your own saved presets. Lyrics can fill the
+  whole window with word-by-word karaoke instead of sitting beside the player.
 
 <a id="account-safety"></a>
 
@@ -53,21 +60,26 @@ cannot play music through Spotifast on this computer or another device.
 with Soloist you're listening the way Spotify provides for.
 
 Spotifast never receives your Spotify password: you sign in on Spotify's own
-website. It doesn't unlock Premium, remove ads, export songs, or bypass
-Spotify's copy protection.
+website. Its own playback doesn't unlock Premium, remove ads, export songs,
+or bypass Spotify's copy protection. Settings can install the third-party
+adblockify extension into a separate Spicetify setup; that blocks ads and
+changes the Premium state shown by Spotify's desktop client, but it does not
+unlock local playback in fastify++ for a free account.
 
 The built-in player uses
 [librespot](https://github.com/librespot-org/librespot) and stays available.
-We know of no confirmed bans from normal Premium listening with it, though
-Spotify sometimes refuses it, which shows up as an
+We know of no confirmed bans from normal listening with it, though Spotify
+sometimes refuses it, which shows up as an
 [audio key error](/troubleshooting/#audio-key).
 
 ## What it does not do
 
 Spotifast has a limited scope:
 
-- **Playing needs Spotify Premium**, both on this computer and when
-  controlling another device. Free accounts can browse and search.
+- **Local playback depends on your Spotify account.** fastify++ has no
+  Premium prompt; when Spotify does not offer local playback to the account,
+  browsing, search, library management and Spotify Connect controls still
+  work.
 - Built-in playback setup asks for two Spotify approvals: one to access your library, another
   to play music on this computer. [How it connects](/how-it-connects/)
   explains why.

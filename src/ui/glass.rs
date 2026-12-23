@@ -418,7 +418,7 @@ pub fn vertical_gradient(rect: Rect, top: Color32, bottom: Color32) -> egui::Sha
 }
 
 /// Paints a floating rounded glass card: a soft shadow, a translucent fill,
-/// a gloss across the top and crisp bright rims.
+/// a lighter top and denser base, a gloss across the top and crisp bright rims.
 pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, palette: &Palette) {
     if rect.width() <= 1.0 || rect.height() <= 1.0 {
         return;
@@ -437,9 +437,9 @@ pub fn paint_card(painter: &Painter, rect: Rect, radius: u8, fill: Color32, pale
     paint_glass_finish(painter, rect, radius, palette);
 }
 
-/// The glossy top light, bright upper rim and faint lower rim that turn a
-/// flat translucent fill into frosted liquid glass. Safe to call on any
-/// rounded rectangle: panels, cards, pills and tiles.
+/// The glossy top light, depth veil, bright rim light and faint lower edge
+/// that turn a flat translucent fill into frosted liquid glass. Safe to call
+/// on any rounded rectangle: panels, cards, pills and tiles.
 pub fn paint_glass_finish(painter: &Painter, rect: Rect, radius: u8, palette: &Palette) {
     if rect.width() <= 2.0 || rect.height() <= 2.0 {
         return;
@@ -448,16 +448,29 @@ pub fn paint_glass_finish(painter: &Painter, rect: Rect, radius: u8, palette: &P
     let radius_f = f32::from(radius)
         .min(rect.width() * 0.5)
         .min(rect.height() * 0.5);
+    // A pane catches light at the top and thickens toward its base, so the
+    // fill reads as a solid sheet instead of a flat wash.
+    let (top_veil, bottom_veil) = if palette.dark {
+        (Color32::from_white_alpha(18), Color32::from_black_alpha(38))
+    } else {
+        (Color32::from_white_alpha(66), Color32::from_white_alpha(8))
+    };
+    paint_rounded_veil(painter, rect, radius_f, top_veil, bottom_veil);
+
     // Soft light pooling along the top, like a bright room reflected in
-    // the glass.
+    // the glass. Kept inside the rounded shoulder so no light spills past
+    // the card's corners.
     let blob = blob_texture(painter.ctx());
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    let band = (rect.height() * 0.62).clamp(12.0, 130.0).min(rect.height());
+    let inset = (radius_f * 0.35).min(rect.width() * 0.2);
+    let band = (rect.height() * 0.52)
+        .clamp(10.0, 120.0)
+        .min(rect.height() - 1.0);
     let gloss = Rect::from_min_max(
-        pos2(rect.left() + radius_f * 0.2, rect.top()),
-        pos2(rect.right() - radius_f * 0.2, rect.top() + band),
+        pos2(rect.left() + inset, rect.top() + 0.5),
+        pos2(rect.right() - inset, rect.top() + band),
     );
-    let gloss_alpha: f32 = if palette.dark { 0.18 } else { 0.44 };
+    let gloss_alpha: f32 = if palette.dark { 0.20 } else { 0.48 };
     painter.image(
         blob.id(),
         gloss,
@@ -467,7 +480,9 @@ pub fn paint_glass_finish(painter: &Painter, rect: Rect, radius: u8, palette: &P
     paint_rim(painter, rect, corner, palette);
 }
 
-/// The hairline rim and specular top edge that outline a pane of glass.
+/// The hairline rim and specular edge light that outline a pane of glass.
+/// The light follows the rounded outline: brightest along the top shoulder,
+/// cooler down the sides and faintly accent-tinted along the base.
 pub fn paint_rim(painter: &Painter, rect: Rect, corner: CornerRadius, palette: &Palette) {
     if rect.width() <= 2.0 || rect.height() <= 2.0 {
         return;
@@ -478,31 +493,172 @@ pub fn paint_rim(painter: &Painter, rect: Rect, corner: CornerRadius, palette: &
         Stroke::new(1.0, palette.outline),
         StrokeKind::Inside,
     );
-    let radius = f32::from(corner.nw);
-    let inset = radius.min(rect.width() * 0.25) + 2.0;
-    if rect.width() > inset * 2.0 + 4.0 {
-        let (top, bottom) = if palette.dark {
-            (
-                Color32::from_white_alpha(128),
-                Color32::from_white_alpha(26),
-            )
-        } else {
-            (
-                Color32::from_white_alpha(246),
-                Color32::from_white_alpha(128),
-            )
-        };
-        painter.hline(
-            (rect.left() + inset)..=(rect.right() - inset),
-            rect.top() + 1.0,
-            Stroke::new(1.15, top),
-        );
-        painter.hline(
-            (rect.left() + inset)..=(rect.right() - inset),
-            rect.bottom() - 1.0,
-            Stroke::new(1.0, bottom),
-        );
+    let radius = f32::from(corner.nw)
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5);
+    let thickness = 1.5_f32.min(rect.width() * 0.25).min(rect.height() * 0.25);
+    let outer = rounded_perimeter(rect, radius, 6);
+    let inner = rounded_perimeter(rect.shrink(thickness), (radius - thickness).max(0.0), 6);
+    let mut mesh = Mesh::default();
+    for index in 0..outer.len() {
+        let next = (index + 1) % outer.len();
+        let (o0, o1) = (outer[index], outer[next]);
+        let (i0, i1) = (inner[index], inner[next]);
+        let base = mesh.vertices.len() as u32;
+        for (point, color) in [
+            (o0, rim_light(o0, rect, palette)),
+            (o1, rim_light(o1, rect, palette)),
+            (i1, rim_light(i1, rect, palette)),
+            (i0, rim_light(i0, rect, palette)),
+        ] {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: point,
+                uv: egui::epaint::WHITE_UV,
+                color,
+            });
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
     }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// The rim light at one point of the rounded outline: white along the top,
+/// fading toward the base, with a faint accent bounce along the lower edge.
+fn rim_light(point: egui::Pos2, rect: Rect, palette: &Palette) -> Color32 {
+    let top = 1.0 - ((point.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+    let across = ((point.x - rect.center().x) / (rect.width() * 0.5).max(1.0)).clamp(-1.0, 1.0);
+    let shoulder = 1.0 - 0.32 * across * across;
+    let highlight = top.powf(2.1) * shoulder;
+    let [ar, ag, ab, _] = palette.accent.to_srgba_unmultiplied();
+    let bounce = (1.0 - top).powf(2.6) * 0.62;
+    let channel = |white: f32, accent: u8| {
+        (white * (1.0 - bounce) + f32::from(accent) * bounce)
+            .clamp(0.0, 255.0)
+            .round() as u8
+    };
+    let alpha = if palette.dark {
+        10.0 + 132.0 * highlight
+    } else {
+        28.0 + 208.0 * highlight
+    };
+    Color32::from_rgba_unmultiplied(
+        channel(255.0, ar),
+        channel(255.0, ag),
+        channel(255.0, ab),
+        alpha.clamp(0.0, 255.0).round() as u8,
+    )
+}
+
+/// Fills a rounded control inside glass with a faint top-to-bottom sheen
+/// and a hairline edge, for selected rows and softly raised pills.
+pub fn paint_soft_pill(
+    painter: &Painter,
+    rect: Rect,
+    radius: u8,
+    fill: Color32,
+    palette: &Palette,
+) {
+    if rect.width() <= 1.0 || rect.height() <= 1.0 {
+        return;
+    }
+    let corner = CornerRadius::same(radius);
+    let radius_f = f32::from(radius)
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5);
+    let strength = f32::from(fill.a()) / 255.0;
+    painter.rect_filled(rect, corner, fill);
+    let sheen = if palette.dark { 20.0 } else { 72.0 };
+    paint_rounded_veil(
+        painter,
+        rect,
+        radius_f,
+        Color32::from_white_alpha((sheen * strength).round() as u8),
+        Color32::TRANSPARENT,
+    );
+    let [r, g, b, a] = palette.outline.to_srgba_unmultiplied();
+    painter.rect_stroke(
+        rect,
+        corner,
+        Stroke::new(
+            1.0,
+            Color32::from_rgba_unmultiplied(r, g, b, (f32::from(a) * strength).round() as u8),
+        ),
+        StrokeKind::Inside,
+    );
+}
+
+/// A rounded-rectangle fan at the corners that fades `top` into `bottom`
+/// vertically across `rect`.
+fn paint_rounded_veil(painter: &Painter, rect: Rect, radius: f32, top: Color32, bottom: Color32) {
+    if rect.width() <= 1.0 || rect.height() <= 1.0 {
+        return;
+    }
+    let points = rounded_perimeter(rect, radius, 6);
+    let mut mesh = Mesh::default();
+    let center = rect.center();
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: center,
+        uv: egui::epaint::WHITE_UV,
+        color: vertical_mix(top, bottom, 0.5),
+    });
+    for point in &points {
+        let t = ((point.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: *point,
+            uv: egui::epaint::WHITE_UV,
+            color: vertical_mix(top, bottom, t),
+        });
+    }
+    for index in 0..points.len() {
+        let next = (index + 1) % points.len();
+        mesh.add_triangle(0, index as u32 + 1, next as u32 + 1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+fn vertical_mix(top: Color32, bottom: Color32, t: f32) -> Color32 {
+    let [tr, tg, tb, ta] = top.to_srgba_unmultiplied();
+    let [br, bg, bb, ba] = bottom.to_srgba_unmultiplied();
+    let mix = |a: u8, b: u8| {
+        (f32::from(a) + (f32::from(b) - f32::from(a)) * t)
+            .clamp(0.0, 255.0)
+            .round() as u8
+    };
+    Color32::from_rgba_unmultiplied(mix(tr, br), mix(tg, bg), mix(tb, bb), mix(ta, ba))
+}
+
+/// Points around a rounded rectangle clockwise, starting on the left edge
+/// just below the top-left corner, with `steps` segments per corner.
+fn rounded_perimeter(rect: Rect, radius: f32, steps: usize) -> Vec<egui::Pos2> {
+    use std::f32::consts::PI;
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.0);
+    let steps = steps.max(1);
+    if r < 0.5 {
+        return vec![
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+        ];
+    }
+    let corners = [
+        (pos2(rect.left() + r, rect.top() + r), PI, 1.5 * PI),
+        (pos2(rect.right() - r, rect.top() + r), 1.5 * PI, 2.0 * PI),
+        (pos2(rect.right() - r, rect.bottom() - r), 0.0, 0.5 * PI),
+        (pos2(rect.left() + r, rect.bottom() - r), 0.5 * PI, PI),
+    ];
+    let mut points = Vec::with_capacity(corners.len() * (steps + 1));
+    for (center, start, end) in corners {
+        for step in 0..=steps {
+            let angle = start + (end - start) * (step as f32 / steps as f32);
+            points.push(pos2(center.x + r * angle.cos(), center.y + r * angle.sin()));
+        }
+    }
+    points
 }
 
 /// Paints the floating glass card of a side panel, inset from the window
@@ -511,14 +667,6 @@ pub fn floating_panel(ui: &egui::Ui, palette: &Palette, fill: Color32, inset: f3
     let rect = ui.max_rect().shrink2(vec2(inset, inset));
     paint_card(ui.painter(), rect, PANEL_RADIUS, fill, palette);
     rect
-}
-
-/// `base` mixed toward `tint` by `amount`, keeping `base`'s transparency so a
-/// glass surface stays glass.
-pub fn glass_tint(base: Color32, tint: Color32, amount: f32) -> Color32 {
-    let mixed = super::blend(base, tint, amount);
-    let [r, g, b, _] = mixed.to_srgba_unmultiplied();
-    Color32::from_rgba_unmultiplied(r, g, b, base.a())
 }
 
 /// The same colour, nearly opaque, for masking scrolled content behind art

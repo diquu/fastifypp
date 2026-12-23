@@ -9,8 +9,6 @@ use crate::theme::{self, Icon};
 
 use super::widgets;
 
-const LINE_SIZE: f32 = 19.0;
-const LINE_GAP: f32 = 10.0;
 /// The gap between lines in full screen, wider than the panel's.
 const FULLSCREEN_LINE_GAP: f32 = 27.0;
 /// Where the line being sung sits, as a fraction of the visible lyrics from
@@ -782,43 +780,6 @@ fn paint_liquid_underline(
     );
 }
 
-/// The floating violet glass card behind the line being sung.
-fn paint_active_card(
-    ctx: &egui::Context,
-    painter: &egui::Painter,
-    rect: Rect,
-    palette: &crate::theme::Palette,
-    lit: f32,
-    time: f32,
-) {
-    let lit = lit.clamp(0.0, 1.0);
-    if lit <= 0.01 {
-        return;
-    }
-    let breath = 0.86 + 0.14 * (time * 1.6).sin();
-    super::glass::paint_bloom(
-        ctx,
-        painter,
-        rect.expand2(vec2(20.0, 14.0)),
-        palette.accent,
-        0.18 * breath * lit,
-    );
-    let base = if palette.dark {
-        Color32::from_rgba_unmultiplied(0x38, 0x2f, 0x66, 0xcc)
-    } else {
-        Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 0xee)
-    };
-    let tint = if palette.dark { 0.22 } else { 0.10 };
-    let fill = with_alpha(super::glass::glass_tint(base, palette.accent, tint), lit);
-    let mut faded = *palette;
-    faded.shadow = with_alpha(palette.shadow, lit);
-    faded.outline = with_alpha(
-        palette.outline,
-        lit * if palette.dark { 1.45 } else { 1.15 },
-    );
-    super::glass::paint_card(painter, rect, super::glass::CARD_RADIUS, fill, &faded);
-}
-
 /// How far one click moves the lyrics offset, matching the Settings step.
 const OFFSET_STEP_MS: i32 = 250;
 
@@ -993,403 +954,6 @@ fn share_card_button(app: &mut App, ui: &mut egui::Ui) {
                 app.actions.push(Action::SaveLyricCard);
             }
         });
-}
-
-pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    let fit = super::yielding_panel(
-        ui,
-        "lyrics-panel",
-        theme::SIDE_PANEL_MIN_WIDTH..=640.0,
-        app.settings.lyrics_width,
-        ui.available_width() - super::topbar::least_width(ui.ctx()),
-    );
-    let panel = egui::Panel::right("lyrics-panel")
-        .resizable(true)
-        .default_size(app.settings.lyrics_width)
-        .size_range(fit.range.clone())
-        .show_separator_line(false)
-        .frame(Frame::new());
-    let response = panel.show(ui, |ui| {
-        // A lavender-tinted glass card with a soft accent halo: the lyrics
-        // panel reads as the liquid one even beside the Queue.
-        let inset = super::glass::PANEL_INSET;
-        let halo = ui
-            .max_rect()
-            .shrink2(vec2(inset, inset))
-            .expand2(vec2(24.0, 18.0));
-        super::glass::paint_bloom(ui.ctx(), ui.painter(), halo, palette.accent, 0.22);
-        let fill = super::glass::glass_tint(palette.panel, palette.accent, 0.10);
-        let card = super::glass::floating_panel(ui, &palette, fill, inset);
-        ui.expand_to_include_rect(ui.max_rect());
-        let content = Rect::from_min_max(
-            pos2(card.left() + 8.0, card.top() + 8.0),
-            pos2(card.right() - 8.0, card.bottom() - 8.0),
-        );
-        let mut child = super::glass::child_ui(ui, content);
-        let ui = &mut child;
-        let window_controls = super::window_controls_reservation(
-            ui.ctx(),
-            app.show_queue_panel,
-            app.show_lyrics_panel,
-            ui.available_width(),
-        );
-        ui.add_space(window_controls.lyrics_top);
-        ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            theme::text(
-                ui,
-                gettext(app.locale, "Lyrics"),
-                theme::bold(18.0),
-                palette.text,
-            );
-            ui.add_space(6.0);
-            egui::Frame::new()
-                .fill(palette.accent.gamma_multiply(0.18))
-                .stroke(egui::Stroke::new(1.0, palette.accent.gamma_multiply(0.35)))
-                .corner_radius(egui::CornerRadius::same(255))
-                .inner_margin(egui::Margin::symmetric(8, 3))
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("Liquid")
-                            .font(theme::semibold(10.5))
-                            .color(palette.accent),
-                    );
-                });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
-                    ui,
-                    Icon::X,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
-                    &gettext(app.locale, "Close"),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::ToggleLyricsPanel);
-                }
-                if theme::icon_button(
-                    ui,
-                    Icon::Expand,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
-                    &gettext(app.locale, "Full screen lyrics"),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::SetLyricsFullscreen(true));
-                }
-                share_card_button(app, ui);
-                let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
-                if loaded
-                    && !app.lyrics_following
-                    && theme::pill_button(
-                        ui,
-                        &palette,
-                        &pgettext(app.locale, "lyrics", "Follow"),
-                        false,
-                    )
-                    .clicked()
-                {
-                    app.lyrics_following = true;
-                    app.lyrics_line_shown = None;
-                }
-            });
-        });
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add_space(4.0);
-            tools_row(app, ui, &palette, false);
-        });
-        ui.add_space(6.0);
-        contents(app, ui);
-    });
-    let current_width = response.response.rect.width();
-    if (app.settings.lyrics_width - current_width).abs() > 1.0
-        && super::panel_width_chosen(ui, "lyrics-panel", &fit)
-    {
-        app.settings.lyrics_width = current_width;
-        app.actions.push(Action::SettingsChanged);
-    }
-}
-
-fn contents(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    let Some(now) = app.now_playing() else {
-        widgets::empty_state(
-            ui,
-            &palette,
-            Icon::Mic,
-            &gettext(app.locale, "Nothing playing"),
-            &gettext(app.locale, "Play a song to see its lyrics."),
-        );
-        return;
-    };
-    let lyrics = match &app.lyrics {
-        Loadable::NotLoaded | Loadable::Loading => {
-            if !app.network_reachable {
-                widgets::empty_state(
-                    ui,
-                    &palette,
-                    Icon::WifiOff,
-                    &gettext(app.locale, "You're offline"),
-                    &gettext(
-                        app.locale,
-                        "fastify++ will reconnect automatically when your connection returns.",
-                    ),
-                );
-            } else {
-                widgets::loading_row(ui, &palette, app.locale);
-            }
-            return;
-        }
-        Loadable::Failed(error) => {
-            if !app.network_reachable {
-                widgets::empty_state(
-                    ui,
-                    &palette,
-                    Icon::WifiOff,
-                    &gettext(app.locale, "You're offline"),
-                    &gettext(
-                        app.locale,
-                        "fastify++ will reconnect automatically when your connection returns.",
-                    ),
-                );
-                return;
-            }
-            let message = gettext(
-                app.locale,
-                // Translators: Keep {error} unchanged. It is the original failure detail.
-                "Couldn't fetch the lyrics: {error}",
-            )
-            .replace("{error}", error);
-            ui.add_space(8.0);
-            theme::text(ui, message, theme::regular(13.0), palette.secondary);
-            ui.add_space(8.0);
-            if theme::pill_button(ui, &palette, &gettext(app.locale, "Try again"), false).clicked()
-            {
-                app.actions.push(Action::RetryLyrics);
-            }
-            return;
-        }
-        Loadable::Loaded(None) => {
-            widgets::empty_state(
-                ui,
-                &palette,
-                Icon::Mic,
-                &gettext(app.locale, "No lyrics"),
-                &gettext(app.locale, "No lyrics found for this track."),
-            );
-            return;
-        }
-        Loadable::Loaded(Some(lyrics)) if lyrics.instrumental => {
-            widgets::empty_state(
-                ui,
-                &palette,
-                Icon::Music,
-                &gettext(app.locale, "Instrumental"),
-                &gettext(app.locale, "No timed lyrics for this track."),
-            );
-            return;
-        }
-        Loadable::Loaded(Some(lyrics)) => lyrics.clone(),
-    };
-
-    let offset_ms = app.current_lyrics_offset();
-    let position_ms = crate::lyrics::shifted_position(now.position_ms, offset_ms);
-    let hide_gaps = app.settings.lyrics_hide_instrumental_gaps;
-    let text_scale = app.settings.lyrics_scale();
-    let line_size = LINE_SIZE * text_scale;
-    let line_gap = LINE_GAP * app.settings.lyrics_spacing();
-    let active = lyrics.active_line(position_ms);
-    // The line being sung is bold over the accent's liquid fill; every other
-    // line is quiet, regular text, the same before and after it has been
-    // sung. Its lighting comes from the song clock, so the next line warms
-    // up before its timestamp and the last one settles after it, while the
-    // following line is already scrolled into place.
-    let quiet = palette.text.gamma_multiply(0.45);
-    let progress =
-        active.and_then(|index| line_progress(&lyrics, index, position_ms, now.duration_ms));
-    let ctx = ui.ctx().clone();
-    let reduced = crate::motion::reduced(&ctx);
-    let time = lyric_time(&ctx);
-    let style = LiquidStyle::new(&palette, time, false, reduced);
-    let target = lyrics.visible_target(scroll_target(&lyrics, active, position_ms), hide_gaps);
-    let anchor = lyrics.anchor_line(active, target, hide_gaps);
-    let follow = app.lyrics_following && app.lyrics_line_shown != Some(target);
-    let animation = crate::motion::scroll(&ctx, 0.45);
-    let scroll = crate::autoscroll::show(
-        ui,
-        "lyrics-scroll",
-        egui::ScrollArea::vertical().auto_shrink([false, false]),
-        egui::Vec2b::new(false, true),
-        |ui| {
-            // Before the first line there is nothing to highlight, so the
-            // panel sits at the top rather than wherever it was left.
-            if follow && lyrics.synced && target.is_none() {
-                let top = ui.cursor().min;
-                ui.scroll_to_rect_animation(
-                    egui::Rect::from_min_size(top, egui::vec2(1.0, 1.0)),
-                    Some(Align::Min),
-                    animation,
-                );
-            }
-            ui.add_space(12.0);
-            // Where the line being sung and the last line end, for the room
-            // the last line needs below it.
-            let mut sung_center = None;
-            let mut sung_height = 0.0;
-            let mut last_bottom = 0.0;
-            for (index, line) in lyrics.lines.iter().enumerate() {
-                if hide_gaps && lyrics.is_instrumental_gap(index) {
-                    continue;
-                }
-                let is_active = active == Some(index);
-                let lit = line_lit(&lyrics, index, position_ms, reduced);
-                let font = if is_active || lit > 0.5 {
-                    theme::bold(line_size)
-                } else {
-                    theme::regular(line_size)
-                };
-                // A timed line with no words is the band playing on.
-                let text = if line.text.is_empty() && lyrics.synced {
-                    "\u{266a}"
-                } else {
-                    line.text.as_str()
-                };
-                let sense = if lyrics.synced {
-                    Sense::click()
-                } else {
-                    Sense::hover()
-                };
-                // The sung line sits in a violet glass pill with a liquid
-                // karaoke fill over its words and a flowing underline; quiet
-                // lines keep the same margins so nothing shifts as the
-                // highlight moves.
-                let pad_x = 10.0 * text_scale;
-                let pad_top = 7.0 * text_scale;
-                let pad_bottom = 11.0 * text_scale;
-                let row_width = ui.available_width().max(40.0);
-                let text_width = (row_width - pad_x * 2.0).max(1.0);
-                let galley = crate::bidi::layout(
-                    ui.painter(),
-                    text,
-                    font,
-                    Color32::PLACEHOLDER,
-                    text_width,
-                    usize::MAX,
-                    None,
-                );
-                let row_height = galley.size().y + pad_top + pad_bottom;
-                let (rect, response) = ui.allocate_exact_size(vec2(row_width, row_height), sense);
-                let hover = crate::motion::hover(
-                    &ctx,
-                    response.id.with("line-hover"),
-                    lyrics.synced && response.hovered() && !is_active,
-                );
-                let painter = ui.painter();
-                if lyrics.synced && hover > 0.001 && !is_active && lit < 0.05 {
-                    painter.rect_filled(
-                        rect,
-                        egui::CornerRadius::same(super::glass::CARD_RADIUS),
-                        with_alpha(palette.surface, 0.55 * hover),
-                    );
-                }
-                if lit > 0.01 {
-                    paint_active_card(&ctx, painter, rect, &palette, lit, time);
-                }
-                let content = Rect::from_min_max(
-                    pos2(rect.left() + pad_x, rect.top() + pad_top),
-                    pos2(rect.right() - pad_x, rect.bottom() - pad_bottom),
-                );
-                let origin = match galley.job.halign {
-                    Align::RIGHT => pos2(content.right(), content.top()),
-                    Align::Center => pos2(content.center().x, content.top()),
-                    _ => content.left_top(),
-                };
-                if is_active && let Some(progress) = progress {
-                    let base = blend(quiet, palette.accent, lit * 0.22);
-                    painter.galley_with_override_text_color(origin, galley.clone(), base);
-                    let fractions = word_progress(text, progress);
-                    let boxes = word_boxes(&galley, text);
-                    paint_liquid_line(
-                        &ctx, painter, origin, &galley, &boxes, &fractions, &style, lit, time,
-                    );
-                    let rtl = crate::bidi::is_rtl(text);
-                    let underline = Rect::from_min_size(
-                        pos2(rect.left() + 12.0, rect.bottom() - 6.5),
-                        vec2((rect.width() - 24.0).max(1.0), 2.5),
-                    );
-                    paint_liquid_underline(
-                        &ctx, painter, underline, progress, rtl, &palette, lit, time,
-                    );
-                } else {
-                    painter.galley_with_override_text_color(
-                        origin,
-                        galley.clone(),
-                        blend(quiet, palette.accent, lit),
-                    );
-                }
-                crate::autoscroll::row(ui, &response);
-                if Some(index) == anchor {
-                    sung_center = Some(rect.center().y);
-                    sung_height = rect.height();
-                }
-                last_bottom = rect.bottom();
-                if lyrics.synced
-                    && response.clicked()
-                    && let Some(at_ms) = line.at_ms
-                {
-                    app.actions
-                        .push(Action::Seek(crate::lyrics::seek_position(at_ms, offset_ms)));
-                    app.lyrics_following = true;
-                }
-                if follow && Some(index) == target {
-                    show_sung_line(ui, rect, Some(animation));
-                }
-                ui.add_space(line_gap);
-            }
-            // Words without timing can only be followed by the clock: sit
-            // at the part of the text the song is probably at.
-            if app.lyrics_following && !lyrics.synced && now.duration_ms > 0 {
-                let fraction =
-                    (f64::from(now.position_ms) / f64::from(now.duration_ms)).clamp(0.0, 1.0);
-                let content = ui.min_rect();
-                let y = content.top() + content.height() * fraction as f32;
-                ui.scroll_to_rect(
-                    egui::Rect::from_min_max(
-                        egui::pos2(content.left(), y),
-                        egui::pos2(content.right(), y + 1.0),
-                    ),
-                    Some(Align::Center),
-                );
-            }
-            // Room for the last line to rise to where a sung line sits, only
-            // as far as the line being sung still has to rise.
-            ui.add_space(end_room(
-                ui.clip_rect().height(),
-                lyrics.synced,
-                sung_height,
-                content_below_sung_line(sung_center, last_bottom, line_gap),
-            ));
-        },
-    );
-    crate::autoscroll::lyrics(ui, scroll.id);
-    // Scrolling by hand means the reader wants to look elsewhere; the
-    // Follow button in the header picks the song back up.
-    if ui.rect_contains_pointer(scroll.inner_rect)
-        && ui.input(|input| input.smooth_scroll_delta.y != 0.0)
-    {
-        app.lyrics_following = false;
-    }
-    if now.playing && lyrics.synced {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(LYRIC_FRAME_MS));
-    }
-    app.lyrics_line_shown = Some(target);
 }
 
 pub fn fullscreen(app: &mut App, ui: &mut egui::Ui) {
@@ -1715,16 +1279,13 @@ fn fullscreen_header(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(14.0);
         tools_row(app, ui, &palette, true);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::icon_button(
-                ui,
-                Icon::Shrink,
-                18.0,
-                palette.text,
-                palette.text,
-                &gettext(app.locale, "Leave full screen (Esc)"),
-            )
-            .clicked()
-            {
+            let in_os_fullscreen = app.lyrics_fullscreen.is_some();
+            let (icon, tip) = if in_os_fullscreen {
+                (Icon::Shrink, gettext(app.locale, "Leave full screen (Esc)"))
+            } else {
+                (Icon::X, gettext(app.locale, "Close lyrics"))
+            };
+            if theme::icon_button(ui, icon, 18.0, palette.text, palette.text, &tip).clicked() {
                 app.actions.push(Action::SetLyricsFullscreen(false));
             }
             share_card_button(app, ui);
@@ -1881,10 +1442,12 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
     // A moving picture asks more of the quiet lines than a still one.
     let quiet = palette.text.gamma_multiply(0.42);
     ui.spacing_mut().scroll.fade.strength = 0.0;
-    egui::ScrollArea::vertical()
-        .id_salt(("fullscreen-lyrics-scroll", &now.uri))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
+    let output = crate::autoscroll::show(
+        ui,
+        ("fullscreen-lyrics-scroll", &now.uri),
+        egui::ScrollArea::vertical().auto_shrink([false, false]),
+        egui::Vec2b::new(false, true),
+        |ui| {
             // Before the first line there is nothing to highlight, so the
             // panel sits at the top rather than wherever it was left.
             if follow && lyrics.synced && target.is_none() {
@@ -2060,7 +1623,9 @@ fn fullscreen_contents(app: &mut App, ui: &mut egui::Ui) {
                 sung_height,
                 content_below_sung_line(sung_center, last_bottom, line_gap),
             ));
-        });
+        },
+    );
+    crate::autoscroll::lyrics(ui, output.id);
     // Scrolling by hand means the reader wants to look elsewhere; the
     // Follow button in the header picks the song back up.
     if manual_scroll && app.lyrics_following {
@@ -2607,7 +2172,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| super::side_panel(app, ui),
+                |ui| super::fullscreen_header(app, ui),
             );
             output.textures_delta.clear();
             output

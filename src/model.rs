@@ -922,8 +922,12 @@ pub struct SearchState {
     pub results: Loadable<Arc<SearchResults>>,
     pub results_serial: u64,
     pub playlists: Option<(u64, crate::api::models::Page<Playlist>)>,
+    /// Songs found on other music services, before Spotify's matches are
+    /// subtracted. Kept apart so later Spotify pages can hide more of them.
+    pub external: Loadable<Vec<crate::catalog::ExternalTrack>>,
     pub catalogue_pending: bool,
     pub playlists_pending: bool,
+    pub external_pending: bool,
     /// The kind and offset of a further page of results being loaded.
     pub more: Option<(&'static str, u32)>,
     pub error: Option<String>,
@@ -1354,8 +1358,6 @@ pub enum Dialog {
     Shortcuts,
     /// Change the keys each system-wide shortcut uses.
     GlobalShortcuts,
-    /// The signed-in account is not Premium, so nothing will play.
-    PremiumNeeded,
     /// Edit the local tags of one Listen Later entry.
     ListenLaterTags {
         uri: String,
@@ -1794,6 +1796,10 @@ pub enum Action {
     /// `None`) while the system is in this appearance.
     SetPairTheme(fastframe_theme::Base, Option<String>),
     ReloadThemes,
+    /// Import palette files from any installed Spicetify themes.
+    ImportSpicetifyThemes,
+    /// Install the bundled ad blocker into Spicetify and apply it.
+    InstallSpicetifyAdblock,
     SetLibraryByYou(bool),
     SetLibrarySort {
         shelf: crate::settings::LibraryShelf,
@@ -1825,52 +1831,20 @@ pub enum Action {
     ClearAudioCache,
     /// Clear cached LRCLIB and Spotify lyrics files.
     ClearLyricsCache,
-    /// Clear cached skin preview pictures.
-    ClearSkinPreviews,
     /// Clear local play history.
     ClearPlayHistory,
-    /// Open or close the Winamp window.
-    ToggleWinampWindow,
-    /// The pointer or a key on a view of a Windows Media Player skin.
-    WmpInput {
-        view: u32,
-        input: crate::skin::wmp::runtime::Input,
-        modifiers: crate::skin::wmp::runtime::Modifiers,
-    },
-    /// Select a skin, or the built-in skin for `None`.
-    SetSkin(Option<String>),
-    /// Install and select a skin file.
-    InstallSkin(std::path::PathBuf),
-    /// Screen pixels per skin pixel in the Winamp window.
-    SetSkinScale(u8),
-    ToggleWinampOnTop,
-    SetWinampTaskbar(bool),
     /// Windows: draw fastify++'s own title bar instead of the standard one.
     SetCustomTitlebar(bool),
-    OpenSkinsFolder,
     /// Pick the folder a playlist's local files play from.
     ChooseLocalFilesFolder,
     /// Stop playing local files.
     ForgetLocalFilesFolder,
     OpenLocalFilesFolder,
-    /// Pick a different skin each time the mini player opens.
-    SetRandomSkin(bool),
-    /// Cycle bars, scope, and off.
-    CycleVisualiser,
-    /// A click on the player bar's empty space: spectrum, waveform, off.
-    /// Set the visualizer mode directly.
-    SetVisualiser(crate::settings::VisMode),
-    /// Open or close the playlist window under the mini player.
-    ToggleWinampPlaylist,
-    /// The playlist window's height, in skin pixels.
-    SetPlaylistHeight(u32),
-    /// Open or close the equalizer window under the mini player.
-    ToggleWinampEq,
     /// Switch the equalizer's effect on the sound on or off.
     ToggleEq,
     SetEqBand(usize, f32),
     SetEqPreamp(f32),
-    /// One of Winamp's presets, by its place in the list.
+    /// One of the built-in equalizer presets, by its place in the list.
     ApplyEqPreset(usize),
     /// A preset saved here, by name: its preamp and bands.
     ApplyUserEqPreset(String),
@@ -1882,15 +1856,9 @@ pub enum Action {
     /// The balance, -1 all left to 1 all right.
     SetBalance(f32),
     ToggleMono,
-    /// Roll the playlist window up to its title bar, or down again.
-    ToggleWinampPlaylistShade,
-    /// Roll the equalizer window up to its title bar, or down again.
-    ToggleWinampEqShade,
     /// Close the window the way its close button does: into the tray when
     /// that is on, out of the app otherwise.
     CloseWindow,
-    /// Roll the main window up to its title bar, or down again.
-    ToggleWinampShade,
     /// Start or replace the sleep timer for this many minutes.
     StartSleepTimer(u32),
     /// Cancel the sleep timer, restoring the local volume if it was fading.

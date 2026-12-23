@@ -16,7 +16,9 @@ project.
 
 Some boundaries come from Spotify or from upstream libraries:
 
-- Local playback requires Spotify Premium because librespot requires it.
+- fastify++ has no Premium paywall or prompt. Local playback availability is
+  decided by Spotify for the account and platform; when it is unavailable,
+  browsing, search, library management and Spotify Connect remain usable.
 - Spotify Lossless is not available through librespot. The optional Soloist
   integration uses Spotify's own player. Proposals that depend on bypassing
   Spotify's DRM are out of scope.
@@ -104,11 +106,13 @@ dark. It does not take alternative themes.
 The player bar's buttons stay. Buttons that do not fit hide when the window is
 narrow, so there are no settings to hide individual buttons.
 
-### Mini player skins
+### Mini player and sound modes
 
-Skins live in one Mini player section of Settings, where the skin is a Winamp
-skin or, once supported, another kind. Another kind of skin does not get a
-section of its own.
+The mini player and its Winamp/Windows Media Player skin subsystem are
+removed. Themes are JSON palettes in the themes folder, and Settings can
+import Spicetify `color.ini` palettes into that folder. Sound modes live in
+Settings beside the equalizer: 83 built-in presets in seven named groups, plus
+your own saved presets.
 
 ### Local files
 
@@ -185,7 +189,7 @@ after). Only images the project itself uses, such as a figure a documentation
 page shows or an icon the app draws, belong in the repository.
 
 The `screenshots` check fails when a pull request changes interface code
-(`src/ui/`, the theme, the skins, the window) and neither its description nor
+(`src/ui/`, the theme, the window) and neither its description nor
 its author's comments hold an image or a recording. Attach the captures and
 re-run it. When such a change shows nothing new, such as a crash fix, the
 maintainer adds the `no-visual-change` label instead.

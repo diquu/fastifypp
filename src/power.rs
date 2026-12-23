@@ -36,8 +36,8 @@ pub fn budget(conditions: Conditions, window_shown: bool, focused: bool) -> Budg
     }
 }
 
-/// The frame rate of the main window's visualizers (the player bar's and
-/// the mini player's) within `budget`, from the user's `fps` (0 is uncapped,
+/// The frame rate of the main window's visualizers within `budget`, from
+/// the user's `fps` (0 is uncapped,
 /// the display's own rate): as chosen in focus, half of it out of focus or
 /// while saving energy, and at most 30 while saving energy. `None` while
 /// nobody can see the window: no frames. Uncapped halves to 30, the half
@@ -68,7 +68,7 @@ pub fn playback_needs_activity(local: &LocalState) -> bool {
 mod tests {
     use super::*;
 
-    /// The player bar and mini player visualizers keep the rate chosen in
+    /// The player bar visualizers keep the rate chosen in
     /// focus, halve it out of focus, draw at most 30 saving energy, and
     /// none while nobody can see them.
     #[test]

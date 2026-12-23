@@ -70,6 +70,28 @@ impl fastframe_i18n::Locale for Locale {
 }
 
 impl Locale {
+    fn from_index(value: u8) -> Self {
+        match value {
+            1 => Self::German,
+            2 => Self::Spanish,
+            3 => Self::Dutch,
+            4 => Self::PortugueseBrazil,
+            5 => Self::PortuguesePortugal,
+            6 => Self::French,
+            7 => Self::Swedish,
+            8 => Self::Polish,
+            9 => Self::Russian,
+            10 => Self::Italian,
+            11 => Self::Japanese,
+            12 => Self::Korean,
+            13 => Self::ChineseSimplified,
+            14 => Self::ChineseTraditional,
+            15 => Self::Turkish,
+            16 => Self::Ukrainian,
+            _ => Self::English,
+        }
+    }
+
     /// The tag this locale is named by on the command line and in
     /// `settings.json`. [`Self::from_tag`] reads each one back.
     pub fn tag(self) -> &'static str {
@@ -260,9 +282,49 @@ pub const LOCALES: &[Locale] = &[
     Locale::ChineseTraditional,
 ];
 
+/// A locale shared between the interface and background workers. The backend
+/// reads it when it builds a message for the interface, so a language change
+/// applies to errors raised after it without restarting the worker.
+#[derive(Clone, Debug)]
+pub struct SharedLocale(std::sync::Arc<std::sync::atomic::AtomicU8>);
+
+impl SharedLocale {
+    pub fn new(locale: Locale) -> Self {
+        Self(std::sync::Arc::new(std::sync::atomic::AtomicU8::new(
+            locale as u8,
+        )))
+    }
+
+    pub fn get(&self) -> Locale {
+        Locale::from_index(self.0.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    pub fn set(&self, locale: Locale) {
+        self.0
+            .store(locale as u8, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl Default for SharedLocale {
+    fn default() -> Self {
+        Self::new(Locale::default())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shared_locale_can_be_changed_from_another_thread() {
+        let shared = SharedLocale::new(Locale::Spanish);
+        assert_eq!(shared.get(), Locale::Spanish);
+        let other = shared.clone();
+        std::thread::spawn(move || other.set(Locale::Japanese))
+            .join()
+            .unwrap();
+        assert_eq!(shared.get(), Locale::Japanese);
+    }
 
     #[test]
     fn missing_messages_use_the_english_source() {

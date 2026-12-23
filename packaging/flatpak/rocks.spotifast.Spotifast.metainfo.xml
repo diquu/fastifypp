@@ -17,8 +17,9 @@
     <p>
       Browse your library, search Spotify, edit playlists, manage the queue,
       and view lyrics. It also has keyboard shortcuts, media-key support,
-      background playback, and a mini player for classic Winamp skins.
-      Playback needs Spotify Premium.
+      background playback, an equalizer with 83 sound modes, full-window
+      karaoke lyrics, and Spicetify palette imports. No Premium prompts,
+      telemetry, or hosted service.
     </p>
   </description>
   <launchable type="desktop-id">rocks.spotifast.Spotifast.desktop</launchable>
@@ -30,10 +31,6 @@
     <screenshot type="default">
       <caption>A playlist, with the queue open and a track playing on a remote speaker</caption>
       <image>https://raw.githubusercontent.com/crmne/spotifast/main/docs/screenshot.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>The mini player wearing the built-in Winamp skin</caption>
-      <image>https://raw.githubusercontent.com/crmne/spotifast/main/docs/assets/images/winamp.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -50,6 +47,9 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="0.1.4" date="2026-12-23">
+      <url>https://github.com/diquu/fastifypp/releases/tag/v0.1.4</url>
+    </release>
     <release version="0.1.3" date="2026-12-20">
       <url>https://github.com/diquu/fastifypp/releases/tag/v0.1.3</url>
     </release>

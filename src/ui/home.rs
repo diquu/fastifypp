@@ -84,6 +84,7 @@ const TILES: usize = 8;
 /// playlists in the Library fill the rest.
 fn quick_access_tiles(app: &App) -> Vec<Tile> {
     let tile_art = app.art_px(TILE_HEIGHT);
+    let shows_dj = app.plays_dj();
     let collection = app
         .user
         .as_ref()
@@ -119,9 +120,10 @@ fn quick_access_tiles(app: &App) -> Vec<Tile> {
         let context = play.context.as_ref().map(|context| context.uri.as_str());
         let tile = match context.map(|uri| (uri, uri.rsplit(':').next().unwrap_or(""))) {
             Some((uri, _)) if uri.ends_with(":collection") => Some(liked_tile()),
-            Some((uri, id)) if uri.starts_with("spotify:playlist:") => {
-                app.known_playlist(id).map(playlist_tile)
-            }
+            Some((uri, id)) if uri.starts_with("spotify:playlist:") => app
+                .known_playlist(id)
+                .filter(|playlist| shows_dj || !crate::made_for_you::is_dj_context(&playlist.uri))
+                .map(playlist_tile),
             Some((uri, id)) if uri.starts_with("spotify:album:") => app
                 .known_album(id)
                 .or(track.album.as_ref().filter(|album| album.id == id))
@@ -177,7 +179,13 @@ fn quick_access_tiles(app: &App) -> Vec<Tile> {
             tiles.push(tile);
         }
     }
-    let library = app.library.playlists.get().into_iter().flatten();
+    let library = app
+        .library
+        .playlists
+        .get()
+        .into_iter()
+        .flatten()
+        .filter(|playlist| shows_dj || !crate::made_for_you::is_dj_context(&playlist.uri));
     for tile in std::iter::once(liked_tile()).chain(library.map(playlist_tile)) {
         if tiles.len() == TILES {
             break;
@@ -331,8 +339,17 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
 /// Renders session Home cards or approximate fallback cards in the same shelf.
 fn made_for_you(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
+    let dj = app.plays_dj();
     let (playlists, loading, failure) = match &app.home.made_for_you {
-        Loadable::Loaded(playlists) => (playlists.clone(), false, None),
+        Loadable::Loaded(playlists) => (
+            playlists
+                .iter()
+                .filter(|playlist| dj || !crate::made_for_you::is_dj_context(&playlist.uri))
+                .cloned()
+                .collect::<Vec<_>>(),
+            false,
+            None,
+        ),
         Loadable::Loading | Loadable::NotLoaded => (Vec::new(), true, None),
         Loadable::Failed(error) => (Vec::new(), false, Some(error.clone())),
     };
@@ -475,7 +492,9 @@ fn playlist_cards(app: &mut App, ui: &mut egui::Ui, menu: &str, playlists: &[Pla
             &subtitle,
             widgets::CardCover::square(playing_here),
         );
-        if card.play {
+        // DJ has no song list to open; choosing its card plays it.
+        let dj = crate::made_for_you::is_dj_context(&playlist.uri);
+        if card.play || (dj && card.clicked) {
             if context_here {
                 app.actions.push(Action::TogglePlay);
             } else {
@@ -486,7 +505,7 @@ fn playlist_cards(app: &mut App, ui: &mut egui::Ui, menu: &str, playlists: &[Pla
                 });
             }
         }
-        if card.clicked {
+        if card.clicked && !dj {
             app.actions
                 .push(Action::Open(Page::Playlist(playlist.id.clone())));
         }

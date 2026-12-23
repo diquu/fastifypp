@@ -64,7 +64,8 @@ Spotify's own player on this computer. [Soloist setup](/soloist/#setup) guides
 you through getting a personal Soloist key and pairing once in Spotify. It
 uses Spotify's playback implementation, so it may avoid the refused-key
 problem with the built-in player. This does not fix Spotify's key refusals
-for librespot. Spotify Premium and a supported platform are required.
+for librespot. A supported platform and an account Spotify allows to play
+locally are required; fastify++ itself never prompts for Premium.
 
 You can also play the music on another Spotify device and keep using Spotifast as the
 remote. **Play on another device** in the banner opens the device picker, the
@@ -135,8 +136,7 @@ seconds apart can appear separately.
 The banner appears only if you are still on the shared sign-in, which
 everyone signed in that way shares, so it is often busy. The fix is to register
 Spotifast, which you will need anyway once Spotify stops accepting the shared
-sign-in. It takes about two minutes, needs no code, and Spotify requires
-Premium on the account that registers. **Register Spotifast** in the banner
+sign-in. It takes about two minutes and needs no code. **Register Spotifast** in the banner
 opens the setup in Settings, and [Getting Started](/getting-started/#make-a-spotify-app)
 has the steps. Your searches, library and playback controls then use your
 own allowance.

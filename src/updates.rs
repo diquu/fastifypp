@@ -32,6 +32,32 @@ use std::sync::Mutex;
 /// The version this build is.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The first delay before an automatic check that failed is tried again.
+pub const CHECK_RETRY_BASE: std::time::Duration = std::time::Duration::from_secs(60);
+/// The longest an automatic check waits after repeated failures, so a broken
+/// network or a refused proxy still recovers within the same session.
+pub const CHECK_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// How long after a failed automatic check the next one may run. The first
+/// failure waits a minute, then the wait doubles up to an hour.
+pub fn check_retry_delay(failures: u32) -> std::time::Duration {
+    let shift = failures.saturating_sub(1).min(6);
+    CHECK_RETRY_BASE
+        .saturating_mul(1u32 << shift)
+        .min(CHECK_RETRY_MAX)
+}
+
+/// Whether a check is due, given the time since the last one and how many
+/// automatic checks failed in a row.
+pub fn check_due(elapsed: std::time::Duration, failures: u32) -> bool {
+    let interval = if failures == 0 {
+        CHECK_INTERVAL
+    } else {
+        check_retry_delay(failures)
+    };
+    elapsed >= interval
+}
+
 /// Where the release files are.
 const DOWNLOADS: &str = "https://github.com/diquu/fastifypp/releases/download";
 
@@ -464,6 +490,23 @@ mod tests {
     fn update_config_is_valid() {
         CONFIG.validate().unwrap();
         assert_eq!(CONFIG.current_version, env!("CARGO_PKG_VERSION"));
+    }
+
+    /// A failed automatic check is retried within the session, waiting longer
+    /// after each failure, while a successful check keeps the daily interval.
+    #[test]
+    fn failed_checks_retry_sooner_and_never_wait_longer_than_an_hour() {
+        use std::time::Duration;
+        assert!(!check_due(Duration::from_secs(30), 0));
+        assert!(check_due(CHECK_INTERVAL, 0));
+        assert!(!check_due(Duration::from_secs(30), 1));
+        assert!(check_due(Duration::from_secs(60), 1));
+        assert_eq!(check_retry_delay(1), Duration::from_secs(60));
+        assert_eq!(check_retry_delay(2), Duration::from_secs(120));
+        assert_eq!(check_retry_delay(3), Duration::from_secs(240));
+        assert_eq!(check_retry_delay(80), CHECK_RETRY_MAX);
+        assert!(check_due(CHECK_RETRY_MAX, 80));
+        assert!(CHECK_RETRY_MAX < CHECK_INTERVAL);
     }
 
     #[test]

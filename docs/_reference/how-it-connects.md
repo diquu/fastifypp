@@ -43,8 +43,9 @@ Spotifast uses separate credentials for Web API access and local playback:
    with "too many requests" from the first one.
 3. **Local playback** uses
    [librespot](https://github.com/librespot-org/librespot). It needs one more
-   browser approval and keeps an independent reusable credential. Spotify Premium
-   is required. While it is signed in, its session also reads the playlists
+   browser approval and keeps an independent reusable credential. fastify++
+   never asks for Premium; local playback is offered when Spotify permits it
+   for the account and platform. While it is signed in, its session also reads the playlists
    a personal app cannot: other people's, Spotify's own among them, and the
    account's own when there is no personal app. The personalized Made for you
    shelf needs this active session and a verified Web API grant, preferably
@@ -196,8 +197,25 @@ answers a null in place of each playlist it withholds from the app, such as
 its own playlists from a personal app created since November 2024. Spotifast
 drops these, so a page can show fewer playlists than its limit.
 
-Since 0.8.0, verified Premium accounts using a shared grant see a
-one-time introduction to their own app. Setup and dismissal are remembered in
+Each search also starts one concurrent, unauthenticated request to Apple
+Music's iTunes Search API, Deezer's public API, YouTube Music's public
+InnerTube search, and SoundCloud's public web API (whose short-lived public
+client id is read from the SoundCloud home page). None needs a Spotify
+session, and each has a ten-second timeout; a service that fails or times
+out is skipped while the others still answer. These results are kept
+separate from Spotify's and filtered while drawing, so later Spotify pages
+and pagination hide any newly matched songs. Comparison uses ISRC when both
+sides carry one, then normalized title and primary artist; accents,
+punctuation, and release notes such as remaster, edit, explicit, deluxe and
+feat are folded, while remix, live, acoustic and instrumental remain
+distinct. Spotify matches are dropped first, then repeats across services
+keep the earlier service in Apple Music, Deezer, YouTube Music, SoundCloud
+order. External rows open their service's page in the browser. Amazon Music
+has no unauthenticated catalogue search endpoint here, so it is offered as
+a browser search link built from the same query.
+
+Verified accounts using a shared grant see a one-time introduction to their
+own app. Setup and dismissal are remembered in
 settings. The prompt uses the existing account profile and adds no request.
 When Spotify answers a shared-app Web API request with "too
 many requests" (HTTP 429), those accounts also see a banner offering the same
@@ -283,7 +301,6 @@ song whose audio does not arrive is skipped as before.
 - Play history, appended to `history.jsonl` in the state directory as songs
   are listened to. History, Statistics, and clearing all read or work on that
   file. It is never uploaded.
-- Skin previews, in the cache directory, drawn again when cleared.
 - Liked Songs metadata, scoped to the verified account, in the cache directory.
   This behavior is available since 0.8.0.
   Cached pages less than 15 minutes old need no repeat request. Older cached
@@ -314,8 +331,11 @@ song whose audio does not arrive is skipped as before.
   policy is unchanged, so System resolves the current proxy again;
   an invalid replacement blocks requests instead of using the previous route.
   Automatic downloads are optional; a background download installs at the
-  next start unless the update button is clicked sooner. Checks and downloads
-  do not open the update window. The update button at the top right stays
+  next start unless the update button is clicked sooner. Startup checks retry
+  with exponential backoff (one minute, doubling up to an hour), and an
+  automatic download starts as soon as a newer release is detected regardless
+  of whether the check or the UI was ready first. Checks and downloads do not
+  open the update window. The update button at the top right stays
   visible while a release is available: clicking it downloads the release when
   needed, installs it as soon as the signed handoff is ready, and closes
   fastify++. A copy that cannot install itself opens the update window with

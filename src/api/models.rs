@@ -763,6 +763,21 @@ pub struct DeviceList {
     pub devices: Vec<Device>,
 }
 
+/// Spotify DJ's spoken commentary between songs. Soloist reports the
+/// commentary as an unknown item in the DJ context, with a title such as
+/// "Up next" or "Welcome", the DJ's name and cover art.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct DjNarration {
+    #[serde(default)]
+    pub uri: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub speaker: String,
+    #[serde(default)]
+    pub images: Vec<Image>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct PlaybackState {
     #[serde(default)]
@@ -782,6 +797,10 @@ pub struct PlaybackState {
     pub is_playing: bool,
     #[serde(default)]
     pub item: Option<PlayableItem>,
+    /// Spoken DJ commentary, shown while Spotify DJ talks between songs.
+    /// Boxed so playback responses keep a compact size on the event channel.
+    #[serde(default)]
+    pub dj_narration: Option<Box<DjNarration>>,
     #[serde(default)]
     pub currently_playing_type: Option<String>,
 }

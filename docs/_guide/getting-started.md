@@ -14,8 +14,8 @@ installation steps. Then open **Spotifast**.
 Spotify asks you to register Spotifast once. It no longer lets one
 registration serve everyone, so each listener makes their own and gets a
 **Client ID** to paste into Spotifast. It takes about two minutes and needs no
-code. Spotify requires Premium on the account that registers, so a Free
-account can't do this step itself. The sign-in screen shows these same steps.
+code. The sign-in screen shows these same steps. fastify++ itself has no
+Premium paywall or Premium prompt.
 
 ### Register Spotifast with Spotify {#make-a-spotify-app}
 
@@ -47,7 +47,7 @@ sees your Spotify password.
   again from Spotify's developer dashboard. Spotifast asks Spotify before
   opening the browser.
 - If it says Spotify didn't let the account use the Client ID, sign in with
-  the Spotify account that registered it, and check that it has Premium.
+  the Spotify account that registered it.
 
 Spotifast remembers your sign-in using your computer's protected storage,
 so you normally do not need to sign in each time you open the app. It keeps
@@ -63,11 +63,14 @@ Since 0.15, Spotifast leads with **Set up Soloist** after
 sign-in, including the first launch after updating. Follow the
 [Soloist setup](/soloist/) or choose **Use the built-in player** for the
 playback described below. Your choice is remembered. Soloist setup appears
-only on platforms Spotify supports and is skipped for Spotify Free accounts.
+only on platforms Spotify supports.
 
-**Playing music requires Spotify Premium.** To listen on this computer,
-open the device menu in the bottom player bar and select **Set up playback
-here**, or find the same option in Settings.
+fastify++ never asks for or displays a Premium plan. To listen on this
+computer, open the device menu in the bottom player bar and select **Set up
+playback here**, or find the same option in Settings. Local playback appears
+when Spotify permits it for the signed-in account; browsing, search, library
+management and controlling other Connect devices continue to work when it does
+not.
 
 Spotify asks you to approve playback separately from library access. Follow
 the browser prompt once; Spotifast remembers this approval too.

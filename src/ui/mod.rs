@@ -27,13 +27,11 @@ pub mod search;
 pub mod settings;
 pub mod show;
 pub mod sidebar;
-pub mod skin_cards;
 mod soloist;
 pub mod stats;
 pub mod topbar;
 mod update;
 pub mod widgets;
-pub mod winamp;
 
 use egui::{
     Align2, Color32, Context, CornerRadius, Frame, Id, Margin, Rect, Stroke, Vec2, pos2, vec2,
@@ -50,9 +48,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let ctx = &ctx;
     keys::handle(app, ctx);
-    for path in winamp::dropped_skins(ctx) {
-        app.actions.push(Action::InstallSkin(path));
-    }
     let signed_in = app.is_connected() && app.user.is_some();
     let connecting = matches!(app.auth, AuthStatus::Connecting | AuthStatus::Starting)
         || (app.is_connected() && app.user.is_none());
@@ -92,7 +87,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     glass::paint_wallpaper(app, ui, ui.max_rect());
     player_bar::show(app, ui);
-    if app.lyrics_fullscreen.is_some() {
+    if app.lyrics_fullscreen.is_some() || app.show_lyrics_panel {
         lyrics::fullscreen(app, ui);
     } else {
         if app.settings.sidebar_visible {
@@ -100,9 +95,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         }
         if app.show_queue_panel {
             queue::side_panel(app, ui);
-        }
-        if app.show_lyrics_panel {
-            lyrics::side_panel(app, ui);
         }
         if app.show_friends_panel {
             friends::side_panel(app, ui);
@@ -148,11 +140,11 @@ fn keep_room_for_panels(app: &App, ctx: &Context) {
     if crate::window::fixed_size() {
         return;
     }
-    let panels = app.lyrics_fullscreen.is_none();
+    let panels = app.lyrics_fullscreen.is_none() && !app.show_lyrics_panel;
     let width = main_min_width(
         topbar::least_width(ctx),
         panels && app.settings.sidebar_visible,
-        panels && (app.show_queue_panel || app.show_lyrics_panel || app.show_friends_panel),
+        panels && (app.show_queue_panel || app.show_friends_panel),
     )
     .round();
     let id = Id::unique("main-min-width");

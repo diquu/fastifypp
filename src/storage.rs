@@ -27,15 +27,15 @@ impl From<io::Result<u64>> for Size {
 /// starting another, so a pre-clear measurement cannot restore old sizes.
 #[derive(Default)]
 pub(crate) struct Usage {
-    pub sizes: [Size; 5],
-    pending: Option<Receiver<[Size; 5]>>,
+    pub sizes: [Size; 4],
+    pending: Option<Receiver<[Size; 4]>>,
     checked: Option<Instant>,
     invalidated: bool,
 }
 
 impl Usage {
     pub fn invalidate(&mut self) {
-        self.sizes = [Size::Checking; 5];
+        self.sizes = [Size::Checking; 4];
         self.checked = None;
         self.invalidated = true;
     }
@@ -55,7 +55,7 @@ impl Usage {
                 Err(TryRecvError::Disconnected) => {
                     self.pending = None;
                     if !self.invalidated {
-                        self.sizes = [Size::Unavailable; 5];
+                        self.sizes = [Size::Unavailable; 4];
                         self.checked = Some(Instant::now());
                     }
                 }
@@ -79,7 +79,6 @@ impl Usage {
                         measure(&dirs.art_cache_dir(), false).into(),
                         measure(&dirs.audio_cache_dir(), true).into(),
                         measure(&dirs.lyrics_cache_dir(), true).into(),
-                        measure(&dirs.skin_preview_dir(), true).into(),
                         measure(&dirs.history_file(), false).into(),
                     ];
                     let _ = send.send(sizes);
@@ -88,7 +87,7 @@ impl Usage {
                 Ok(_) => self.pending = Some(receive),
                 Err(error) => {
                     log::warn!("could not start storage measurement: {error}");
-                    self.sizes = [Size::Unavailable; 5];
+                    self.sizes = [Size::Unavailable; 4];
                     self.checked = Some(Instant::now());
                 }
             }
@@ -378,12 +377,12 @@ mod tests {
     fn invalidation_discards_an_answer_from_before_clearing() {
         let (send, receive) = mpsc::channel();
         let mut usage = Usage {
-            sizes: [Size::Bytes(100); 5],
+            sizes: [Size::Bytes(100); 4],
             pending: Some(receive),
             ..Usage::default()
         };
         usage.invalidate();
-        send.send([Size::Bytes(100); 5]).unwrap();
+        send.send([Size::Bytes(100); 4]).unwrap();
         let dir = TestDir::new();
         let dirs = AppDirs {
             config: dir.path().join("config"),
@@ -391,7 +390,7 @@ mod tests {
             cache: dir.path().join("cache"),
         };
         usage.update(&dirs, &egui::Context::default());
-        assert_eq!(usage.sizes, [Size::Checking; 5]);
+        assert_eq!(usage.sizes, [Size::Checking; 4]);
         assert!(usage.pending.is_some());
     }
 

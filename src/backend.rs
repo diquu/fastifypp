@@ -23,6 +23,7 @@ use crate::credentials::{
     Store as CredentialStore,
 };
 use crate::http::Http;
+use crate::i18n::{Locale, SharedLocale, gettext};
 use crate::images::ArtLoader;
 use crate::model::{PlaylistCache, TopPeriod};
 use crate::paths::AppDirs;
@@ -34,7 +35,6 @@ use crate::settings::ProxyConfig;
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-const PREMIUM_NEEDED: &str = "Local playback needs Spotify Premium.";
 const ALBUM_TYPE_TIMEOUT: Duration = Duration::from_secs(30);
 // Leave time for access-point retries plus resolver and authentication work.
 const ENGINE_CONNECT_TIMEOUT: Duration = Duration::from_secs(75);
@@ -376,6 +376,12 @@ pub enum ApiRequest {
         query: String,
         serial: u64,
     },
+    /// Songs on other music services for the Search page. Needs no Spotify
+    /// sign-in and is cancelled with the search that asked for it.
+    ExternalSearch {
+        query: String,
+        serial: u64,
+    },
     /// The next page of one kind of result (`kind` as the search request's
     /// `type` names it), for a search page filtered to that kind.
     SearchMore {
@@ -679,6 +685,11 @@ pub enum ApiResponse {
         serial: u64,
         result: ApiResult<SearchResults>,
     },
+    ExternalSearch {
+        query: String,
+        serial: u64,
+        result: Result<Vec<crate::catalog::ExternalTrack>, String>,
+    },
     /// The URI of the best match for a [`ApiRequest::PlaySearch`], or `None`
     /// when nothing matched.
     PlaySearch {
@@ -825,6 +836,9 @@ pub enum Command {
         update: crate::soloist::Update,
     },
     OpenThemesFolder,
+    /// Install the bundled ad blocker into the local Spicetify config and
+    /// apply it, off the UI thread.
+    InstallSpicetifyAdblock,
     /// Read or change the login registration, off the UI thread: it reads
     /// and writes a file, the registry or D-Bus, and the Flatpak portal may
     /// ask the person first.
@@ -949,7 +963,7 @@ pub enum Command {
     EngineConnected {
         session_generation: u64,
         engine: Box<Option<Engine>>,
-        error: Option<String>,
+        error: Option<EngineConnectError>,
         lease: CredentialLease,
         attempt: u64,
     },
@@ -1123,6 +1137,9 @@ pub struct LyricsRequest {
 
 pub enum Event {
     Soloist(crate::soloist::Update),
+    /// The Spicetify ad blocker finished installing, and whether applying
+    /// it succeeded, or why installing failed.
+    SpicetifyAdblock(Result<crate::spicetify_adblock::Installed, String>),
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The folder picked in the local files dialog; `None` when cancelled.
     LocalFilesFolderChosen(Option<std::path::PathBuf>),
@@ -1341,6 +1358,7 @@ pub use fastframe_shell::Waker;
 /// The interface's handle to the runtime.
 pub struct Backend {
     pub soloist_output_volume: crate::soloist::OutputVolume,
+    locale: SharedLocale,
     commands: mpsc::UnboundedSender<Command>,
     events: std::sync::mpsc::Receiver<Event>,
     art: ArtLoader,
@@ -1389,11 +1407,15 @@ impl Backend {
         dirs: AppDirs,
         engine_config: EngineConfig,
         web_client_id: Option<String>,
+        locale: Locale,
         waker: Waker,
         restore_sign_in: bool,
     ) -> Self {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
         let (event_tx, event_rx) = std::sync::mpsc::channel();
+        let locale = SharedLocale::new(locale);
+        let worker_locale = locale.clone();
+        let error_locale = locale.clone();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("spotifast-runtime")
@@ -1401,12 +1423,13 @@ impl Backend {
             .build()
             .expect("unable to start the async runtime");
         let http = if restore_sign_in {
-            Http::unavailable("Restoring proxy settings".into())
+            Http::unavailable(gettext(error_locale.get(), "Restoring proxy settings").into_owned())
         } else {
             Http::from_proxy(&engine_config.proxy).unwrap_or_else(|error| {
-                let _ = event_tx.send(Event::Error(format!(
-                    "Network configuration failed: {error}"
-                )));
+                let _ = event_tx.send(Event::Error(
+                    gettext(error_locale.get(), "Network configuration failed: {error}")
+                        .replace("{error}", &error),
+                ));
                 Http::unavailable(error)
             })
         };
@@ -1432,6 +1455,7 @@ impl Backend {
                         event_tx,
                         worker_commands,
                         waker,
+                        worker_locale,
                     );
                     worker.soloist_output_volume = worker_output_volume;
                     if restore_sign_in {
@@ -1446,6 +1470,7 @@ impl Backend {
 
         Self {
             soloist_output_volume,
+            locale,
             commands: command_tx,
             events: event_rx,
             art,
@@ -1492,6 +1517,11 @@ impl Backend {
     /// Live network activity, for the interface's busy indicator.
     pub fn activity(&self) -> &NetActivity {
         &self.activity
+    }
+
+    /// Follow the interface language for messages the backend builds.
+    pub fn set_locale(&self, locale: Locale) {
+        self.locale.set(locale);
     }
 
     /// Stops Spotify-bound commands from leaving the process; artwork and
@@ -2064,6 +2094,7 @@ impl PlaylistHeaderLookup {
 }
 
 struct Worker {
+    locale: SharedLocale,
     soloist_output_volume: crate::soloist::OutputVolume,
     soloist: Option<crate::soloist::Handle>,
     soloist_generation: u64,
@@ -2203,8 +2234,10 @@ impl Worker {
         events: std::sync::mpsc::Sender<Event>,
         commands: mpsc::UnboundedSender<Command>,
         waker: Waker,
+        locale: SharedLocale,
     ) -> Self {
         Self {
+            locale,
             soloist_output_volume: crate::soloist::OutputVolume::default(),
             soloist: None,
             soloist_generation: 0,
@@ -2391,9 +2424,10 @@ impl Worker {
                 self.http.block(error.clone());
                 config = ProxyConfig::Invalid(error.clone());
                 self.engine_config.proxy = config.clone();
-                self.emit(Event::Error(format!(
-                    "Network configuration failed: {error}"
-                )));
+                self.emit(Event::Error(
+                    gettext(self.locale.get(), "Network configuration failed: {error}")
+                        .replace("{error}", &error),
+                ));
             }
             self.emit(Event::ProxyRestored { config, password });
         }
@@ -2532,15 +2566,30 @@ impl Worker {
                     let directory = self.dirs.config.join("themes");
                     let events = self.events.clone();
                     let waker = self.waker.clone();
+                    let locale = self.locale.clone();
                     tokio::task::spawn_blocking(move || {
                         if let Err(error) = std::fs::create_dir_all(&directory)
                             .and_then(|()| crate::opener::open(&directory))
                         {
-                            let _ = events.send(Event::Error(format!(
-                                "Couldn't open the themes folder: {error}"
-                            )));
+                            let message =
+                                gettext(locale.get(), "Couldn't open the themes folder: {error}")
+                                    .replace("{error}", &error.to_string());
+                            let _ = events.send(Event::Error(message));
                             waker.wake();
                         }
+                    });
+                }
+                Command::InstallSpicetifyAdblock => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    let locale = self.locale.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let result = crate::spicetify_adblock::install_installed(locale.get());
+                        if let Err(error) = &result {
+                            log::warn!("could not install the Spicetify ad blocker: {error}");
+                        }
+                        let _ = events.send(Event::SpicetifyAdblock(result));
+                        waker.wake();
                     });
                 }
                 Command::ProxyRestored { lease, result } => self.on_proxy_restored(lease, result),
@@ -2558,16 +2607,17 @@ impl Worker {
                     let art = self.art.clone();
                     let events = self.events.clone();
                     let waker = self.waker.clone();
+                    let locale = self.locale.clone();
                     let mut session = self.session.subscribe();
                     tokio::spawn(async move {
                         let result = tokio::select! {
                             _ = session.changed() => return,
                             result = async {
                                 let url = crate::api::models::pick_image(&images, u32::MAX)
-                                    .ok_or_else(|| "No playlist artwork yet.".to_string())?;
+                                    .ok_or_else(|| gettext(locale.get(), "No playlist artwork yet.").into_owned())?;
                                 let bytes = art.fetch(url).await?;
                                 tokio::task::spawn_blocking(move || cover.matches_remote(&bytes))
-                                    .await.map_err(|_| "Couldn't check playlist artwork.".to_string())?
+                                    .await.map_err(|_| gettext(locale.get(), "Couldn't check playlist artwork.").into_owned())?
                             } => result,
                         };
                         let _ = events.send(Event::PlaylistCoverChecked {
@@ -2612,6 +2662,7 @@ impl Worker {
                 } => {
                     let events = self.events.clone();
                     let waker = self.waker.clone();
+                    let locale = self.locale.clone();
                     tokio::spawn(async move {
                         let selected = selected.await;
                         let result = match selected {
@@ -2621,7 +2672,11 @@ impl Worker {
                             })
                             .await
                             .unwrap_or_else(|_| {
-                                Err("Couldn't prepare that image. Try another file.".into())
+                                Err(gettext(
+                                    locale.get(),
+                                    "Couldn't prepare that image. Try another file.",
+                                )
+                                .into_owned())
                             }),
                         };
                         let _ = events.send(Event::PlaylistCoverChosen {
@@ -2640,6 +2695,7 @@ impl Worker {
                     let art = self.art.clone();
                     let events = self.events.clone();
                     let waker = self.waker.clone();
+                    let locale = self.locale.clone();
                     tokio::spawn(async move {
                         let bytes = match art_url {
                             Some(url) => art.fetch(&url).await.ok(),
@@ -2649,7 +2705,9 @@ impl Worker {
                             crate::share_card::render(&card, bytes.as_deref())
                         })
                         .await
-                        .unwrap_or_else(|_| Err("Couldn't make the lyric card.".to_string()));
+                        .unwrap_or_else(|_| {
+                            Err(gettext(locale.get(), "Couldn't make the lyric card.").into_owned())
+                        });
                         let _ = events.send(Event::LyricCardRendered { request, result });
                         waker.wake();
                     });
@@ -2657,6 +2715,7 @@ impl Worker {
                 Command::SaveLyricCard { png, selected } => {
                     let events = self.events.clone();
                     let waker = self.waker.clone();
+                    let locale = self.locale.clone();
                     tokio::spawn(async move {
                         let result = match selected.await {
                             None => Ok(None),
@@ -2669,7 +2728,8 @@ impl Worker {
                                 })
                                 .await
                                 .unwrap_or_else(|_| {
-                                    Err("Couldn't save the lyric card.".to_string())
+                                    Err(gettext(locale.get(), "Couldn't save the lyric card.")
+                                        .into_owned())
                                 })
                             }
                         };
@@ -2703,7 +2763,8 @@ impl Worker {
                     self.stop_soloist().await;
                     self.sign_out();
                     if crate::soloist::forget(&self.dirs).await.is_err() {
-                        self.emit(Event::Error("Could not remove Soloist pairing data. Check the application state directory's permissions.".into()));
+                        let message = gettext(self.locale.get(), "Could not remove Soloist pairing data. Check the application state directory's permissions.").into_owned();
+                        self.emit(Event::Error(message));
                     }
                     // The account caches go in command order, so nothing a
                     // sign-in after this stores goes with them. This loop
@@ -2747,7 +2808,9 @@ impl Worker {
                                 && engine.keep_player().toggle() => {}
                         Some(engine) => {
                             if let Err(error) = engine.command(command) {
-                                self.emit(Event::Error(format!("Playback error: {error}")));
+                                let message = gettext(self.locale.get(), "Playback error: {error}")
+                                    .replace("{error}", &error.to_string());
+                                self.emit(Event::Error(message));
                             }
                         }
                         // While the session reconnects, the song it left
@@ -2760,7 +2823,11 @@ impl Worker {
                                 self.stop_kept_player();
                             }
                             self.emit(Event::Error(
-                                "Local playback isn't set up on this computer yet".into(),
+                                gettext(
+                                    self.locale.get(),
+                                    "Local playback isn't set up on this computer yet.",
+                                )
+                                .into_owned(),
                             ))
                         }
                     }
@@ -3338,15 +3405,16 @@ impl Worker {
             return;
         }
         self.restore_pending[slot.index()] = false;
+        let locale = self.locale.get();
         let grant = match result {
             Ok(loaded) => {
                 if let Some(error) = loaded.warning {
-                    self.emit(Event::Error(error.to_string()));
+                    self.emit(Event::Error(error.localized(locale)));
                 }
                 loaded.grant
             }
             Err(error) => {
-                self.emit(Event::Error(error.to_string()));
+                self.emit(Event::Error(error.localized(locale)));
                 None
             }
         };
@@ -3375,12 +3443,15 @@ impl Worker {
                         // in Settings while a shared grant keeps the app
                         // signed in (#634).
                         let message = if source == ApiSource::Shared {
-                            "Spotify permissions changed. Sign in with your Client ID."
+                            gettext(
+                                self.locale.get(),
+                                "Spotify permissions changed. Sign in with your Client ID.",
+                            )
+                            .into_owned()
                         } else {
-                            "Spotify permissions changed for your Client ID. Authorize it \
-                             again, with Sign in or in Settings, under Account."
+                            gettext(self.locale.get(), "Spotify permissions changed for your Client ID. Authorize it again, with Sign in or in Settings, under Account.").into_owned()
                         };
-                        self.emit(Event::Error(message.into()));
+                        self.emit(Event::Error(message));
                     }
                 }
             }
@@ -3410,9 +3481,10 @@ impl Worker {
     ) -> Arc<dyn Fn(crate::credentials::Error) + Send + Sync> {
         let events = self.events.clone();
         let waker = self.waker.clone();
+        let locale = self.locale.clone();
         Arc::new(move |error| {
             if lease.current() && error != crate::credentials::Error::Stale {
-                let _ = events.send(Event::Error(error.to_string()));
+                let _ = events.send(Event::Error(error.localized(locale.get())));
                 waker.wake();
             }
         })
@@ -3426,6 +3498,7 @@ impl Worker {
             lease.clone(),
             source,
             self.storage_notice(lease.clone()),
+            self.locale.clone(),
         );
         self.web_tokens[web_slot(source).index()] = Some(tokens.clone());
         self.api
@@ -3481,7 +3554,7 @@ impl Worker {
     fn forget_web_grant(&mut self, source: ApiSource) {
         let slot = web_slot(source);
         if let Err(error) = self.credentials.revoke(slot) {
-            self.emit(Event::Error(error.to_string()));
+            self.emit(Event::Error(error.localized(self.locale.get())));
         }
         self.delete_stored_grant(slot);
         self.web_tokens[slot.index()] = None;
@@ -3499,9 +3572,16 @@ impl Worker {
         if source == ApiSource::Shared {
             self.emit(Event::SharedGrant(false));
         }
+        let error_text = error.localized(self.locale.get());
         let message = match source {
-            ApiSource::Shared => format!("Shared Spotify sign-in failed: {error}"),
-            ApiSource::Personal => format!("Client ID authorization failed: {error}"),
+            ApiSource::Shared => {
+                gettext(self.locale.get(), "Shared Spotify sign-in failed: {error}")
+                    .replace("{error}", &error_text)
+            }
+            ApiSource::Personal => {
+                gettext(self.locale.get(), "Client ID authorization failed: {error}")
+                    .replace("{error}", &error_text)
+            }
         };
         let other_ready = match source {
             ApiSource::Shared => self.api.personal_ready(),
@@ -3544,11 +3624,12 @@ impl Worker {
         }
         if let Err(error) = self.api.install(source, AccountId::new(user.id.clone())) {
             self.api.clear(source);
+            let message = error.localized(self.locale.get());
             if source == ApiSource::Shared {
                 self.signed_in = false;
-                self.emit(Event::Auth(AuthStatus::Failed(error.to_string())));
+                self.emit(Event::Auth(AuthStatus::Failed(message.clone())));
             }
-            self.emit(Event::Error(error.to_string()));
+            self.emit(Event::Error(message));
             self.finish_authorization(source);
             return;
         }
@@ -3639,7 +3720,10 @@ impl Worker {
         let http = match self.http.client() {
             Ok(http) => http,
             Err(error) => {
-                self.emit(Event::Error(error));
+                self.emit(Event::Error(
+                    gettext(self.locale.get(), "Network configuration failed: {error}")
+                        .replace("{error}", &error),
+                ));
                 return;
             }
         };
@@ -3656,14 +3740,15 @@ impl Worker {
         let Some(client_id) = self.web_client_id.as_deref() else {
             return;
         };
-        let grant = match crate::auth::Grant::personal_web_api(client_id) {
+        let locale = self.locale.get();
+        let grant = match crate::auth::Grant::personal_web_api(client_id, locale) {
             Ok(grant) => grant,
             Err(error) => {
                 self.emit(Event::Error(error.to_string()));
                 return;
             }
         };
-        let listener = match crate::auth::listen_for_redirect(grant.redirect_port) {
+        let listener = match crate::auth::listen_for_redirect(grant.redirect_port, locale) {
             Ok(listener) => listener,
             Err(error) => {
                 if primary {
@@ -3693,6 +3778,7 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         let commands = self.commands.clone();
+        let locale = self.locale.clone();
         tokio::spawn(async move {
             // A Client ID Spotify never issued would stop on Spotify's page
             // in the browser, which never tells the app. Ask first.
@@ -3702,9 +3788,11 @@ impl Worker {
                         Event::Auth(AuthStatus::Refused(SignInProblem::UnknownClient))
                     } else {
                         Event::Error(
-                            "Spotify doesn't know this Client ID. Copy it again from \
-                             Spotify's developer dashboard."
-                                .into(),
+                            gettext(
+                                locale.get(),
+                                "Spotify doesn't know this Client ID. Copy it again from Spotify's developer dashboard.",
+                            )
+                            .into_owned(),
                         )
                     });
                     waker.wake();
@@ -3720,11 +3808,22 @@ impl Worker {
                 });
             }
             let result = async {
-                let code = crate::auth::wait_for_code_on_listener(listener, &flow.state, cancel_rx)
-                    .await?;
+                let code = crate::auth::wait_for_code_on_listener(
+                    listener,
+                    &flow.state,
+                    cancel_rx,
+                    locale.get(),
+                )
+                .await?;
                 let response =
-                    crate::auth::exchange_code(&http, &grant, &code, &flow.verifier).await?;
-                crate::auth::StoredToken::from_response(&grant.client_id, response, None)
+                    crate::auth::exchange_code(&http, &grant, &code, &flow.verifier, locale.get())
+                        .await?;
+                crate::auth::StoredToken::from_response(
+                    &grant.client_id,
+                    response,
+                    None,
+                    locale.get(),
+                )
             }
             .await;
             match result {
@@ -3741,8 +3840,14 @@ impl Worker {
                         let _ = events.send(Event::Auth(AuthStatus::SignedOut));
                     }
                     let message = error.to_string();
-                    if lease.current() && !message.contains("cancelled") {
-                        let _ = events.send(Event::Error(format!("Sign-in failed: {message}")));
+                    let cancelled = error
+                        .downcast_ref::<crate::auth::SignInCancelled>()
+                        .is_some();
+                    if lease.current() && !cancelled {
+                        let _ = events.send(Event::Error(
+                            gettext(locale.get(), "Sign-in failed: {error}")
+                                .replace("{error}", &message),
+                        ));
                     }
                     waker.wake();
                     let _ = commands.send(Command::SignInEnded { source, attempt });
@@ -3763,7 +3868,7 @@ impl Worker {
             false
         };
         if let Err(error) = self.credentials.revoke(CredentialSlot::Personal) {
-            self.emit(Event::Error(error.to_string()));
+            self.emit(Event::Error(error.localized(self.locale.get())));
         }
         self.delete_stored_grant(CredentialSlot::Personal);
         self.web_tokens[CredentialSlot::Personal.index()] = None;
@@ -3807,7 +3912,7 @@ impl Worker {
         self.connect = Arc::default();
         self.authorization_attempt += 1;
         if let Err(error) = self.credentials.revoke_spotify() {
-            self.emit(Event::Error(error.to_string()));
+            self.emit(Event::Error(error.localized(self.locale.get())));
         }
         self.restore_pending = [false; 3];
         self.web_tokens = [None, None];
@@ -3853,7 +3958,11 @@ impl Worker {
         let Some(credentials) = playback_credentials(self.api.account(), access_token) else {
             self.engine_busy = false;
             self.emit(Event::Playback(LocalPlayback::Failed(
-                "Finish signing in to Spotify before enabling playback.".into(),
+                gettext(
+                    self.locale.get(),
+                    "Finish signing in to Spotify before enabling playback.",
+                )
+                .into_owned(),
             )));
             return;
         };
@@ -3920,10 +4029,12 @@ impl Worker {
                 != self.api.account().as_ref().map(|account| account.as_str())
             {
                 self.pending_playback_grant = None;
-                self.emit(Event::Playback(LocalPlayback::Failed(
-                    "Stored playback belongs to another Spotify account. Enable playback again."
-                        .into(),
-                )));
+                let message = gettext(
+                    self.locale.get(),
+                    "Stored playback belongs to another Spotify account. Enable playback again.",
+                )
+                .into_owned();
+                self.emit(Event::Playback(LocalPlayback::Failed(message)));
                 return;
             }
             self.connect_engine(credentials);
@@ -4014,9 +4125,12 @@ impl Worker {
         if session_drops_exhausted(&mut self.reconnects, now) {
             self.take_engine_for_resume();
             self.resume = None;
-            self.emit(Event::Playback(LocalPlayback::Failed(
-                "Local playback keeps dropping. Re-enable it from Settings.".into(),
-            )));
+            let message = gettext(
+                self.locale.get(),
+                "Local playback keeps dropping. Re-enable it from Settings.",
+            )
+            .into_owned();
+            self.emit(Event::Playback(LocalPlayback::Failed(message)));
             return;
         }
         self.reconnects.push(now);
@@ -4200,7 +4314,10 @@ impl Worker {
         }
         if self.premium == Some(false) {
             self.emit(Event::Playback(LocalPlayback::Failed(
-                PREMIUM_NEEDED.into(),
+                gettext(
+                self.locale.get(),
+                "Spotify doesn't offer local playback for this account. Browse, search and control other devices as usual.",
+            ).into_owned(),
             )));
             return;
         }
@@ -4228,7 +4345,10 @@ impl Worker {
         let http = match self.http.client() {
             Ok(http) => http,
             Err(error) => {
-                self.emit(Event::Error(error));
+                self.emit(Event::Error(
+                    gettext(self.locale.get(), "Network configuration failed: {error}")
+                        .replace("{error}", &error),
+                ));
                 return;
             }
         };
@@ -4240,7 +4360,8 @@ impl Worker {
         // opening the browser (#899, as #754 did for the Web API). A busy
         // port must keep the saved grant and show the conflict, not send the
         // approval to whichever app holds the port.
-        let listener = match crate::auth::listen_for_redirect(grant.redirect_port) {
+        let locale = self.locale.get();
+        let listener = match crate::auth::listen_for_redirect(grant.redirect_port, locale) {
             Ok(listener) => listener,
             Err(error) => {
                 self.emit(Event::Playback(LocalPlayback::Failed(error.to_string())));
@@ -4266,11 +4387,17 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         let commands = self.commands.clone();
+        let locale = self.locale.clone();
         tokio::spawn(async move {
             let result = async {
-                let code = crate::auth::wait_for_code_on_listener(listener, &flow.state, cancel_rx)
-                    .await?;
-                crate::auth::exchange_code(&http, &grant, &code, &flow.verifier).await
+                let code = crate::auth::wait_for_code_on_listener(
+                    listener,
+                    &flow.state,
+                    cancel_rx,
+                    locale.get(),
+                )
+                .await?;
+                crate::auth::exchange_code(&http, &grant, &code, &flow.verifier, locale.get()).await
             }
             .await;
             match result {
@@ -4287,7 +4414,10 @@ impl Worker {
                         let _ = commands.send(Command::PlaybackAuthEnded { attempt });
                         return;
                     }
-                    if message.contains("cancelled") {
+                    if error
+                        .downcast_ref::<crate::auth::SignInCancelled>()
+                        .is_some()
+                    {
                         let _ = events.send(Event::Playback(LocalPlayback::Unavailable));
                     } else {
                         let _ = events.send(Event::Playback(LocalPlayback::Failed(message)));
@@ -4306,7 +4436,10 @@ impl Worker {
     fn connect_engine(&mut self, credentials: Credentials) {
         if let Err(error) = self.http.client() {
             self.pending_playback_grant = None;
-            self.emit(Event::Playback(LocalPlayback::Failed(error)));
+            self.emit(Event::Playback(LocalPlayback::Failed(
+                gettext(self.locale.get(), "Network configuration failed: {error}")
+                    .replace("{error}", &error),
+            )));
             return;
         }
         if self.engine_busy {
@@ -4315,7 +4448,10 @@ impl Worker {
         if self.premium == Some(false) {
             self.pending_playback_grant = None;
             self.emit(Event::Playback(LocalPlayback::Failed(
-                PREMIUM_NEEDED.into(),
+                gettext(
+                self.locale.get(),
+                "Spotify doesn't offer local playback for this account. Browse, search and control other devices as usual.",
+            ).into_owned(),
             )));
             return;
         }
@@ -4353,7 +4489,7 @@ impl Worker {
                         lease: lease.clone(),
                         session_generation,
                         engine: Box::new(None),
-                        error: Some(error.to_string()),
+                        error: Some(EngineConnectError::Other(error.to_string())),
                         attempt,
                     });
                     return;
@@ -4382,7 +4518,7 @@ impl Worker {
                         lease: lease.clone(),
                         session_generation,
                         engine: Box::new(None),
-                        error: Some(friendly_connect_error(&error)),
+                        error: Some(EngineConnectError::from_error(&error)),
                         attempt,
                     }
                 }
@@ -4390,7 +4526,7 @@ impl Worker {
                     lease: lease.clone(),
                     session_generation,
                     engine: Box::new(None),
-                    error: Some("Connecting to Spotify timed out".into()),
+                    error: Some(EngineConnectError::Timeout),
                     attempt,
                 },
             };
@@ -4404,7 +4540,7 @@ impl Worker {
         &mut self,
         session_generation: u64,
         engine: Option<Engine>,
-        error: Option<String>,
+        error: Option<EngineConnectError>,
         attempt: u64,
     ) {
         if !self.signed_in || session_generation != self.album_type_lookup.session_generation {
@@ -4445,8 +4581,9 @@ impl Worker {
                 if let Some(grant) = engine.credentials() {
                     if !playback_account_matches(&grant, self.api.account()) {
                         engine.shutdown();
-                        self.fail_waiting_prerelease("Playback was authorized for another Spotify account. Enable playback again with the signed-in account.");
-                        self.emit(Event::Playback(LocalPlayback::Failed("Playback was authorized for another Spotify account. Enable playback again with the signed-in account.".into())));
+                        let message = gettext(self.locale.get(), "Playback was authorized for another Spotify account. Enable playback again with the signed-in account.").into_owned();
+                        self.fail_waiting_prerelease(&message);
+                        self.emit(Event::Playback(LocalPlayback::Failed(message)));
                         return;
                     }
                     self.playback_grant = Some(grant.clone());
@@ -4486,7 +4623,7 @@ impl Worker {
                     self.waiting_for_network = true;
                     self.emit(Event::Playback(LocalPlayback::WaitingForNetwork));
                 } else if self.waiting_for_network
-                    && !is_terminal_credential_error(error.as_deref())
+                    && !error.as_ref().is_some_and(EngineConnectError::is_terminal)
                 {
                     self.waiting_for_network = false;
                     let now = Instant::now();
@@ -4494,14 +4631,20 @@ impl Worker {
                         self.pending_playback_grant = None;
                         self.resume = None;
                         self.stop_kept_player();
-                        let message = "Local playback keeps dropping. Re-enable it from Settings.";
-                        self.fail_waiting_prerelease(message);
-                        self.emit(Event::Playback(LocalPlayback::Failed(message.into())));
+                        let message = gettext(
+                            self.locale.get(),
+                            "Local playback keeps dropping. Re-enable it from Settings.",
+                        )
+                        .into_owned();
+                        self.fail_waiting_prerelease(&message);
+                        self.emit(Event::Playback(LocalPlayback::Failed(message)));
                     } else {
                         self.reconnects.push(now);
                         self.resume_engine();
                     }
-                } else if authorize_if_rejected && is_rejected_grant(error.as_deref()) {
+                } else if authorize_if_rejected
+                    && error.as_ref().is_some_and(EngineConnectError::is_rejected)
+                {
                     // The user asked for playback and the saved grant no
                     // longer works: ask Spotify for a new one.
                     self.waiting_for_network = false;
@@ -4512,12 +4655,16 @@ impl Worker {
                 } else {
                     self.waiting_for_network = false;
                     self.pending_playback_grant = None;
-                    let message = error.unwrap_or_else(|| "Local playback is unavailable".into());
+                    let terminal = error.as_ref().is_some_and(EngineConnectError::is_terminal);
+                    let message = error
+                        .map(|error| error.localized(self.locale.get()))
+                        .unwrap_or_else(|| {
+                            gettext(self.locale.get(), "Local playback is unavailable").into_owned()
+                        });
                     self.fail_waiting_prerelease(&message);
                     // A dropped or reset connection is not a rejected grant:
                     // keep trying the saved one in the background (#818).
-                    let retrying = self.playback_grant.is_some()
-                        && !is_terminal_credential_error(Some(&message));
+                    let retrying = self.playback_grant.is_some() && !terminal;
                     if retrying {
                         self.schedule_engine_retry();
                     }
@@ -4553,7 +4700,10 @@ impl Worker {
             let credential_stored = self.playback_grant.is_some();
             if credential_stored {
                 self.emit(Event::Playback(LocalPlayback::Failed(
-                    PREMIUM_NEEDED.into(),
+                    gettext(
+                self.locale.get(),
+                "Spotify doesn't offer local playback for this account. Browse, search and control other devices as usual.",
+            ).into_owned(),
                 )));
             }
             return;
@@ -4925,6 +5075,7 @@ impl Worker {
         for (seed, generation) in std::mem::take(&mut self.radio_waiting) {
             let engine = Arc::clone(&engine);
             let commands = self.commands.clone();
+            let locale = self.locale.clone();
             tokio::spawn(async move {
                 let result = match crate::util::station_uri(&seed) {
                     Some(station) => {
@@ -4937,12 +5088,21 @@ impl Worker {
                             Ok(Ok(tracks)) => Ok(tracks),
                             Ok(Err(error)) => {
                                 log::warn!("radio {station} failed: {error:#}");
-                                Err("Couldn't load this radio. Try again.".to_string())
+                                Err(
+                                    gettext(locale.get(), "Couldn't load this radio. Try again.")
+                                        .into_owned(),
+                                )
                             }
-                            Err(_) => Err("Spotify took too long to answer. Try again.".into()),
+                            Err(_) => Err(gettext(
+                                locale.get(),
+                                "Spotify took too long to answer. Try again.",
+                            )
+                            .into_owned()),
                         }
                     }
-                    None => Err("There is no radio for this item.".into()),
+                    None => {
+                        Err(gettext(locale.get(), "There is no radio for this item.").into_owned())
+                    }
                 };
                 let _ = commands.send(Command::RadioResolved {
                     session_generation,
@@ -4965,17 +5125,13 @@ impl Worker {
         // The Web API would remove every copy, so without the session the
         // change is refused rather than made bigger than asked.
         let Some(engine) = self.engine.clone().filter(|_| self.signed_in) else {
-            self.emit(answer(
-                playlist_id,
-                Err(
-                    "Removing one copy of a repeated song needs local playback. Try again when connected."
-                        .into(),
-                ),
-            ));
+            let message = gettext(self.locale.get(), "Removing one copy of a repeated song needs local playback. Try again when connected.").into_owned();
+            self.emit(answer(playlist_id, Err(message)));
             return;
         };
         let events = self.events.clone();
         let waker = self.waker.clone();
+        let locale = self.locale.clone();
         let mut cancelled = self.session.subscribe();
         tokio::spawn(async move {
             let result = tokio::select! {
@@ -4986,7 +5142,11 @@ impl Worker {
                     session_reads::remove_playlist_rows(engine.session(), &playlist_id, &rows),
                 ) => match result {
                     Ok(result) => result.map_err(|error| format!("{error:#}")),
-                    Err(_) => Err("Spotify took too long to answer. Check the playlist and try again.".into()),
+                    Err(_) => Err(gettext(
+                        locale.get(),
+                        "Spotify took too long to answer. Check the playlist and try again.",
+                    )
+                    .into_owned()),
                 },
             };
             let _ = events.send(answer(playlist_id, result));
@@ -5001,12 +5161,17 @@ impl Worker {
                 uri,
                 saved,
                 generation,
-                result: Err("Local playback is unavailable. Try again when connected.".into()),
+                result: Err(gettext(
+                    self.locale.get(),
+                    "Local playback is unavailable. Try again when connected.",
+                )
+                .into_owned()),
             });
             return;
         };
         let http = crate::http::build_collection_client(&self.engine_config.proxy);
         let commands = self.commands.clone();
+        let locale = self.locale.clone();
         let mut cancelled = self.session.subscribe();
         tokio::spawn(async move {
             let result = match http {
@@ -5016,7 +5181,11 @@ impl Worker {
                 _ = cancelled.changed() => return,
                 result = tokio::time::timeout(RADIO_TIMEOUT, session_reads::set_prerelease_saved(engine.session(), &http, &uri, saved)) => match result {
                     Ok(result) => result.map_err(|error| format!("{error:#}")),
-                    Err(_) => Err("Spotify took too long to confirm pre-save. Open the link again to check.".into()),
+                    Err(_) => Err(gettext(
+                        locale.get(),
+                        "Spotify took too long to confirm pre-save. Open the link again to check.",
+                    )
+                    .into_owned()),
                 }
                 },
             };
@@ -5054,9 +5223,12 @@ impl Worker {
                 self.resume_engine();
             }
             if !self.engine_busy && (!self.waiting_for_network || !has_credentials) {
-                self.fail_waiting_prerelease(
+                let message = gettext(
+                    self.locale.get(),
                     "Upcoming albums need playback authorization for this account in Settings.",
-                );
+                )
+                .into_owned();
+                self.fail_waiting_prerelease(&message);
             }
             return;
         };
@@ -5066,6 +5238,7 @@ impl Worker {
         let session_generation = *self.session.borrow();
         let mut cancelled = self.session.subscribe();
         let commands = self.commands.clone();
+        let locale = self.locale.clone();
         let web = self.api.prerelease_http_client();
         tokio::spawn(async move {
             let Some(web) = web else {
@@ -5073,7 +5246,10 @@ impl Worker {
                     session_generation,
                     uri,
                     generation,
-                    result: Err("Sign in before opening an upcoming album.".into()),
+                    result: Err(
+                        gettext(locale.get(), "Sign in before opening an upcoming album.")
+                            .into_owned(),
+                    ),
                 });
                 return;
             };
@@ -5083,7 +5259,11 @@ impl Worker {
                 _ = cancelled.changed() => return,
                 result = tokio::time::timeout(RADIO_TIMEOUT, session_reads::prerelease(engine.session(), &web, &uri)) => match result {
                     Ok(result) => result.map_err(|error| format!("{error:#}")),
-                    Err(_) => Err("Spotify took too long to load this upcoming album. Try the link again.".into()),
+                    Err(_) => Err(gettext(
+                        locale.get(),
+                        "Spotify took too long to load this upcoming album. Try the link again.",
+                    )
+                    .into_owned()),
                 }
             };
             log::info!(
@@ -5272,11 +5452,21 @@ impl Worker {
             waker.wake();
         };
         let Some(engine) = self.engine.clone() else {
-            return send(uri, Err("Play counts need playback enabled.".into()));
+            return send(
+                uri,
+                Err(gettext(self.locale.get(), "Play counts need playback enabled.").into_owned()),
+            );
         };
         let Some(web) = self.api.prerelease_http_client() else {
-            return send(uri, Err("Play counts need a signed-in account.".into()));
+            return send(
+                uri,
+                Err(
+                    gettext(self.locale.get(), "Play counts need a signed-in account.")
+                        .into_owned(),
+                ),
+            );
         };
+        let locale = self.locale.clone();
         let mut cancelled = self.session.subscribe();
         tokio::spawn(async move {
             let read = tokio::time::timeout(
@@ -5286,9 +5476,9 @@ impl Worker {
             let result = tokio::select! {
                 biased;
                 // A later visit asks again.
-                _ = cancelled.changed() => Err("The playback session ended.".to_string()),
+                _ = cancelled.changed() => Err(gettext(locale.get(), "The playback session ended.").into_owned()),
                 result = read => result
-                    .map_err(|_| "Spotify took too long to answer.".to_string())
+                    .map_err(|_| gettext(locale.get(), "Spotify took too long to answer.").into_owned())
                     .and_then(|result| result.map_err(|error| format!("{error:#}"))),
             };
             if let Err(error) = &result {
@@ -5310,10 +5500,15 @@ impl Worker {
             waker.wake();
         };
         let Some(engine) = self.engine.clone() else {
-            send(Err("Listening activity needs playback enabled.".into()));
+            send(Err(gettext(
+                self.locale.get(),
+                "Listening activity needs playback enabled.",
+            )
+            .into_owned()));
             return;
         };
         let names = self.friend_names.clone();
+        let locale = self.locale.clone();
         let mut cancelled = self.session.subscribe();
         tokio::spawn(async move {
             let read = tokio::time::timeout(
@@ -5325,7 +5520,7 @@ impl Worker {
                 _ = cancelled.changed() => return,
                 result = read => result,
             }
-            .map_err(|_| "Spotify took too long to answer.".to_string())
+            .map_err(|_| gettext(locale.get(), "Spotify took too long to answer.").into_owned())
             .and_then(|result| result.map_err(|error| error.to_string()));
             send(result);
         });
@@ -5359,12 +5554,17 @@ impl Worker {
                     serial,
                 }));
         }
+        let external = ApiRequest::ExternalSearch {
+            query: query.clone(),
+            serial,
+        };
         let request = if split {
             ApiRequest::SearchCatalogue { query, serial }
         } else {
             ApiRequest::Search { query, serial }
         };
         self.search_tasks.push(self.dispatch(request));
+        self.search_tasks.push(self.dispatch(external));
     }
 
     /// Cancel requests on sign-out and report completion under their original generation.
@@ -5396,6 +5596,7 @@ impl Worker {
         let personal_lease = self.credentials.lease(CredentialSlot::Personal);
         let background_session = Arc::clone(&self.background_session);
         let engine = self.engine.clone();
+        let http = self.http.clone();
         let commands = self.commands.clone();
         let mut session = self.session.subscribe();
         let generation = *session.borrow_and_update();
@@ -5403,26 +5604,41 @@ impl Worker {
             let (response, expired) = tokio::select! {
                 _ = session.changed() => return,
                 result = async {
-                    if let Some(soloist) = soloist && let Some(response) = soloist.dispatch(&request).await {
-                        // Soloist describes only the first songs of its
-                        // queue; the session looks up the rest, if it is
-                        // signed in to the same account.
-                        let session = engine.as_deref().filter(|engine| {
-                            same_account(&engine.session().username(), api.account().as_ref())
-                        });
-                        let response = match (response, session) {
-                            (ApiResponse::Queue { seq, result: Ok(mut queue) }, Some(engine)) => {
-                                let fill = session_reads::fill_details(engine.session(), &mut queue);
-                                if tokio::time::timeout(SESSION_READ_TIMEOUT, fill).await.is_err() {
-                                    log::debug!("queue details timed out");
-                                }
-                                ApiResponse::Queue { seq, result: Ok(queue) }
+                    match request {
+                        ApiRequest::ExternalSearch { query, serial } => {
+                            let result = crate::catalog::search(&http, &query).await;
+                            (
+                                ApiResponse::ExternalSearch {
+                                    query,
+                                    serial,
+                                    result,
+                                },
+                                Vec::new(),
+                            )
+                        }
+                        request => {
+                            if let Some(soloist) = soloist && let Some(response) = soloist.dispatch(&request).await {
+                                // Soloist describes only the first songs of its
+                                // queue; the session looks up the rest, if it is
+                                // signed in to the same account.
+                                let session = engine.as_deref().filter(|engine| {
+                                    same_account(&engine.session().username(), api.account().as_ref())
+                                });
+                                let response = match (response, session) {
+                                    (ApiResponse::Queue { seq, result: Ok(mut queue) }, Some(engine)) => {
+                                        let fill = session_reads::fill_details(engine.session(), &mut queue);
+                                        if tokio::time::timeout(SESSION_READ_TIMEOUT, fill).await.is_err() {
+                                            log::debug!("queue details timed out");
+                                        }
+                                        ApiResponse::Queue { seq, result: Ok(queue) }
+                                    }
+                                    (response, _) => response,
+                                };
+                                return (response, Vec::new());
                             }
-                            (response, _) => response,
-                        };
-                        return (response, Vec::new());
+                            handle(&api, &made_for_you, &new_releases, &connect, engine.as_deref(), &background_session, request).await
+                        }
                     }
-                    handle(&api, &made_for_you, &new_releases, &connect, engine.as_deref(), &background_session, request).await
                 } => result,
             };
             // Apply completion on the command loop. A late response cannot
@@ -5454,39 +5670,81 @@ impl Worker {
     }
 }
 
-fn friendly_connect_error(error: &anyhow::Error) -> String {
-    let text = format!("{error:#}");
-    let lower = text.to_lowercase();
-    if lower.contains("badcredentials") || lower.contains("bad credentials") {
-        "Spotify rejected the saved sign-in. Please sign in again.".to_string()
-    } else if lower.contains("premium") {
-        PREMIUM_NEEDED.to_string()
-    } else if lower.contains("dns") || lower.contains("connect") || lower.contains("resolve") {
-        format!("Couldn't reach Spotify: {text}")
-    } else {
-        text
+/// Why an engine connection attempt ended without an engine. The message is
+/// built in the interface language when it is shown, while classification
+/// stays independent of that language.
+#[derive(Clone, Debug)]
+pub enum EngineConnectError {
+    Rejected,
+    Premium,
+    Timeout,
+    Unreachable(String),
+    Other(String),
+}
+
+impl EngineConnectError {
+    fn from_error(error: &anyhow::Error) -> Self {
+        let text = format!("{error:#}");
+        let lower = text.to_lowercase();
+        if lower.contains("badcredentials") || lower.contains("bad credentials") {
+            Self::Rejected
+        } else if lower.contains("premium") {
+            Self::Premium
+        } else if lower.contains("dns") || lower.contains("connect") || lower.contains("resolve") {
+            Self::Unreachable(text)
+        } else {
+            Self::Other(text)
+        }
+    }
+
+    fn is_rejected(&self) -> bool {
+        matches!(self, Self::Rejected)
+    }
+
+    fn is_terminal(&self) -> bool {
+        matches!(self, Self::Rejected | Self::Premium)
+    }
+
+    fn localized(&self, locale: Locale) -> String {
+        match self {
+            Self::Rejected => {
+                gettext(locale, "Spotify rejected the saved sign-in. Please sign in again.")
+                    .into_owned()
+            }
+            Self::Premium => gettext(
+                locale,
+                "Spotify doesn't offer local playback for this account. Browse, search and control other devices as usual.",
+            ).into_owned(),
+            Self::Timeout => gettext(locale, "Connecting to Spotify timed out.").into_owned(),
+            Self::Unreachable(error) => {
+                gettext(locale, "Couldn't reach Spotify: {error}").replace("{error}", error)
+            }
+            Self::Other(error) => error.clone(),
+        }
     }
 }
 
-/// Spotify refused the playback grant itself, as opposed to the connection
-/// failing on the way.
-fn is_rejected_grant(error: Option<&str>) -> bool {
-    error.is_some_and(|msg| {
-        let lower = msg.to_lowercase();
-        lower.contains("badcredentials")
-            || lower.contains("bad credentials")
-            || lower.contains("rejected the saved sign-in")
-    })
+impl From<&str> for EngineConnectError {
+    fn from(message: &str) -> Self {
+        let lower = message.to_lowercase();
+        if lower.contains("rejected the saved sign-in") || lower.contains("bad credentials") {
+            Self::Rejected
+        } else if lower.contains("doesn't offer local playback") {
+            Self::Premium
+        } else if lower.contains("connecting to spotify timed out") {
+            Self::Timeout
+        } else if let Some(error) = message.strip_prefix("Couldn't reach Spotify: ") {
+            Self::Unreachable(error.to_string())
+        } else {
+            Self::Other(message.to_string())
+        }
+    }
 }
 
-fn is_terminal_credential_error(error: Option<&str>) -> bool {
-    error.is_some_and(|msg| {
-        let lower = msg.to_lowercase();
-        lower.contains("badcredentials")
-            || lower.contains("bad credentials")
-            || lower.contains("rejected the saved sign-in")
-            || lower.contains("premium")
-    })
+impl From<String> for EngineConnectError {
+    fn from(message: String) -> Self {
+        Self::from(message.as_str())
+    }
 }
 
 /// Classify a request by the coverage and playlist permissions its source must provide.
@@ -5538,7 +5796,9 @@ fn operation_for(api: &ApiGateway, request: &ApiRequest) -> Operation {
         ApiRequest::HiddenSongs { .. } | ApiRequest::SetHiddenInPlaylist { .. } => {
             Operation::UserData
         }
-        ApiRequest::SearchCatalogue { .. } => Operation::CatalogSearch,
+        ApiRequest::SearchCatalogue { .. } | ApiRequest::ExternalSearch { .. } => {
+            Operation::CatalogSearch
+        }
         ApiRequest::Search { .. } => Operation::PlaylistSearch,
         ApiRequest::PlaySearch { kind, .. } | ApiRequest::SearchMore { kind, .. }
             if kind == "playlist" =>
@@ -5673,7 +5933,6 @@ fn observe_playlists(api: &ApiGateway, response: &ApiResponse) {
 
 const SHARED_MADE_FOR_YOU_TERMS: [&str; 4] =
     ["Discover Weekly", "Release Radar", "Daily Mix", "daylist"];
-const UNSUPPORTED_DJ_URI: &str = "spotify:playlist:37i9dQZF1EYkqdzj48dyYq";
 
 /// Search is an approximation, used only when Spotify's personalized Home
 /// section cannot be read.
@@ -5870,7 +6129,7 @@ fn shared_made_for_you_match(playlist: &Playlist, term: &str) -> bool {
                 !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit())
             }));
     matches_name
-        && playlist.uri != UNSUPPORTED_DJ_URI
+        && playlist.uri != crate::made_for_you::DJ_URI
         && playlist.owner.id.as_deref() == Some("spotify")
 }
 
@@ -6080,6 +6339,10 @@ async fn handle(
     // another app is steering, say), and then refuses its player commands.
     let retry = command_device(&request).map(|_| request.clone());
     let response = match request {
+        // Answered above, before Spotify access is required.
+        ApiRequest::ExternalSearch { .. } => {
+            unreachable!("external search is handled before routing")
+        }
         ApiRequest::Me => ApiResponse::Me(routed!(me())),
         ApiRequest::Devices => ApiResponse::Devices(routed!(devices())),
         ApiRequest::PlaybackState { seq } => ApiResponse::PlaybackState {
@@ -9331,6 +9594,7 @@ mod authorization_tests {
             sender,
             commands,
             Waker::default(),
+            SharedLocale::default(),
         );
         (runtime, worker, events)
     }
@@ -10671,7 +10935,7 @@ mod tests {
         playlist.owner.id = None;
         assert!(!shared_made_for_you_match(&playlist, "Daily Mix"));
         playlist.owner.id = Some("spotify".into());
-        playlist.uri = UNSUPPORTED_DJ_URI.into();
+        playlist.uri = crate::made_for_you::DJ_URI.into();
         assert!(!shared_made_for_you_match(&playlist, "Daily Mix"));
     }
 

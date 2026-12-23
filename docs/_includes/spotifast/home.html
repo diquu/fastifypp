@@ -25,9 +25,9 @@
 
 <section class="sf-section">
   <div class="sf-text">
-    <h2>Shape the sound with ten bands</h2>
-    <p>Spotifast has a ten-band equalizer with Winamp's presets, twelve decibels either way, and room for presets of your own. The spectrum and the waveform follow what the equalizer does.</p>
-    <p class="sf-note">With Soloist, the equalizer works on Linux with PipeWire and on macOS 14.2 or newer. <a href="{{ '/winamp/#equalizer' | relative_url }}">How the equalizer works</a></p>
+    <h2>Shape the sound with 83 modes</h2>
+    <p>Spotifast has a ten-band equalizer with twelve decibels either way, 83 named sound modes across seven groups, and room for presets of your own. Mode names and groups follow your interface language.</p>
+    <p class="sf-note">With Soloist, the equalizer works on Linux with PipeWire and on macOS 14.2 or newer. <a href="{{ '/using-spotifast/' | relative_url }}">Sound modes in Settings</a></p>
   </div>
   <figure class="sf-shot sf-pending" role="img" aria-label="Capture to take">
     <span>Capture to take: Settings, Equalizer, with a preset applied, light and dark</span>
@@ -36,15 +36,13 @@
 
 <section class="sf-section">
   <div class="sf-text">
-    <h2>Wear a Winamp skin</h2>
-    <p>Shrink Spotifast to a mini player and load any Winamp 2 skin from the <a href="https://skins.webamp.org" target="_blank" rel="noreferrer">Winamp Skin Museum</a>, with its equalizer and playlist, or a Windows Media Player skin, whose scripts run in a sandbox. fastify++ Tall and fastify++ Wide are its own two skins.</p>
-    <p><a href="{{ '/winamp/' | relative_url }}">Skins and the mini player</a></p>
+    <h2>Bring your own colours</h2>
+    <p>Import Spicetify <code>color.ini</code> palettes as Spotifast themes, or write a JSON palette in the themes folder. Light, dark, and automatic switching all keep the liquid glass look.</p>
+    <p><a href="{{ '/using-spotifast/' | relative_url }}">Themes and settings</a></p>
   </div>
-  <figure class="sf-shot">
-    <video autoplay loop muted playsinline preload="metadata" poster="{{ '/assets/images/skins-poster.jpg' | relative_url }}" aria-label="fastify++ Tall and fastify++ Wide opening with a thread of green light">
-      <source src="{{ '/assets/images/skins.mp4' | relative_url }}" type="video/mp4">
-    </video>
-    <img src="{{ '/assets/images/skins-gallery.jpg' | relative_url }}" alt="fastify++'s Winamp skin with its equalizer and playlist, fastify++ Tall and fastify++ Wide, beside Headspace, Cerulean and Activate, three classic Windows Media Player skins" width="1600" height="790" loading="lazy">
+  <figure class="sf-shot sf-pair">
+    <img src="{{ '/assets/images/home/playlist-light.webp' | relative_url }}" alt="A playlist in the light theme" width="1280" height="800" loading="lazy">
+    <img src="{{ '/assets/images/home/playlist-dark.webp' | relative_url }}" alt="The same playlist in the dark theme" width="1280" height="800" loading="lazy">
   </figure>
 </section>
 
@@ -79,7 +77,6 @@
     <li><a href="https://github.com/crmne/spotifast/graphs/contributors"><b>140</b><span>people have contributed code</span></a></li>
     <li><a href="{{ '/translating/' | relative_url }}"><b>18</b><span>languages, all complete</span></a></li>
   </ul>
-  <blockquote>"A new desktop app alternative to Spotify that doesn't swallow up all your RAM and it packs the nostalgia of Winamp skins" <cite>TechRadar</cite></blockquote>
 </section>
 
 <section class="sf-section">
@@ -100,7 +97,7 @@
   <ul class="sf-grid">
     <li><b>Your whole library</b><span>Playlists and their folders, Liked Songs, albums, artists, podcasts. Create, edit and reorder your playlists.</span><a href="{{ '/using-spotifast/' | relative_url }}">Using Spotifast</a></li>
     <li><b>Local files</b><span>The local files your playlists list play from a folder you choose, at any sample rate.</span><a href="{{ '/settings-and-files/' | relative_url }}">Spotifast local files</a></li>
-    <li><b>Lyrics</b><span>Spotify's lyrics, with LRCLIB when Spotify has none, in full screen if you like.</span><a href="{{ '/using-spotifast/#lyrics' | relative_url }}">Lyrics</a></li>
+    <li><b>Lyrics</b><span>Spotify's lyrics, with LRCLIB when Spotify has none, filling the whole window with word-by-word karaoke.</span><a href="{{ '/using-spotifast/#lyrics' | relative_url }}">Lyrics</a></li>
     <li><b>Keeps playing in the tray</b><span>Close the window and the music goes on. Start with your computer, with or without a window.</span><a href="{{ '/using-spotifast/#starting-with-your-computer' | relative_url }}">Starting with your computer</a></li>
     <li><b>Upcoming albums</b><span>Countdowns on artist pages, and pre-save before release day.</span><a href="{{ '/using-spotifast/#upcoming-albums' | relative_url }}">Upcoming albums</a></li>
     <li><b>Your choice of player</b><span>Spotify's own Soloist player, or the built-in librespot player with the full queue and local files.</span><a href="{{ '/soloist/' | relative_url }}">Spotify Soloist</a></li>
@@ -114,7 +111,7 @@
     <li><b>Unlock Premium or skip ads</b><span>It doesn't remove ads, export songs, or get around Spotify's copy protection.</span></li>
     <li><b>Track you</b><span>No telemetry and no server of ours.</span><a href="{{ '/privacy/' | relative_url }}">Privacy</a></li>
     <li><b>Bundle a browser</b><span>No Chromium, no Electron, no web view.</span></li>
-    <li><b>Play without Premium</b><span>Free accounts can browse and search. Playing needs Premium, and two minutes to register Spotifast with Spotify.</span><a href="{{ '/getting-started/' | relative_url }}">Getting started</a></li>
+    <li><b>Ask for Spotify Premium</b><span>Spotifast has no paywall or Premium prompt of its own. Browsing, search, library management and Spotify Connect work whenever Spotify allows them; local playback depends on your account, and registering a Client ID takes about two minutes.</span><a href="{{ '/getting-started/' | relative_url }}">Getting started</a></li>
     <li><b>Run on your phone</b><span>It's a desktop app, for Linux, macOS and Windows.</span></li>
   </ul>
 </section>

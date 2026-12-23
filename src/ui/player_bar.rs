@@ -219,7 +219,11 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
                 Rect::from_center_size(expand_rect.center(), Vec2::splat(12.0)),
             );
     }
-    let heart_width = if now.is_episode { 0.0 } else { 74.0 };
+    let heart_width = if now.is_episode || now.dj_narration {
+        0.0
+    } else {
+        74.0
+    };
     let text_left = cover_rect.right() + 12.0;
     let text_width = (region.right() - text_left - heart_width).max(40.0);
     let displayed_text_width: f32 = {
@@ -234,6 +238,24 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
         title.size().x.max(subtitle.size().x).min(text_width)
     };
     let info_rect = Rect::from_min_size(pos2(text_left, cy - 18.0), vec2(text_width, 36.0));
+    // While Spotify DJ speaks, outline the commentary title and DJ name in
+    // red, the way the DJ's speaking marker reads beside the now playing art.
+    if now.dj_narration {
+        let mark = Rect::from_min_max(
+            pos2(text_left - 6.0, cy - 21.0),
+            pos2(
+                (text_left + displayed_text_width + 12.0).min(region.right() - 2.0),
+                cy + 21.0,
+            ),
+        );
+        ui.painter().rect(
+            mark,
+            10.0,
+            Color32::from_rgba_unmultiplied(226, 48, 48, 26),
+            egui::Stroke::new(1.2, Color32::from_rgb(235, 64, 52)),
+            egui::StrokeKind::Inside,
+        );
+    }
 
     let mut text_ui = ui.new_child(
         UiBuilder::new()
@@ -242,20 +264,30 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
     );
     text_ui.set_clip_rect(info_rect.intersect(ui.clip_rect()));
     text_ui.spacing_mut().item_spacing.y = 2.0;
-    let title_response = theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
-        .interact(drag_sense);
-    if title_response.clicked() {
-        if let Some(id) = &now.album_id {
-            app.actions.push(Action::Open(Page::Album(id.clone())));
-        } else if let Some(id) = &now.show_id {
-            app.actions.push(Action::Open(Page::Show(id.clone())));
+    let title_response = if now.dj_narration {
+        theme::text(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
+            .interact(drag_sense)
+    } else {
+        let response = theme::link(&mut text_ui, &now.title, theme::medium(14.0), palette.text)
+            .interact(drag_sense);
+        if response.clicked() {
+            if let Some(id) = &now.album_id {
+                app.actions.push(Action::Open(Page::Album(id.clone())));
+            } else if let Some(id) = &now.show_id {
+                app.actions.push(Action::Open(Page::Show(id.clone())));
+            }
         }
-    }
+        response
+    };
     let mut responses = vec![cover_response, title_response];
     text_ui.horizontal_top(|ui| {
         if now.artists.is_empty() {
-            let response = theme::link(ui, &now.subtitle, theme::regular(12.0), palette.secondary)
-                .interact(drag_sense);
+            let response = if now.dj_narration {
+                theme::text(ui, &now.subtitle, theme::regular(12.0), palette.secondary)
+            } else {
+                theme::link(ui, &now.subtitle, theme::regular(12.0), palette.secondary)
+            }
+            .interact(drag_sense);
             if response.clicked()
                 && let Some(id) = &now.show_id
             {
@@ -311,7 +343,7 @@ fn now_playing_block(app: &mut App, ui: &mut egui::Ui, region: Rect, now: Option
         }
     }
 
-    if !now.is_episode {
+    if !now.is_episode && !now.dj_narration {
         let saved = app.is_saved(&now.uri).unwrap_or(false);
         // A liked heart stays green under the pointer, like shuffle.
         let (icon, color, hover, tooltip) = if saved {
@@ -730,9 +762,12 @@ const VOLUME_SLIDER_MIN_WIDTH: f32 = 56.0;
 
 /// What the right of the bar always holds, in points: the volume slider and
 /// its button, the devices, queue, lyrics and sleep timer buttons, and the
-/// gaps.
+/// gaps. The DJ button, when shown, reserves its own width beside these.
 const EXTRAS_WIDTH: f32 =
     VOLUME_SLIDER_WIDTH + 5.0 * (18.0 + theme::ICON_BUTTON_PAD) + 5.0 * 6.0 + 4.0;
+
+/// The width of the blue Spotify DJ button shown while DJ plays.
+const DJ_BUTTON_WIDTH: f32 = 36.0;
 
 /// The volume slider's width within `room` points right of the transport:
 /// its normal width, narrowing so the controls stay clear of the transport
@@ -762,18 +797,26 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
     // volume changes from other apps: show their volume but don't offer to
     // change it.
     let adjustable = !app.soloist_waiting() && now.is_none_or(|now| now.can_set_volume);
+    let show_dj = app.dj_button_visible(now);
+    let dj_reserve = if show_dj { DJ_BUTTON_WIDTH + 6.0 } else { 0.0 };
     // The bar's last control, right of the volume, like Spotify's. It gives
     // way before anything else, once Listening activity has; **F** stays.
-    let room = ui.max_rect().right() - transport_right;
+    let room = (ui.max_rect().right() - transport_right - dj_reserve).max(0.0);
     if full_screen_button_fits(room) {
         let inside = app.lyrics_fullscreen.is_some();
         let (icon, tip) = if inside {
             (Icon::Shrink, gettext(app.locale, "Leave full screen (Esc)"))
+        } else if app.show_lyrics_panel {
+            (Icon::X, gettext(app.locale, "Close lyrics"))
         } else {
             (Icon::Expand, gettext(app.locale, "Full screen lyrics"))
         };
         if theme::icon_button(ui, icon, 18.0, palette.secondary, palette.text, &tip).clicked() {
-            app.actions.push(Action::SetLyricsFullscreen(!inside));
+            if inside {
+                app.actions.push(Action::SetLyricsFullscreen(false));
+            } else {
+                app.actions.push(Action::ToggleLyricsPanel);
+            }
         }
     }
     let controls = ui.add_enabled_ui(adjustable, |ui| {
@@ -1006,8 +1049,10 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
                 menu.close();
             }
         });
-    // The Listening activity button is the first to go in a narrow window,
-    // so it never crowds the transport.
+    // Playing Spotify DJ keeps its blue button in the extras; Listening
+    // activity is the first to go in a narrow window, so it never crowds
+    // the transport.
+    dj_button(app, ui, show_dj, transport_right);
     let left = ui.min_rect().left() - ui.spacing().item_spacing.x - (18.0 + theme::ICON_BUTTON_PAD);
     if left - transport_right >= TRANSPORT_GAP
         && theme::icon_button(
@@ -1026,100 +1071,52 @@ fn extras(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_
     {
         app.actions.push(Action::ToggleFriendsPanel);
     }
-    stream_badge(app, ui, now, transport_right);
 }
 
-fn stream_badge(app: &App, ui: &mut egui::Ui, now: Option<&NowPlaying>, transport_right: f32) {
-    let Some(stream) = now.and_then(|now| app.soloist_stream(&now.uri)) else {
+/// The blue Spotify DJ button, shown only while the playing context is DJ.
+/// Pressing it starts the DJ context again, which makes DJ change the music.
+fn dj_button(app: &mut App, ui: &mut egui::Ui, show: bool, transport_right: f32) {
+    if !show {
         return;
-    };
+    }
     let palette = app.palette;
-    let colour = if stream.lossless() {
-        palette.accent
-    } else {
-        palette.secondary
-    };
-    let font = theme::semibold(12.0);
-    let galley = ui.painter().layout_no_wrap(stream.label(), font, colour);
-    let padding = vec2(6.0, 2.0);
-    let size = galley.size() + padding * 2.0;
+    let tooltip = gettext(app.locale, "Spotify DJ");
+    let font = theme::semibold(11.5);
+    let galley = ui
+        .painter()
+        .layout_no_wrap("DJ".to_owned(), font, Color32::WHITE);
+    let size = vec2(DJ_BUTTON_WIDTH, 24.0);
     let left = ui.min_rect().left() - ui.spacing().item_spacing.x - size.x;
     if left - transport_right < TRANSPORT_GAP {
         return;
     }
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let painter = ui.painter();
-    painter.rect_stroke(
-        rect,
-        4.0,
-        egui::Stroke::new(1.0, colour),
-        egui::StrokeKind::Inside,
-    );
-    painter.galley(rect.min + padding, galley, colour);
-    response.on_hover_text(stream_detail(
-        app.locale,
-        stream,
-        app.settings.soloist_normalize,
-    ));
-}
-
-fn stream_detail(
-    locale: crate::i18n::Locale,
-    stream: &crate::soloist::quality::Stream,
-    normalize: bool,
-) -> String {
-    let mut lines = vec![format!(
-        "{}: {}",
-        gettext(locale, "Format"),
-        if stream.lossless() {
-            format!("{} ({})", stream.codec_name(), gettext(locale, "lossless"))
-        } else {
-            stream.codec_name()
-        }
-    )];
-    if let Some(bits) = stream.bit_depth() {
-        lines.push(format!("{}: {bits}-bit", gettext(locale, "Bit depth")));
-    }
-    lines.push(format!(
-        "{}: {} kHz",
-        gettext(locale, "Sample rate"),
-        stream.khz()
-    ));
-    if stream.average_bitrate > 0 {
-        lines.push(format!(
-            "{}: {} kbps",
-            gettext(locale, "Bitrate"),
-            stream.kbps()
-        ));
-    }
-    if stream.bitrate > 0 {
-        lines.push(format!(
-            "{}: {} kbps",
-            gettext(locale, "Quality tier"),
-            stream.bitrate / 1000
-        ));
-    }
-    if !stream.sample_format.is_empty() {
-        lines.push(format!(
-            "{}: {}",
-            gettext(locale, "Decoded as"),
-            stream.sample_format
-        ));
-    }
-    if !stream.output.is_empty() {
-        lines.push(format!("{}: {}", gettext(locale, "Output"), stream.output));
-    }
-    let normalization = match stream.gain_db {
-        _ if !normalize => gettext(locale, "Off").into_owned(),
-        Some(gain) => format!("{} ({gain:+.1} dB)", stream.normalization),
-        None if stream.normalization.is_empty() => gettext(locale, "On").into_owned(),
-        None => stream.normalization.clone(),
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let fill = if response.hovered() || response.has_focus() {
+        Color32::from_rgb(64, 176, 250)
+    } else {
+        Color32::from_rgb(30, 155, 240)
     };
-    lines.push(format!(
-        "{}: {normalization}",
-        gettext(locale, "Normalization")
-    ));
-    lines.join("\n")
+    ui.painter().rect_filled(rect, 8.0, fill);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            10.0,
+            egui::Stroke::new(1.5, palette.text),
+            egui::StrokeKind::Outside,
+        );
+    }
+    let text_pos = rect.center() - galley.size() / 2.0;
+    ui.painter().galley(text_pos, galley, Color32::WHITE);
+    let enabled = ui.is_enabled();
+    let label = tooltip.clone();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.clone()));
+    if response.on_hover_text(tooltip).clicked() {
+        app.actions.push(Action::PlayContext {
+            uri: crate::made_for_you::DJ_URI.to_owned(),
+            offset_uri: None,
+            offset_index: None,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -1233,6 +1230,8 @@ mod player_bar_tint_tests {
         assert_eq!(frame(&ctx, 0.22, panel, None), panel);
     }
 
+    /// The volume slider gives way so the extras and DJ button stay clear
+    /// of the transport, while the full screen button waits for its width.
     #[test]
     fn the_volume_slider_gives_room_to_the_extras_before_the_transport() {
         assert_eq!(volume_slider_width(300.0), VOLUME_SLIDER_WIDTH);
@@ -1242,6 +1241,14 @@ mod player_bar_tint_tests {
             assert!(
                 fixed + volume_slider_width(room) + TRANSPORT_GAP <= room + 1e-3,
                 "{room}"
+            );
+        }
+        let dj = DJ_BUTTON_WIDTH + 6.0;
+        for available in [292.0, 310.0, 330.0, 400.0] {
+            let room = available - dj;
+            assert!(
+                fixed + volume_slider_width(room) + dj + TRANSPORT_GAP <= available + 1e-3,
+                "{available}"
             );
         }
         assert_eq!(volume_slider_width(100.0), VOLUME_SLIDER_MIN_WIDTH);

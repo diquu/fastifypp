@@ -11,7 +11,8 @@ Available since Spotifast 0.15.
 
 Spotifast can run [Spotify Soloist](https://developer.spotify.com/documentation/soloist)
 as its first setup choice. New listeners and people updating see **Set up
-Soloist** after sign-in on supported platforms with a Premium account.
+Soloist** after sign-in on supported platforms when Spotify makes Soloist
+available to the account.
 Setup shows the key, download and pairing steps; this guide holds the details
 about privacy, updates and playback limitations.
 **Use the built-in player** skips Soloist and keeps librespot. The choice is
@@ -19,12 +20,12 @@ remembered across launches and updates; existing Soloist listeners continue
 straight into the app. An interrupted setup resumes on the next launch.
 Soloist is Spotify's separate software, downloaded from Spotify when you
 choose to enable it. It supports lossless playback. Its API does not report
-the audio format actually delivered, but its log does: while it plays here, a
-badge in the player bar shows what Soloist reports for the playing song.
+the audio format actually delivered.
 
 ## Setup
 
-1. Sign in to Spotify in Spotifast. Spotify Premium is required.
+1. Sign in to Spotify in Spotifast; fastify++ does not ask for a Premium
+   plan, and Soloist is offered when Spotify permits it for your account.
 2. Choose **Set up Soloist**, and follow the three steps. You can also start
    from **Settings → Spotify Soloist** later.
 3. Copy your personal key from
@@ -175,13 +176,14 @@ account that includes it. Soloist logs a normalization mode and gain for every
 song even with normalization off; its output is then unscaled. Autoplay,
 gapless playback and crossfade are not exposed.
 
-The badge in the player bar shows the codec Soloist reports for the playing
-song with its bit depth and sample rate, such as `FLAC 24/44.1`, or the
-bitrate for a lossy stream, such as `Vorbis 160`. Lossless shows in the accent
-colour. The bit depth follows from Spotify's quality tier and the file's
-bitrate. Hovering the badge lists the bitrate, the quality tier, the decoded
-and output formats and whether normalization is on. It appears only while
-Soloist on this computer plays, and gives way first in a narrow window.
+Spotify DJ plays through Soloist's `play` command with the DJ context URI.
+While DJ is the playing context, a blue DJ button sits in the player bar;
+pressing it starts the DJ context again, which makes DJ change the music.
+While DJ speaks between songs, Soloist reports the commentary instead of a
+song, and the player bar shows its title (such as `Up next`) and the DJ's
+name with the DJ cover art, outlined in red. A DJ entry in the library or
+Made for you starts DJ rather than opening an empty playlist page; when it
+cannot play, fastify++ says that DJ requires Soloist on this computer.
 
 Its
 [startup options](https://developer.spotify.com/documentation/soloist/reference/command-line)
@@ -210,6 +212,9 @@ Spotify loads it as a context of its own and continues with similar songs
 when it ends, as local playback does. With Shuffle Play, Spotifast turns
 shuffle on first. With Autoplay off, or a song resumed partway through, the
 play keeps the Spotify playback request, and the song stops at its end.
+Spotify DJ, from Made for you, also goes to `play` with its URI, since the
+Spotify playback request cannot start it; it ignores Shuffle Play and plays
+in the order DJ chooses.
 
 Lyrics also keep their existing sources. Spotify's own lyrics are tried when
 the separate librespot session is signed in, even while Soloist plays. Soloist
@@ -243,7 +248,7 @@ The equalizer runs at the output's negotiated sample rate; the visualization
 copy is converted to 44.1 kHz. Visualizers receive audio after EQ and before
 volume, so zero volume still animates. Spotify's reported volume controls the
 final output gain, including changes made from another Spotify client. A slider
-moved in Spotifast or a skin is heard at once, and Soloist is told behind it.
+moved in Spotifast is heard at once, and Soloist is told behind it.
 Soloist takes the volume of each audio stream it opens as its own, usually
 full, so a level it reports in the first two seconds of a song is answered
 with the level you left it at rather than kept.

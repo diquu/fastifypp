@@ -13,7 +13,7 @@ This reduces the work each frame needs for large libraries while preserving
 your chosen sort, pins, and folders.
 
 The main window draws as needed and uses the platform's frame pacing. The
-mini player's analyser draws at the **Frame rate** chosen in Settings >
+player bar visualizer draws at the **Frame rate** chosen in Settings >
 Appearance, 60 by default; a lower rate uses less power.
 
 ## API rate limits
@@ -55,10 +55,9 @@ requests for your library and the catalogue away as too many.
 If you were signed in that way, you stay signed in until Spotify stops
 accepting it. Then the sign-in screen tells you so and shows how to register
 Spotifast. You can switch sooner in **Settings**, under **Spotify
-registration**: paste your Client ID and choose **Authorize**. With Premium,
-Spotifast suggests this once, and again with a banner when Spotify slows the
-shared sign-in down, at most once a day and not again after you close it three
-times.
+registration**: paste your Client ID and choose **Authorize**. Spotifast
+suggests this once, and again with a banner when Spotify slows the shared
+sign-in down, at most once a day and not again after you close it three times.
 
 While both are signed in, your Client ID answers what it can, and the shared
 sign-in still lists your playlists and finds playlists in a search, which

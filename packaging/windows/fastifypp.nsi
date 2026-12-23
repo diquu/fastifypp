@@ -2,7 +2,7 @@
 ;
 ; Build from the repository root after `packaging\windows\build-release.ps1`
 ; (or `cargo build --release` with the remap flags documented there):
-;   makensis /DVERSION=0.1.3 packaging\windows\fastifypp.nsi
+;   makensis /DVERSION=0.1.4 packaging\windows\fastifypp.nsi
 ;
 ; Produces dist\fastifypp-v<version>-x86_64-pc-windows-msvc-setup.exe.
 ; The install is per-user (no UAC): %LOCALAPPDATA%\Programs\fastify++\
@@ -17,7 +17,7 @@ ManifestDPIAware true
 ${Using:StrFunc} StrStr
 
 !ifndef VERSION
-  !define VERSION "0.1.3"
+  !define VERSION "0.1.4"
 !endif
 
 !define APP_NAME "fastify++"

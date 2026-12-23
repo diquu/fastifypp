@@ -266,6 +266,9 @@ impl Client {
 /// has no Autoplay switch of its own, so with Autoplay off the song keeps the
 /// Web API route and stops where it ends.
 fn single_song(play: &crate::api::PlayRequest, autoplay: bool) -> Option<&str> {
+    if let Some(dj) = dj(play) {
+        return Some(dj);
+    }
     let uri = match (play.uris.as_slice(), play.context_uri.as_deref()) {
         ([uri], None) => uri.as_str(),
         ([], Some(context)) => context,
@@ -284,9 +287,21 @@ fn single_song(play: &crate::api::PlayRequest, autoplay: bool) -> Option<&str> {
     .then_some(uri)
 }
 
+/// Spotify DJ, which only Spotify's own player can start. Soloist's `play`
+/// takes its URI; the Web API route cannot play it, and any offset fastify++
+/// guessed for an ordinary playlist means nothing to DJ.
+fn dj(play: &crate::api::PlayRequest) -> Option<&str> {
+    (play.uris.is_empty() && play.context_uri.as_deref() == Some(crate::made_for_you::DJ_URI))
+        .then_some(crate::made_for_you::DJ_URI)
+}
+
 /// Shuffle Play of one song: shuffle on first, so what Autoplay adds after
 /// it plays shuffled too, as the Web API's shuffle play would.
 fn shuffle_play_commands(play: &crate::api::PlayRequest, autoplay: bool) -> Option<Vec<Value>> {
+    // DJ chooses its own order.
+    if let Some(dj) = dj(play) {
+        return Some(vec![json!({"command":"play", "uri":dj})]);
+    }
     Some(vec![
         json!({"command":"set_shuffle", "enabled":true}),
         json!({"command":"play", "uri":single_song(play, autoplay)?}),
@@ -376,6 +391,38 @@ fn images(entity: &Value) -> Vec<Image> {
         })
         .collect()
 }
+/// Soloist reports Spotify DJ's spoken commentary as an unknown entity with
+/// a media URI, no duration, a title such as "Up next" or "Welcome" and the
+/// DJ's name as its creator.
+fn dj_narration(entity: &Value) -> Option<DjNarration> {
+    let kind = entity["entity_type"].as_str().unwrap_or_default();
+    let uri = uri(entity);
+    if kind != "unknown" && !uri.starts_with("spotify:media:") {
+        return None;
+    }
+    let title = name(entity);
+    if title.is_empty() {
+        return None;
+    }
+    let speaker = entity["decorations"]["creators"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|creator| {
+            creator["entity"]["decorations"]["identity"]["name"]
+                .as_str()
+                .filter(|name| !name.is_empty())
+        })
+        .unwrap_or("DJ")
+        .to_string();
+    Some(DjNarration {
+        uri,
+        title,
+        speaker,
+        images: images(entity),
+    })
+}
+
 fn item(entity: &Value) -> Option<PlayableItem> {
     let decorations = &entity["decorations"];
     let duration_ms = decorations["playback"]["duration_ms"]
@@ -457,18 +504,24 @@ fn playback(state: &Value, mut device: Device, delay_ms: u32) -> Result<Playback
     } else {
         advanced
     };
+    let context_uri = context["uri"].as_str().filter(|s| !s.is_empty());
+    let parsed_item = item(&state["item"]);
+    let narration =
+        if parsed_item.is_none() && context_uri.is_some_and(crate::made_for_you::is_dj_context) {
+            dj_narration(&state["item"])
+        } else {
+            None
+        };
     Ok(PlaybackState {
         device: Some(device),
-        item: item(&state["item"]),
+        item: parsed_item,
+        context: context_uri.map(|uri| crate::api::models::Context {
+            uri: uri.into(),
+            kind: context["entity_type"].as_str().unwrap_or_default().into(),
+        }),
+        dj_narration: narration.map(Box::new),
         is_playing: active && state["status"] == "playing",
         progress_ms: Some(heard.min(u32::MAX as u64) as u32),
-        context: context["uri"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(|uri| crate::api::models::Context {
-                uri: uri.into(),
-                kind: context["entity_type"].as_str().unwrap_or_default().into(),
-            }),
         repeat_state: state["options"]["repeat"].as_str().unwrap_or("off").into(),
         shuffle_state: state["options"]["shuffle"].as_bool().unwrap_or(false),
         ..Default::default()
@@ -601,6 +654,96 @@ mod tests {
             assert!(commands(&remote_play(play.clone()), true).is_none());
             assert!(shuffle_play_commands(&play, true).is_none());
         }
+    }
+
+    /// DJ goes to Soloist's `play` with its URI, whatever offset fastify++
+    /// guessed for it, whether or not Autoplay is on, and without shuffle.
+    #[test]
+    fn dj_goes_through_soloist_play() {
+        let dj = crate::made_for_you::DJ_URI;
+        for play in [
+            crate::api::PlayRequest::context(dj),
+            crate::api::PlayRequest::context(dj).starting_at_index(0),
+            crate::api::PlayRequest::context(dj).starting_at_index(3),
+            crate::api::PlayRequest::context(dj).starting_at_uri("spotify:track:guessed"),
+        ] {
+            for autoplay in [true, false] {
+                assert_eq!(
+                    commands(&remote_play(play.clone()), autoplay).unwrap(),
+                    vec![json!({"command":"play", "uri":dj})]
+                );
+                assert_eq!(
+                    shuffle_play_commands(&play, autoplay).unwrap(),
+                    vec![json!({"command":"play", "uri":dj})]
+                );
+            }
+        }
+    }
+
+    /// While DJ speaks, Soloist reports an unknown media item in the DJ
+    /// context; it becomes narration metadata instead of a track.
+    #[test]
+    fn dj_narration_is_kept_as_commentary() {
+        let dj = crate::made_for_you::DJ_URI;
+        let state = json!({
+            "is_active": true,
+            "status": "playing",
+            "volume": 8,
+            "context": {"uri": dj, "entity_type": "playlist"},
+            "options": {"shuffle": false, "repeat": "off"},
+            "position": {"position_ms": 0, "speed": 0},
+            "item": {
+                "uri": "spotify:media:0000000000000000000000",
+                "entity_type": "unknown",
+                "decorations": {
+                    "identity": {"name": "Up next"},
+                    "visual_identity": {"cover": [
+                        {"url": "https://lexicon-assets.spotifycdn.com/Your-DJ-Cover-Art-300.png", "size": "default"}
+                    ]},
+                    "creators": [{"entity": {"entity_type": "artist", "decorations": {"identity": {"name": "DJ Fabi"}}}}],
+                    "playback": {"duration_ms": 0}
+                }
+            }
+        });
+        let got = playback(&state, Device::default(), 0).unwrap();
+        assert!(got.item.is_none());
+        assert!(got.is_playing);
+        assert_eq!(got.context.unwrap().uri, dj);
+        let narration = got.dj_narration.expect("DJ commentary");
+        assert_eq!(narration.uri, "spotify:media:0000000000000000000000");
+        assert_eq!(narration.title, "Up next");
+        assert_eq!(narration.speaker, "DJ Fabi");
+        assert_eq!(
+            narration.images[0].url,
+            "https://lexicon-assets.spotifycdn.com/Your-DJ-Cover-Art-300.png"
+        );
+
+        // An ordinary track in the DJ context keeps its track item.
+        let track = json!({
+            "is_active": true,
+            "status": "playing",
+            "context": {"uri": dj, "entity_type": "playlist"},
+            "position": {"position_ms": 0, "speed": 0},
+            "item": {
+                "uri": "spotify:track:t",
+                "entity_type": "track",
+                "decorations": {
+                    "identity": {"name": "Song"},
+                    "playback": {"duration_ms": 180000},
+                    "creators": [{"entity": {"uri": "spotify:artist:a", "decorations": {"identity": {"name": "Artist"}}}}]
+                }
+            }
+        });
+        let got = playback(&track, Device::default(), 0).unwrap();
+        assert_eq!(got.item.unwrap().name(), "Song");
+        assert!(got.dj_narration.is_none());
+
+        // Unknown media outside the DJ context is not DJ commentary.
+        let mut other = state.clone();
+        other["context"]["uri"] = json!("spotify:playlist:p");
+        let got = playback(&other, Device::default(), 0).unwrap();
+        assert!(got.item.is_none());
+        assert!(got.dj_narration.is_none());
     }
 
     /// The setting reaches the route through the client the backend keeps.

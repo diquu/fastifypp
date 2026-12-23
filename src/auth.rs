@@ -30,6 +30,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+use crate::i18n::{Locale, gettext};
+
 /// Spotify's own desktop client identity, the one librespot streams with.
 pub const PLAYBACK_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 pub const PLAYBACK_REDIRECT_PORT: u16 = 8898;
@@ -91,10 +93,10 @@ impl Grant {
         }
     }
 
-    pub fn personal_web_api(client_id: &str) -> Result<Self> {
+    pub fn personal_web_api(client_id: &str, locale: Locale) -> Result<Self> {
         let client_id = client_id.trim();
         if client_id.is_empty() {
-            bail!("a Spotify Client ID is required");
+            bail!(gettext(locale, "A Spotify Client ID is required.").into_owned());
         }
         Ok(Self {
             client_id: client_id.to_string(),
@@ -202,11 +204,21 @@ pub struct TokenResponse {
     pub scope: Option<String>,
 }
 
+/// The browser sign-in was cancelled by the listener or a newer attempt.
+#[derive(Debug, thiserror::Error)]
+#[error("sign-in cancelled")]
+pub struct SignInCancelled;
+
 /// Reserve the callback port before offering or opening browser sign-in.
-pub fn listen_for_redirect(port: u16) -> Result<TcpListener> {
+pub fn listen_for_redirect(port: u16, locale: Locale) -> Result<TcpListener> {
     let address: SocketAddr = ([127, 0, 0, 1], port).into();
     let listener = std::net::TcpListener::bind(address).with_context(|| {
-        format!("Cannot start Spotify sign-in: port {port} is in use or unavailable. Close the app using this port, then try again.")
+        // Translators: {port} is a local network port number, such as 8989.
+        gettext(
+            locale,
+            "Cannot start Spotify sign-in: port {port} is in use or unavailable. Close the app using this port, then try again.",
+        )
+        .replace("{port}", &port.to_string())
     })?;
     listener.set_nonblocking(true)?;
     Ok(TcpListener::from_std(listener)?)
@@ -221,18 +233,20 @@ pub async fn wait_for_code_on_listener(
     listener: TcpListener,
     expected_state: &str,
     mut cancel: watch::Receiver<bool>,
+    locale: Locale,
 ) -> Result<String> {
     let deadline = tokio::time::sleep(LOGIN_TIMEOUT);
     tokio::pin!(deadline);
 
     loop {
         let (mut stream, _) = tokio::select! {
-            accepted = listener.accept() => accepted.context("redirect listener failed")?,
+            accepted = listener.accept() => accepted
+                .context(gettext(locale, "The sign-in redirect listener failed.").into_owned())?,
             _ = cancel.changed() => {
-                if *cancel.borrow() { bail!("sign-in cancelled"); }
+                if *cancel.borrow() { return Err(SignInCancelled.into()); }
                 continue;
             }
-            _ = &mut deadline => bail!("sign-in timed out; try again"),
+            _ = &mut deadline => bail!(gettext(locale, "Sign-in timed out. Try again.").into_owned()),
         };
 
         let mut reader = BufReader::new(&mut stream).take(REQUEST_LINE_LIMIT);
@@ -241,10 +255,10 @@ pub async fn wait_for_code_on_listener(
             Ok(Ok(_)) if request_line.ends_with('\n') => {}
             _ => continue,
         }
-        let outcome = parse_request_line(&request_line, expected_state);
+        let outcome = parse_request_line(&request_line, expected_state, locale);
         let (status, body) = match &outcome {
-            Ok(_) => ("200 OK", success_page()),
-            Err(error) => ("400 Bad Request", failure_page(&error.to_string())),
+            Ok(_) => ("200 OK", success_page(locale)),
+            Err(error) => ("400 Bad Request", failure_page(locale, &error.to_string())),
         };
         let response = format!(
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
@@ -263,14 +277,13 @@ pub async fn wait_for_code_on_listener(
     }
 }
 
-fn parse_request_line(line: &str, expected_state: &str) -> Result<String> {
-    let target = line
-        .split_whitespace()
-        .nth(1)
-        .ok_or_else(|| anyhow!("malformed request"))?;
+fn parse_request_line(line: &str, expected_state: &str, locale: Locale) -> Result<String> {
+    let target = line.split_whitespace().nth(1).ok_or_else(|| {
+        anyhow!(gettext(locale, "The sign-in request was malformed.").into_owned())
+    })?;
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     if path != REDIRECT_PATH {
-        bail!("unexpected redirect path");
+        bail!(gettext(locale, "The sign-in request used an unexpected path.").into_owned());
     }
     let mut code = None;
     let mut state = None;
@@ -288,12 +301,14 @@ fn parse_request_line(line: &str, expected_state: &str) -> Result<String> {
         }
     }
     if error.is_some() {
-        bail!("Spotify refused the sign-in. Try again.");
+        bail!(gettext(locale, "Spotify refused the sign-in. Try again.").into_owned());
     }
     if state.as_deref() != Some(expected_state) {
-        bail!("state mismatch");
+        bail!(gettext(locale, "The sign-in response did not match this attempt.").into_owned());
     }
-    code.ok_or_else(|| anyhow!("Spotify did not return an authorization code"))
+    code.ok_or_else(|| {
+        anyhow!(gettext(locale, "Spotify did not return an authorization code.").into_owned())
+    })
 }
 
 pub async fn exchange_code(
@@ -301,6 +316,7 @@ pub async fn exchange_code(
     grant: &Grant,
     code: &str,
     verifier: &str,
+    locale: Locale,
 ) -> Result<TokenResponse> {
     token_request(
         http,
@@ -311,6 +327,7 @@ pub async fn exchange_code(
             ("redirect_uri", grant.redirect_uri().as_str()),
             ("code_verifier", verifier),
         ],
+        locale,
     )
     .await
     .map_err(|error| anyhow!("{error}"))
@@ -320,6 +337,7 @@ pub async fn refresh(
     http: &reqwest::Client,
     client_id: &str,
     refresh_token: &str,
+    locale: Locale,
 ) -> std::result::Result<TokenResponse, TokenEndpointError> {
     token_request(
         http,
@@ -328,6 +346,7 @@ pub async fn refresh(
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
         ],
+        locale,
     )
     .await
 }
@@ -345,6 +364,7 @@ pub enum TokenEndpointError {
 async fn token_request(
     http: &reqwest::Client,
     form: &[(&str, &str)],
+    locale: Locale,
 ) -> std::result::Result<TokenResponse, TokenEndpointError> {
     let response = http
         .post(TOKEN_URL)
@@ -354,36 +374,51 @@ async fn token_request(
         .map_err(|error| TokenEndpointError::Unreachable(error.to_string()))?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
-    decode_token_response(status, &text)
+    decode_token_response(status, &text, locale)
 }
 
 fn decode_token_response(
     status: reqwest::StatusCode,
     text: &str,
+    locale: Locale,
 ) -> std::result::Result<TokenResponse, TokenEndpointError> {
     if status.is_client_error() {
         let value = serde_json::from_str::<serde_json::Value>(text).ok();
         // OAuth descriptions and malformed bodies may contain usable grants.
         // Report only known classifications, never authorization response text.
         let detail = match value.as_ref().and_then(|value| value["error"].as_str()) {
-            Some("invalid_grant") => "The grant expired or was revoked. Sign in again.",
-            Some("invalid_client") => "Check the Spotify application's Client ID.",
-            Some("invalid_scope") => "Spotify did not accept the requested permissions.",
-            Some("access_denied") => "Spotify authorization was declined.",
-            _ => "Sign in again and check the Spotify application settings.",
+            Some("invalid_grant") => {
+                gettext(locale, "The grant expired or was revoked. Sign in again.").into_owned()
+            }
+            Some("invalid_client") => {
+                gettext(locale, "Check the Spotify application's Client ID.").into_owned()
+            }
+            Some("invalid_scope") => {
+                gettext(locale, "Spotify did not accept the requested permissions.").into_owned()
+            }
+            Some("access_denied") => {
+                gettext(locale, "Spotify authorization was declined.").into_owned()
+            }
+            _ => gettext(
+                locale,
+                "Sign in again and check the Spotify application settings.",
+            )
+            .into_owned(),
         };
         return Err(TokenEndpointError::Rejected {
             status: status.as_u16(),
-            detail: detail.into(),
+            detail,
         });
     }
     if !status.is_success() {
-        return Err(TokenEndpointError::Unreachable(format!(
-            "Spotify answered {status}"
-        )));
+        return Err(TokenEndpointError::Unreachable(
+            gettext(locale, "Spotify answered {status}").replace("{status}", &status.to_string()),
+        ));
     }
     serde_json::from_str(text).map_err(|_| {
-        TokenEndpointError::Unreachable("Spotify returned an unreadable token response".into())
+        TokenEndpointError::Unreachable(
+            gettext(locale, "Spotify returned an unreadable token response").into_owned(),
+        )
     })
 }
 
@@ -405,11 +440,14 @@ impl StoredToken {
         client_id: &str,
         response: TokenResponse,
         previous_refresh: Option<&str>,
+        locale: Locale,
     ) -> Result<Self> {
         let refresh_token = response
             .refresh_token
             .or_else(|| previous_refresh.map(str::to_string))
-            .ok_or_else(|| anyhow!("Spotify did not return a refresh token"))?;
+            .ok_or_else(|| {
+                anyhow!(gettext(locale, "Spotify did not return a refresh token").into_owned())
+            })?;
         Ok(Self {
             client_id: client_id.to_string(),
             access_token: response.access_token,
@@ -481,32 +519,37 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn page(title: &str, heading: &str, body: &str, accent: &str) -> String {
+fn page(locale: Locale, title: &str, heading: &str, body: &str, accent: &str) -> String {
     format!(
-        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>\
+        "<!doctype html><html lang=\"{lang}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>\
 <style>:root{{color-scheme:dark}}body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1114;color:#e8eaed;font-family:Inter,system-ui,sans-serif}}\
 main{{max-width:28rem;padding:2.5rem;border-radius:1.25rem;background:#181b20;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}}\
 .mark{{width:64px;height:64px;border-radius:50%;background:{accent};display:grid;place-items:center;margin:0 auto 1.25rem}}\
 .mark svg{{width:30px;height:30px;fill:#0f1114}}h1{{font-size:1.4rem;margin:.25rem 0 .5rem}}p{{color:#a5adba;line-height:1.5;margin:0}}</style>\
 <main><div class=\"mark\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/></svg></div>\
-<h1>{heading}</h1><p>{body}</p></main><script>setTimeout(function(){{window.close()}},1500)</script></html>"
+<h1>{heading}</h1><p>{body}</p></main><script>setTimeout(function(){{window.close()}},1500)</script></html>",
+        lang = locale.tag(),
     )
 }
 
-fn success_page() -> String {
+fn success_page(locale: Locale) -> String {
     page(
-        "Signed in to fastify++",
-        "You're signed in",
-        "You can close this tab and go back to fastify++.",
+        locale,
+        gettext(locale, "Signed in to fastify++").as_ref(),
+        gettext(locale, "You're signed in").as_ref(),
+        gettext(locale, "You can close this tab and go back to fastify++.").as_ref(),
         "#1ed760",
     )
 }
 
-fn failure_page(reason: &str) -> String {
+fn failure_page(locale: Locale, reason: &str) -> String {
+    let body =
+        gettext(locale, "{reason} Return to fastify++ and try again.").replace("{reason}", reason);
     page(
-        "Sign-in failed",
-        "Sign-in didn't complete",
-        &format!("{reason}. Return to fastify++ and try again."),
+        locale,
+        gettext(locale, "Sign-in failed").as_ref(),
+        gettext(locale, "Sign-in didn't complete").as_ref(),
+        &body,
         "#f5717f",
     )
 }
@@ -527,16 +570,19 @@ mod tests {
                 r#"{"access_token":"dummy-refresh-secret","expires_in":"dummy-refresh-secret"}"#,
             ),
         ] {
-            let error =
-                super::decode_token_response(reqwest::StatusCode::from_u16(status).unwrap(), body)
-                    .unwrap_err();
+            let error = super::decode_token_response(
+                reqwest::StatusCode::from_u16(status).unwrap(),
+                body,
+                Locale::English,
+            )
+            .unwrap_err();
             assert!(!format!("{error:?} {error}").contains("dummy-refresh-secret"));
         }
         for request in [
             "GET /login?error=dummy-authorization-secret&state=ok HTTP/1.1",
             "GET /dummy-authorization-secret HTTP/1.1",
         ] {
-            let error = super::parse_request_line(request, "ok").unwrap_err();
+            let error = super::parse_request_line(request, "ok", Locale::English).unwrap_err();
             assert!(!format!("{error:?} {error}").contains("dummy-authorization-secret"));
         }
     }
@@ -551,18 +597,19 @@ mod tests {
             .find_map(|_| {
                 let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
                 let port = occupied.local_addr().unwrap().port();
-                let error = listen_for_redirect(port).unwrap_err().to_string();
+                let error = listen_for_redirect(port, Locale::English)
+                    .unwrap_err()
+                    .to_string();
                 assert!(error.contains(&port.to_string()));
                 assert!(error.contains("try again"));
                 drop(occupied);
-                Some((listen_for_redirect(port).ok()?, port))
+                Some((listen_for_redirect(port, Locale::English).ok()?, port))
             })
             .expect("a released port can be listened on again");
         let (cancel, receiver) = watch::channel(false);
-        let waiting =
-            tokio::spawn(
-                async move { wait_for_code_on_listener(listener, "state", receiver).await },
-            );
+        let waiting = tokio::spawn(async move {
+            wait_for_code_on_listener(listener, "state", receiver, Locale::English).await
+        });
         let mut browser = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
@@ -599,7 +646,7 @@ mod tests {
             .await
             .unwrap();
         let (_cancel, receiver) = watch::channel(false);
-        let code = wait_for_code_on_listener(listener, "state", receiver)
+        let code = wait_for_code_on_listener(listener, "state", receiver, Locale::English)
             .await
             .unwrap();
         assert_eq!(code, "test-code");
@@ -626,7 +673,9 @@ mod tests {
 
     #[test]
     fn begin_produces_valid_pkce_material() {
-        let flow = begin(Grant::personal_web_api("0123456789abcdef0123456789abcdef").unwrap());
+        let flow = begin(
+            Grant::personal_web_api("0123456789abcdef0123456789abcdef", Locale::English).unwrap(),
+        );
         assert!(flow.verifier.len() >= 43);
         assert!(flow.url.contains("code_challenge_method=S256"));
         assert!(flow.url.contains(&format!("state={}", flow.state)));
@@ -654,26 +703,47 @@ mod tests {
         assert_eq!(PLAYBACK_SCOPES, &["streaming"]);
         let playback = Grant::playback();
         assert_eq!(playback.scopes, vec!["streaming".to_string()]);
-        let personal = Grant::personal_web_api("test-id").unwrap();
+        let personal = Grant::personal_web_api("test-id", Locale::English).unwrap();
         let flow = begin(personal);
         assert!(!flow.url.contains("show_dialog=true"));
     }
 
     #[test]
     fn personal_client_id_is_validated_at_the_boundary() {
-        assert_eq!(Grant::personal_web_api("  abc ").unwrap().client_id, "abc");
-        assert!(Grant::personal_web_api("  ").is_err());
+        assert_eq!(
+            Grant::personal_web_api("  abc ", Locale::English)
+                .unwrap()
+                .client_id,
+            "abc"
+        );
+        assert!(Grant::personal_web_api("  ", Locale::English).is_err());
     }
 
     #[test]
     fn request_line_parsing() {
-        let code =
-            parse_request_line("GET /login?code=abc%20d&state=s1 HTTP/1.1\r\n", "s1").unwrap();
+        let code = parse_request_line(
+            "GET /login?code=abc%20d&state=s1 HTTP/1.1\r\n",
+            "s1",
+            Locale::English,
+        )
+        .unwrap();
         assert_eq!(code, "abc d");
-        assert!(parse_request_line("GET /login?code=abc&state=other HTTP/1.1", "s1").is_err());
-        assert!(parse_request_line("GET /favicon.ico HTTP/1.1", "s1").is_err());
         assert!(
-            parse_request_line("GET /login?error=access_denied&state=s1 HTTP/1.1", "s1").is_err()
+            parse_request_line(
+                "GET /login?code=abc&state=other HTTP/1.1",
+                "s1",
+                Locale::English
+            )
+            .is_err()
+        );
+        assert!(parse_request_line("GET /favicon.ico HTTP/1.1", "s1", Locale::English).is_err());
+        assert!(
+            parse_request_line(
+                "GET /login?error=access_denied&state=s1 HTTP/1.1",
+                "s1",
+                Locale::English
+            )
+            .is_err()
         );
     }
 
@@ -685,7 +755,7 @@ mod tests {
             expires_in: Some(3600),
             scope: Some("x".into()),
         };
-        let token = StoredToken::from_response("id", response, None).unwrap();
+        let token = StoredToken::from_response("id", response, None, Locale::English).unwrap();
         assert!(!token.needs_refresh());
         assert!(token.has_scopes(&["x"]));
         assert!(!token.has_scopes(&["x", "y"]));
@@ -708,7 +778,9 @@ mod tests {
     fn the_redirect_uri_to_register_is_the_one_sign_in_uses() {
         assert_eq!(personal_redirect_uri(), "http://127.0.0.1:8989/login");
         assert_eq!(
-            Grant::personal_web_api("id").unwrap().redirect_uri(),
+            Grant::personal_web_api("id", Locale::English)
+                .unwrap()
+                .redirect_uri(),
             personal_redirect_uri()
         );
     }

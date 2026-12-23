@@ -14,7 +14,7 @@ Spotifast follows each platform's conventions. On Linux:
 | --- | --- | --- |
 | Settings | `~/.config/spotifast/settings.json` | Yes, you lose preferences |
 | Recent commands and searches, Listen Later, saved Library views and recent notifications | `~/.config/spotifast/prefs.json` | Yes, you lose that local interface memory |
-| Winamp and Windows Media Player skins | `~/.config/spotifast/skins/` | Yes, you add them again |
+| Themes, including palettes imported from Spicetify | `~/.config/spotifast/themes/` | Yes, you lose those palette files |
 | Spotify grants (available since 0.8.0) | System credential store | Use Sign out in Settings |
 | Credential revocation markers (available since 0.8.0) | `~/.local/state/spotifast/credential-storage/` | Keep after a failed sign-out deletion |
 | Legacy shared Web API grant | `~/.local/state/spotifast/shared_web_api_token.json` | Removed after migration or sign-out |
@@ -27,7 +27,6 @@ Spotifast follows each platform's conventions. On Linux:
 | Audio cache | `~/.cache/spotifast/audio/` | Always |
 | Artwork cache | `~/.cache/spotifast/art/` | Always |
 | Lyrics cache | `~/.cache/spotifast/lyrics/` | Always |
-| Skin previews | `~/.cache/spotifast/skin-previews/` | Always, they are drawn again |
 | Account-scoped playlist page cache | `~/.cache/spotifast/playlists/<account-id>/` | Always |
 | Account-scoped playlist list | `~/.cache/spotifast/library/` | Always |
 | Account-scoped Home shelves | `~/.cache/spotifast/home/` | Always |
@@ -48,15 +47,15 @@ Deleting the entry turns it off. Uninstalling Spotifast does not remove the
 Linux or Windows entry; choose **Off** first.
 
 Settings > Storage shows the current file sizes of the artwork cache, audio
-cache, lyrics cache, skin previews and local play history beside their names,
-in decimal units (1 MB is 1,000,000 bytes). Sizes are checked in the background
+cache, lyrics cache and local play history beside their names, in decimal
+units (1 MB is 1,000,000 bytes). Sizes are checked in the background
 while this section is visible and refreshed about every five seconds, including
 after clearing. Missing files show 0 B; metadata or directory-traversal errors
 show Unavailable. File contents are not read to measure usage, so a file
 without read permission can still have a size when its metadata is accessible.
 Artwork counts the files its Clear artwork button removes; audio includes
-nested cache folders; lyrics counts fetched lyric files; skin previews counts
-the mini player's generated previews. Symbolic links are skipped. These are
+nested cache folders; lyrics counts fetched lyric files. Symbolic links are
+skipped. These are
 file sizes, so filesystem allocation, compression and files still open during
 playback can affect the disk space actually freed. Clear history shows a
 warning and removes nothing until you click Confirm clear history; it then
@@ -65,8 +64,7 @@ are managed by the system and have no file-size estimate here.
 
 **Clear lyrics** removes fetched lyrics so the next open asks Spotify or
 LRCLIB again; a saved per-song choice or a forced reload does the same for one
-song. **Clear previews** removes generated mini player previews, which are
-drawn again when needed. Neither signs you out or touches the play history.
+song. Clearing caches never signs you out or touches the play history.
 
 **Clear audio** removes cached audio in the background, including when signed
 out or audio caching is disabled. It keeps the cache folder, sign-in, volume,
@@ -209,9 +207,8 @@ cache write does not prevent the downloaded image from being displayed.
 Softened previews reuse egui's decoded artwork after its encoded bytes have
 been released, without repeatedly reading the disk cache or downloading again.
 
-Since 0.1.3, the artwork budget is 20 MiB, Winamp skins keep at most 24 MiB of
-pictures on the graphics card, and Settings keeps at most 24 skin preview
-textures. The side caches beside the page cache are bounded too: cover colours,
+Since 0.1.3, the artwork budget is 20 MiB. The side caches beside the page
+cache are bounded too: cover colours,
 play counts, playlist availability, blank playlist headers and session request
 records start over past generous caps, and signing out gives the emptied
 tables' memory back.
@@ -272,25 +269,21 @@ their rows stay in memory until the write and its snapshot are confirmed,
 even if this temporarily exceeds the usual page limit. Track metadata is
 limited to 800 cached tracks; navigation and periodic cleanup trim old entries.
 
-The session remembers separate positions for the main window and the Winamp
-mini player, and the main window's size and whether it was maximized. Sizes
-and positions are in logical pixels, so they do not change with the interface
-zoom. Each window is created at its remembered place rather than moved there
-afterwards. The shade modes are kept in `settings.json`. Wayland compositors
-may ignore saved positions. A window that opens on no connected monitor (a
+The session remembers the main window's position and size and whether it was
+maximized. Sizes and positions are in logical pixels, so they do not change
+with the interface zoom. The window is created at its remembered place rather
+than moved there afterwards. Wayland compositors may ignore saved positions. A window that opens on no connected monitor (a
 display unplugged since) moves to the middle of the primary one on Windows
 and X11; on macOS, a position whose title bar would be on no screen is not
 used.
 
-Since 0.8.0, a main window left maximized or full
-screen reopens that way, and comes back that way from the mini player. The
-remembered size and position describe an ordinary window and are not applied
-to one that already fills the screen, because sizing or moving such a window
-restores it down.
+Since 0.8.0, a main window left maximized or full screen reopens that way.
+The remembered size and position describe an ordinary window and are not
+applied to one that already fills the screen, because sizing or moving such a
+window restores it down.
 
-Since 0.9.0, a closing main window keeps its own geometry until
-the native window closes. An extra closing frame cannot resize it to the
-mini player and overwrite its saved size or maximized state.
+Since 0.9.0, a closing main window keeps its own geometry until the native
+window closes.
 
 Since 0.8.0, album and playlist scrollbars reserve the full track count
 as soon as Spotify reports it. Dragging to an unloaded section shows placeholders and requests
@@ -330,7 +323,7 @@ it.
 
 | What | Where |
 | --- | --- |
-| Settings, recent commands and searches, Listen Later, saved Library views, skins, themes | `fastify++-data\config\` |
+| Settings, recent commands and searches, Listen Later, saved Library views, themes | `fastify++-data\config\` |
 | State, history, logs, `app.ron`, credential markers and the encrypted grant copies | `fastify++-data\state\` |
 | Caches | `fastify++-data\cache\` |
 
@@ -410,7 +403,7 @@ main fields are:
 | `system_theme_cache` | absent | Last accepted Omarchy palette for Follow system; retained across restarts |
 | `theme_pair` | absent | The themes Follow system uses in light and dark mode: `{"light": {"filename": "Catppuccin Latte.json", "palette": {...}}, "dark": {...}}`. Each `palette` is the last accepted copy of that file's colours. A missing side, or the whole field, is Spotifast's own Light or Dark; it is written only once you choose one |
 | `accent_from_art` | `true` | Tint pages with album art |
-| `visualizer_fps` | `60` | Frame rate of the mini player's analyser; `0` is uncapped. Half that out of focus, at most 30 while the system saves energy, none while the window is hidden |
+| `visualizer_fps` | `60` | Frame rate of the player bar visualizer; `0` is uncapped. Half that out of focus, at most 30 while the system saves energy, none while the window is hidden |
 | `library_sort` | `{}` | Per-section Library order overrides, since 0.8.0: `library`, `recently_played`, `name`, `recently_added`, `local`, or `spotify`, where supported |
 | `library_by_you` | `false` | Show only playlists owned by the signed-in account, alongside Liked Songs; applies only to the Playlists shelf |
 | `sidebar_order` | `[]` | Saved local playlist arrangement, including an unpinned Liked Songs, retained when another sort is selected |
@@ -419,38 +412,26 @@ main fields are:
 | `sidebar_compact` | `false` | Names only in the library sidebar, no covers |
 | `sidebar_grid` | `false` | Library entries as responsive cover cards instead of rows |
 | `tracklist_compact` | `false` | One-line track rows without covers |
-| `zoom` | `1` | Main window interface zoom, 20% to 500% (`0.2` to `5.0`). Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it, as do the controls under Settings > Appearance > Interface zoom. A value outside the range, or not a number, is held to a usable one when the window opens. The Winamp mini player uses `skin_scale` instead |
+| `zoom` | `1` | Main window interface zoom, 20% to 500% (`0.2` to `5.0`). Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it, as do the controls under Settings > Appearance > Interface zoom. A value outside the range, or not a number, is held to a usable one when the window opens |
 | `middle_click_autoscroll` | `false` | Linux only: middle-click a list to autoscroll it. Windows always autoscrolls and macOS never does |
-| `winamp_window` | `false` | The window is the Winamp mini player |
-| `winamp_show_taskbar` | `true` | Windows since 0.8.0, and Linux X11 sessions: show the Winamp window's taskbar button; the main window always keeps its button. Wayland and macOS ignore it |
 | `custom_titlebar` | `false` | Windows and Linux: draw Spotifast's own title bar and window buttons instead of the desktop's |
-| `skin` | `fastify++ Wide` | File or folder name in the skins folder, or `fastify++ Tall` or `fastify++ Wide`; blank uses the built-in Winamp skin |
-| `random_skin` | `false` | Since 0.11.0: pick a different skin (built-in or installed) each time the mini player opens; `skin` holds the one picked |
-| `skin_scale` | by display | Screen pixels per skin pixel, 1 to 4 |
-| `winamp_on_top` | `false` | Keep the mini player above other windows |
-| `vis` | `bars` | The mini player's visualiser: `bars`, `scope`, or `off` |
-| `playlist_open` | `false` | The playlist window is open under the mini player |
-| `playlist_height` | `174` | The playlist window's height in skin pixels |
-| `eq_open` | `false` | The equalizer window is open under the mini player |
-| `eq_on` | `false` | The equalizer shapes local playback |
+| `eq_on` | `false` | The equalizer shapes local playback; sound modes are chosen in Settings |
 | `eq_preamp_db` | `0` | The preamp, in decibels, -12 to 12 |
 | `eq_bands_db` | ten zeros | The bands from 60 Hz to 16 kHz, in decibels, -12 to 12 |
-| `eq_user_presets` | `[]` | Equalizer presets you saved, each with a `name`, its `preamp_db` and its ten `bands_db`, listed after the built-in presets |
+| `eq_user_presets` | `[]` | Equalizer presets you saved, each with a `name`, its `preamp_db` and its ten `bands_db`, listed after the 83 built-in presets |
 | `balance` | `0` | Left to right, -1 to 1, for local playback |
 | `mono` | `false` | Play both channels the same |
-| `playlist_shaded` | `false` | The playlist window is rolled up to its title bar |
-| `winamp_shaded` | `false` | The main window is rolled up to its title bar |
 | `keep_playing_in_background` | `true` | Close to tray |
 | `tray_icon` | `colour` | Linux and Windows: the tray icon in `colour`, or in `white` or `black` to match the panel or taskbar. macOS ignores it: the menu bar draws its icon black or white to match itself |
 | `mac_notch_widget` | `false` | Show interactive Now Playing widget when hovering over the MacBook notch (macOS only) |
 | `mac_show_in_dock` | `true` | macOS only: show Spotifast in the Dock and Cmd+Tab. `false` keeps it in the menu bar only; the menu-bar icon always stays |
-| `check_for_updates` | `true` | Ask GitHub once a day for a newer release |
+| `check_for_updates` | `true` | Ask GitHub once a day for a newer release. Startup checks retry with exponential backoff (one minute up to an hour) |
 | `discord_rpc` | `false` | Share the playing song with the Discord desktop app over its local socket. Off by default; the presence starts only while this is on, you are signed in, and Discord is running |
-| `update_automatically` | `true` | Download a newer release on the same major version in the background and install it at the next start. Replaces `download_updates_automatically` (off by default, downloads only), which is no longer read |
+| `update_automatically` | `true` | Download a newer release on the same major version in the background and install it at the next start. An automatic download starts as soon as a newer release is detected at startup. Replaces `download_updates_automatically` (off by default, downloads only), which is no longer read |
 | `newest_run` | none | The newest version that ran on this computer, so a person who went back to an older one is not updated past it on its own. Kept by the app, not a preference |
 | `web_client_id` | none | The Client ID you got by registering Spotifast, which it signs in with |
 | `personal_app_nudge_at` | none | Legacy daily-reminder timestamp, retained for older releases |
-| `personal_app_intro_seen` | `false` | Whether the Premium personal-app introduction was dismissed or followed (available since 0.8.0) |
+| `personal_app_intro_seen` | `false` | Whether the personal-app introduction was dismissed or followed (available since 0.8.0) |
 | `slow_app_banner` | none | When the "Spotify is being slow" banner last appeared (`shown_at`) and how many times it was closed (`dismissals`; at 3 it stops). Kept by the app, not a preference |
 | `proxy_mode` | `system` | `off`, `system`, `http`, or `socks`. Older files without this field stay on `system` |
 | `proxy_host` | none | Host of a manual HTTP or SOCKS5 proxy. Ignored when the mode is `off` or `system` |
@@ -520,8 +501,8 @@ settings or interface preferences.
 
 `--demo-page` opens a page, such as `home`, `playlist:pl1`, or `artist:art0`,
 and `--demo-show` adds surfaces on top of it: a comma separated list of
-`queue`, `playing-next`, `devices`, `home-loading`, `audio-outputs`, `shortcuts`, `premium`, `create`, `duplicate`, `light`, `system-light`, `system-dark`,
-`focus`, `winamp`, `playlist`, `eq`, `eq-shade`, `compact`, `update`, `personal-app`, `slow-banner`, `audio-key-banner`,
+`queue`, `playing-next`, `devices`, `home-loading`, `audio-outputs`, `shortcuts`, `create`, `duplicate`, `light`, `system-light`, `system-dark`,
+`focus`, `eq`, `compact`, `update`, `personal-app`, `slow-banner`, `audio-key-banner`,
 `collection-loading`, `shuffle-selected`, `shuffle-started`, `library-list`,
 `library-list-narrow`, `library-list-wide`, `library-grid`, `library-grid-narrow`,
 `library-grid-wide`, `eq-user-presets`, `start-in-tray`, `rtl`, `player-bar-spectrum`, `player-bar-waveform`,
@@ -559,7 +540,7 @@ light or dark (on Linux), to show the light and dark mode themes; with an
 explicit `--demo-data` directory, its `config/settings.json` and
 `config/themes` supply them.
 `player-bar-spectrum` and `player-bar-waveform` are kept as aliases; they
-play a fixed, music-like sound on this computer for the mini player analyzer.
+play a fixed, music-like sound on this computer for the player bar visualizer.
 `lyrics-fullscreen-view` and `lyrics-fullscreen-instrumental` draw full-screen
 lyrics, with words or without, at the window's own size.
 `eq-user-presets` saves a sample equalizer preset and puts it in use.
@@ -655,7 +636,23 @@ already follows your desktop theme, so the two pickers are not shown.
 **How to make a theme**, beside the picker, opens this section. The
 **Open themes folder** icon button beside the picker creates the folder if
 needed and opens it in your file
-manager, using the same button style as the Winamp skins folder.
+manager, using the same button style as the Spicetify import button.
+**Import Spicetify themes** beside it reads `color.ini` palettes from a
+Spicetify install and writes `<name>.json` files into the themes folder; the
+imported palettes then appear in the same theme picker.
+The **Spicetify ad blocker** row below the theme controls offers
+**Install ad blocker**. It needs an existing Spicetify install
+(`config-xpui.ini`), writes the bundled adblockify script to
+`Extensions/fastifypp-adblock.js`, adds it to `[AdditionalOptions] extensions`
+in `config-xpui.ini` while keeping other extensions, and runs
+`spicetify apply` in the background. Restart Spotify afterwards. If Spicetify
+is not installed, fastify++ reports the missing `config-xpui.ini` and writes
+nothing; if applying fails, the extension stays enabled and the message says
+how to run `spicetify apply` again. adblockify blocks ads in the Spotify
+desktop client and enables its Premium client state. It does not change
+fastify++'s own playback or unlock librespot for a free account, and it is
+vendored under its MIT license.
+`--demo-show settings-adblock` frames this row for screenshots.
 After adding or editing a JSON file on macOS or Windows, run
 `spotifast reload-themes` to refresh the list and the selected palette without
 restarting playback. Since 0.10.2, Spotifast on Linux notices changes to the
@@ -715,7 +712,7 @@ reset unrelated settings.
 A custom palette's `base` controls both its inherited colors and the light or
 dark styling of standard controls. Album-art tinting remains an independent
 setting; turn it off for fixed colors throughout. Palettes apply to the main
-window; Winamp skins remain separate. This first format controls colors only.
+window. This first format controls colors only.
 
 ### Follow an Omarchy theme
 

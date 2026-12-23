@@ -40,8 +40,10 @@ Home grant for that playback account are available. If local playback is
 unavailable, the session read fails, or the grant check fails, the same shelf
 shows approximate matches found through a Web API playlist search, which can
 be rate-limited. If a refresh fails, cards already on screen remain available;
-**Retry** is shown when the first load fails. Spotify DJ is left out because
-Spotifast cannot play its special context.
+**Retry** is shown when the first load fails. Spotify DJ appears there only
+while [Soloist](/soloist/) plays on this computer, because the built-in player
+cannot play its special context. Choosing its card starts DJ; it has no song
+list to open.
 
 **Your top mixes** follows Made for you with the artist, genre and decade
 mixes Spotify builds from your listening, in Spotify's order. It comes from
@@ -305,6 +307,15 @@ have filters for **All**, **Songs**, **Artists**, **Albums**, **Playlists**,
 kind; a filtered view loads more results as you scroll, up to Spotify's search
 limit.
 
+Under **All** and **Songs**, **Other music services** lists songs found on
+Apple Music, Deezer, YouTube Music and SoundCloud that Spotify does not
+already show. Matches are compared by ISRC and by normalized title and
+artist, so a song on Spotify is not repeated, and a song listed on several
+other services appears once from the highest priority service. Selecting
+one opens it in its own service, since playback stays on Spotify. A
+**Search on Amazon Music** button opens Amazon Music's search page in your
+browser because Amazon has no public catalogue search without an account.
+
 With an empty search box, **Recent searches** lists the queries you used
 before. Click one to run it again, or its dismiss button to forget it. The
 palette's **Recent searches** section uses the same history.
@@ -350,8 +361,8 @@ field to see everything again.
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a searchable list of commands. It
 covers navigation (Home, Search, Liked Songs, Listen Later, History,
 Statistics, Notifications, Settings), playback (play or pause, next or previous, shuffle,
-repeat, mute, volume), panels (queue, lyrics, full-screen lyrics, sidebar,
-mini player), and **Library** entries for playlists, albums, artists,
+repeat, mute, volume), panels (queue, lyrics, full-window lyrics, sidebar),
+and **Library** entries for playlists, albums, artists,
 podcasts and episodes, together with your saved Library views. A **Now
 playing** group follows the current song: go to the playing artist or album,
 save it to or remove it from Liked Songs, and save it to or remove it from
@@ -433,7 +444,6 @@ yield to the focused control.
 
 This is the first part of screen-reader support. Windows testing with NVDA
 remains tracked in [#262](https://github.com/crmne/spotifast/issues/262).
-Winamp skins do not yet have equivalent accessibility coverage.
 
 ## Keyboard shortcuts
 
@@ -466,7 +476,6 @@ Winamp skins do not yet have equivalent accessibility coverage.
 | `Ctrl+X` | Copy the selected songs' links and remove the songs from your playlist |
 | `Shift+Q` | Add the selected songs to the queue, or show the queue if none are selected |
 | `Shift+N` | Play the selected songs next, on this computer |
-| `Ctrl+M` | Mini player |
 | `Ctrl+,` | Settings |
 | `Ctrl+Plus` / `Ctrl+Minus` | Zoom the interface in or out |
 | `Ctrl+0` | Reset the interface zoom |
@@ -512,8 +521,6 @@ to 100%; that button is unavailable while the zoom is at 100%. The same steps
 work from the keyboard anywhere in the main window: `Ctrl+Plus` zooms in,
 `Ctrl+Minus` zooms out, and `Ctrl+0` resets. On macOS, `Cmd` replaces `Ctrl`.
 The zoom is saved with your settings and applied when the main window opens.
-The Winamp mini player keeps its own **Skin scale** under **Settings > Mini
-player** instead.
 
 Repeat cycles through off, the whole list, and one song. As in Spotify's own
 apps, choosing another song while one song repeats (Next, Previous, or playing
@@ -692,14 +699,14 @@ has no place in Spotify's playlist tree. Returning to **Local custom order**
 restores its saved position. Dragging a song onto Liked Songs still saves that
 song, wherever the row sits.
 
-The mini player's analyser and Windows Media Player skins draw at the
-**Frame rate** chosen in **Settings > Appearance**: 30, 60 (the default), the
-rate of the screen showing the window, or Uncapped, which follows the display.
-They draw at half that rate while Spotifast's window is out of focus, at most
-30 frames a second while the system saves energy, and not at all while nobody
-can see the window: minimised, in the tray, with the display off or the screen
-locked. The picture follows the equalizer, not the volume, and moves only
-while the song plays on this computer.
+The player bar visualizer draws at the **Frame rate** chosen in
+**Settings > Appearance**: 30, 60 (the default), the rate of the screen
+showing the window, or Uncapped, which follows the display. It draws at half
+that rate while Spotifast's window is out of focus, at most 30 frames a
+second while the system saves energy, and not at all while nobody can see the
+window: minimised, in the tray, with the display off or the screen locked.
+The picture follows the equalizer, not the volume, and moves only while the
+song plays on this computer.
 
 Spotifast follows the system when it asks for less motion: **Animation
 effects** turned off in Windows, **Reduce motion** on macOS, or GNOME's
@@ -753,21 +760,8 @@ and raises Spotifast. Use **Show or hide Spotifast** in the tray menu to hide
 it again.
 
 Closing to the tray removes the window and its preview. Reopening the main
-window or switching to the Winamp window creates its controls again. Media
-keys and the system's now-playing controls continue working while the window
-is closed.
-
-For the Winamp mini player, turn off **Show in taskbar** under
-**Settings > Mini player**, or **Show in taskbar** in its options menu.
-The choice survives restarts. The mini player stays visible; the tray icon,
-**Ctrl+M**, the skin logo, and launching Spotifast again remain ways to reach
-the app. Returning to the main window always restores its taskbar button.
-Changing the option while the mini player is open replaces that window while
-playback continues. This setting is available on Windows and in Linux X11
-sessions, where it hides the mini player from panels and task switchers that
-follow the window manager's skip-taskbar state. Wayland has no standard way
-for an app to leave the taskbar, so the option is not offered there; use your
-desktop's window rules instead. It does not change the macOS Dock.
+window creates its controls again. Media keys and the system's now-playing
+controls continue working while the window is closed.
 
 A window saved on a display that is no longer connected opens on the
 primary display instead: on Windows and X11 it moves to the middle of the
@@ -781,8 +775,8 @@ position left on an unplugged display.
 Click Spotifast's menu-bar icon to open its menu. From there you can show or
 hide the window, control playback, or quit Spotifast. The menu opens from
 either a primary or secondary click, as other macOS menu-bar items do.
-It stays available with the main window open, with the Winamp mini player,
-and after closing the window to the menu bar.
+It stays available with the main window open and after closing the window to
+the menu bar.
 
 Spotifast also shows its Dock icon when run directly through Cargo, without
 an installed app bundle.
@@ -807,16 +801,6 @@ Finder or Launchpad also brings the window back. Turn the setting on to put
 Spotifast back in the Dock. The choice survives restarts, and Spotifast
 starts without the Dock icon; the Dock may show it for a moment as the app
 launches. This option is only on macOS.
-
-## Keeping the mini player above other windows
-
-**Always on top** works on Windows, macOS and X11. On Wayland the app's
-controls are unavailable, because your desktop manages which windows stay above
-others.
-Use your desktop's window rule or shortcut instead. In KDE Plasma, configure
-**Keep Window Above Others** under **Settings > Keyboard > Shortcuts >
-Window Management**. Your saved preference remains available when you use
-Spotifast on Windows, macOS, or X11 again.
 
 Since 0.8.0, the top bar reserves room for the device and update
 badges beside Search. In narrow windows those badges show only their icons.

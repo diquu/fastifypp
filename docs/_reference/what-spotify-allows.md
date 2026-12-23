@@ -215,7 +215,11 @@ librespot provides:
   asking LRCLIB
   ([issue #1001](https://github.com/crmne/spotifast/issues/1001)).
 
-Spotify Premium is required. librespot cannot play audio with a free account.
+fastify++ has no Premium prompt. Local playback is offered when Spotify
+permits the account and platform; librespot itself cannot play audio with a
+free account, so those accounts keep browsing, search, library and Connect
+controls. The optional Spicetify ad blocker in Settings patches Spotify's
+own desktop client only and does not change librespot's account gate.
 
 Spotifast uses a small librespot fork: librespot's development branch with a
 few patches that are also proposed upstream, such as normalisation data for the
@@ -231,8 +235,7 @@ The Web API and librespot do not provide these features:
 - **One Web API app for every listener.** Spotify no longer extends an app
   beyond Development Mode's five accounts for a project like this one, and
   its desktop client identity is turned away from the Web API with "too many
-  requests". Each listener registers Spotifast themselves instead, which
-  needs Premium on the account that registers.
+  requests". Each listener registers Spotifast themselves instead.
 - **Pins shared with the Spotify app.** Spotify stores pins in its private
   `your-library` service. There is no Web API for it, and librespot does not
   support its protocol. Spotifast's pins are local and are stored in
@@ -242,9 +245,14 @@ The Web API and librespot do not provide these features:
   generates these for its own clients. Spotifast only has plain shuffle.
   A Blend that a Spotify app already made opens like any playlist, with
   who added each song, but Spotifast cannot start or manage one.
-- **Spotify DJ.** Its special playlist context does not expose playable tracks
-  to librespot, so Spotifast leaves its card out of Made for you. See
-  [librespot issue #1604](https://github.com/librespot-org/librespot/issues/1604).
+- **Spotify DJ through librespot.** Its special playlist context does not
+  expose playable tracks to librespot, so the built-in player cannot start it.
+  See [librespot issue #1604](https://github.com/librespot-org/librespot/issues/1604).
+  [Soloist](/soloist/), Spotify's own player, starts it through the `play`
+  command of its documented API, so Made for you and the library show DJ while
+  Soloist plays on this computer. Choosing DJ starts playback instead of
+  opening an empty playlist; while DJ speaks, the player bar shows its
+  commentary and a blue DJ button restarts it so DJ changes the music.
 - **Lossless through librespot.** librespot does not receive lossless streams.
   The optional [Soloist player](/soloist/) uses Spotify's own implementation.
   Its API does not report the delivered format or expose raw audio for

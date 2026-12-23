@@ -175,7 +175,7 @@ fn problem_text(locale: crate::i18n::Locale, problem: SignInProblem) -> String {
         ),
         SignInProblem::AccountNotAllowed => gettext(
             locale,
-            "Spotify didn't let this account use this Client ID. Sign in with the Spotify account that registered it, which needs Premium.",
+            "Spotify didn't let this account use this Client ID. Sign in with the Spotify account that registered it.",
         ),
         SignInProblem::SharedRetired => gettext(
             locale,
@@ -318,7 +318,7 @@ fn sign_in_column(app: &mut App, ui: &mut egui::Ui, connecting: bool, beside: Op
                 ui,
                 gettext(
                     locale,
-                    "Sign in through your browser. fastify++ never sees your password. Local playback needs Spotify Premium.",
+                    "Sign in through your browser. fastify++ never sees your password and keeps your credentials on this computer.",
                 ),
                 theme::regular(12.5),
                 palette.secondary,
@@ -461,7 +461,7 @@ fn setup_steps(app: &mut App, ui: &mut egui::Ui, width: f32) {
         ui,
         gettext(
             locale,
-            "Spotify asks you to register fastify++ once, on an account with Premium. It takes about two minutes and gives you a Client ID.",
+            "Spotify asks you to register fastify++ once. It takes about two minutes and gives you a Client ID kept only on this computer.",
         ),
         theme::regular(13.0),
         palette.secondary,

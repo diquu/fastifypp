@@ -496,16 +496,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
                                 theme::text(ui, &name, theme::semibold(14.0), palette.text);
-                                if let Some(product) =
-                                    app.user.as_ref().and_then(|user| user.product.clone())
-                                {
-                                    theme::text(
-                                        ui,
-                                        capitalize(&product),
-                                        theme::regular(12.0),
-                                        palette.secondary,
-                                    );
-                                }
                             });
                         });
                         let ui = menu;
@@ -598,21 +588,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.actions.push(Action::Open(Page::Notifications));
                 }
-                if theme::icon_button(
-                    ui,
-                    Icon::Shrink,
-                    ICON_BUTTON_ICON,
-                    palette.secondary,
-                    palette.text,
-                    super::keys::platform_shortcut(
-                        &gettext(locale, "Mini player (Ctrl+M)"),
-                        &gettext(locale, "Mini player (Cmd+Shift+M)"),
-                    ),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::ToggleWinampWindow);
-                }
                 // A quiet spinner once the app has been at something in the
                 // background for a while, long enough that fast requests
                 // never flash it.
@@ -671,14 +646,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             });
         },
     );
-}
-
-fn capitalize(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
-    }
 }
 
 #[cfg(test)]

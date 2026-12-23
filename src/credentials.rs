@@ -144,24 +144,80 @@ pub enum Error {
 }
 
 impl Error {
-    pub(crate) fn proxy_message(self) -> &'static str {
+    /// The message shown for a credential-store failure in `locale`.
+    pub fn localized(self, locale: crate::i18n::Locale) -> String {
+        use crate::i18n::gettext;
         match self {
-            Self::Unavailable | Self::Locked => {
-                "Unlock or enable the system credential store to remember the proxy password."
-            }
-            Self::Timeout => {
-                "The credential store did not respond. The proxy password is available only for this session."
-            }
+            Self::Unavailable => gettext(
+                locale,
+                "The system credential store is unavailable. Unlock or enable it to remember this sign-in.",
+            )
+            .into_owned(),
+            Self::Locked => gettext(
+                locale,
+                "The system credential store is locked or access was denied. Unlock it to remember this sign-in.",
+            )
+            .into_owned(),
+            Self::Timeout => gettext(
+                locale,
+                "The system credential store did not respond. This sign-in cannot be remembered yet.",
+            )
+            .into_owned(),
             Self::Invalid => {
-                "The stored proxy password or its endpoint is invalid. Enter the proxy settings again."
+                gettext(locale, "The stored Spotify grant is invalid. Sign in again.").into_owned()
             }
-            Self::Filesystem => {
-                "Unable to update proxy-password storage. Check the application state directory permissions."
-            }
-            Self::Verification => {
-                "The credential store did not retain the proxy password. It is available only for this session."
-            }
-            Self::Stale => "The proxy settings changed while the password was being stored.",
+            Self::Filesystem => gettext(
+                locale,
+                "Unable to update credential-storage state. Check the application state directory's permissions.",
+            )
+            .into_owned(),
+            Self::Verification => gettext(
+                locale,
+                "The system credential store did not retain the grant. This sign-in cannot be remembered.",
+            )
+            .into_owned(),
+            Self::Stale => gettext(
+                locale,
+                "The sign-in changed while credential storage was in progress.",
+            )
+            .into_owned(),
+        }
+    }
+
+    /// The proxy-password storage message shown in `locale`.
+    pub fn proxy_message_localized(self, locale: crate::i18n::Locale) -> String {
+        use crate::i18n::gettext;
+        match self {
+            Self::Unavailable | Self::Locked => gettext(
+                locale,
+                "Unlock or enable the system credential store to remember the proxy password.",
+            )
+            .into_owned(),
+            Self::Timeout => gettext(
+                locale,
+                "The credential store did not respond. The proxy password is available only for this session.",
+            )
+            .into_owned(),
+            Self::Invalid => gettext(
+                locale,
+                "The stored proxy password or its endpoint is invalid. Enter the proxy settings again.",
+            )
+            .into_owned(),
+            Self::Filesystem => gettext(
+                locale,
+                "Unable to update proxy-password storage. Check the application state directory permissions.",
+            )
+            .into_owned(),
+            Self::Verification => gettext(
+                locale,
+                "The credential store did not retain the proxy password. It is available only for this session.",
+            )
+            .into_owned(),
+            Self::Stale => gettext(
+                locale,
+                "The proxy settings changed while the password was being stored.",
+            )
+            .into_owned(),
         }
     }
 }

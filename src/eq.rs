@@ -7,9 +7,12 @@
 //! This stage does not clip boosted samples. `vis::Tapped` limits the signal
 //! later, after accounting for output volume.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use librespot_playback::{NUM_CHANNELS, SAMPLE_RATE};
+
+use crate::i18n::{Locale, gettext};
 
 /// The centre frequencies, Winamp's, in hertz.
 pub const BANDS: [f32; 10] = [
@@ -229,11 +232,57 @@ pub struct Preset {
     pub bands_db: [f32; 10],
 }
 
-/// Winamp's presets, in its order.
-/// How many of `PRESETS` are Winamp's own, in its order; what follows
-/// are scenario presets of this app's, shown behind a separator.
-pub const WINAMP_PRESET_COUNT: usize = 18;
+/// How many of `PRESETS` are the classic Winamp-shaped presets, in their order.
+pub const CLASSIC_PRESET_COUNT: usize = 18;
 
+/// A named run of `PRESETS`, so Settings can show the large list in sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PresetGroup {
+    pub name: &'static str,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Every built-in preset appears in exactly one group, in list order.
+pub const PRESET_GROUPS: &[PresetGroup] = &[
+    PresetGroup {
+        name: "Classic",
+        start: 0,
+        end: 18,
+    },
+    PresetGroup {
+        name: "Tone and boost",
+        start: 18,
+        end: 26,
+    },
+    PresetGroup {
+        name: "Genres",
+        start: 26,
+        end: 46,
+    },
+    PresetGroup {
+        name: "Tone shaping and voice",
+        start: 46,
+        end: 53,
+    },
+    PresetGroup {
+        name: "Home and cinema",
+        start: 53,
+        end: 61,
+    },
+    PresetGroup {
+        name: "Devices, moods and eras",
+        start: 61,
+        end: 72,
+    },
+    PresetGroup {
+        name: "Instruments and live",
+        start: 72,
+        end: 83,
+    },
+];
+
+/// Built-in sound modes, in the order `PRESET_GROUPS` divides them.
 pub const PRESETS: &[Preset] = &[
     Preset {
         name: "Flat",
@@ -339,7 +388,339 @@ pub const PRESETS: &[Preset] = &[
         name: "Night Listening",
         bands_db: [-4.8, -3.2, -1.6, 0.8, 2.4, 3.2, 2.4, 0.8, -1.6, -3.2],
     },
+    Preset {
+        name: "Jazz",
+        bands_db: [4.8, 3.2, 1.6, 2.4, -1.6, -1.6, 0.0, 2.4, 4.0, 5.6],
+    },
+    Preset {
+        name: "Blues",
+        bands_db: [5.6, 4.0, 2.4, 0.0, 1.6, 3.2, 4.0, 3.2, 2.4, 1.6],
+    },
+    Preset {
+        name: "Country",
+        bands_db: [3.2, 2.4, 0.0, 0.0, 1.6, 3.2, 4.8, 4.8, 3.2, 2.4],
+    },
+    Preset {
+        name: "Folk",
+        bands_db: [3.2, 2.4, 0.8, 0.0, 0.0, 1.6, 3.2, 4.0, 3.2, 1.6],
+    },
+    Preset {
+        name: "Acoustic",
+        bands_db: [2.4, 2.0, 1.0, 0.0, 0.8, 2.0, 3.0, 3.6, 3.0, 2.0],
+    },
+    Preset {
+        name: "Metal",
+        bands_db: [7.2, 5.6, -1.6, -4.8, -2.4, 3.2, 7.2, 8.8, 9.6, 8.0],
+    },
+    Preset {
+        name: "Punk",
+        bands_db: [6.4, 4.8, -0.8, -2.4, 0.0, 4.0, 6.4, 7.2, 7.2, 6.4],
+    },
+    Preset {
+        name: "Indie",
+        bands_db: [3.2, 2.4, 0.8, -0.8, 0.8, 2.4, 3.2, 4.0, 3.2, 2.4],
+    },
+    Preset {
+        name: "Electronic",
+        bands_db: [6.4, 4.8, 1.6, 0.0, 1.6, 3.2, 5.6, 6.4, 6.4, 5.6],
+    },
+    Preset {
+        name: "House",
+        bands_db: [7.2, 5.6, 2.4, 0.8, 1.6, 3.2, 4.8, 5.6, 5.6, 5.6],
+    },
+    Preset {
+        name: "Trance",
+        bands_db: [6.4, 4.8, 1.6, 0.0, 2.4, 4.0, 6.4, 7.2, 6.4, 4.8],
+    },
+    Preset {
+        name: "Drum & Bass",
+        bands_db: [8.0, 6.4, 2.4, -1.6, -0.8, 1.6, 4.0, 5.6, 6.4, 5.6],
+    },
+    Preset {
+        name: "Dubstep",
+        bands_db: [8.8, 7.2, 3.2, -2.4, -3.2, -1.6, 2.4, 4.8, 5.6, 4.0],
+    },
+    Preset {
+        name: "Hip-Hop",
+        bands_db: [8.0, 6.4, 4.0, 2.4, 0.8, 0.0, 1.6, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "R&B",
+        bands_db: [5.6, 4.8, 3.2, 1.6, 0.0, -0.8, 1.6, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Soul",
+        bands_db: [4.8, 4.0, 2.4, 1.6, 0.8, 0.8, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Funk",
+        bands_db: [6.4, 4.8, 2.4, 0.0, 1.6, 3.2, 4.8, 5.6, 4.8, 3.2],
+    },
+    Preset {
+        name: "Disco",
+        bands_db: [6.4, 4.8, 3.2, 1.6, 1.6, 3.2, 4.8, 5.6, 5.6, 4.8],
+    },
+    Preset {
+        name: "Ambient",
+        bands_db: [3.2, 2.4, 1.6, 0.8, 0.8, 0.8, 1.6, 2.4, 2.4, 1.6],
+    },
+    Preset {
+        name: "Lo-Fi",
+        bands_db: [4.0, 3.2, 2.4, 1.6, 0.0, -1.6, -2.4, -3.2, -4.0, -4.8],
+    },
+    Preset {
+        name: "Warm",
+        bands_db: [3.2, 3.2, 2.4, 1.6, 0.8, 0.0, -0.8, -1.6, -2.4, -3.2],
+    },
+    Preset {
+        name: "Bright",
+        bands_db: [-1.6, -0.8, 0.0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6],
+    },
+    Preset {
+        name: "V-Shape",
+        bands_db: [6.4, 4.8, 1.6, 0.0, -2.4, -2.4, 0.0, 2.4, 4.8, 6.4],
+    },
+    Preset {
+        name: "Mid Boost",
+        bands_db: [-2.4, -1.6, 0.0, 2.4, 4.0, 4.0, 2.4, 0.0, -1.6, -2.4],
+    },
+    Preset {
+        name: "Vocal Clarity",
+        bands_db: [-3.2, -2.4, -1.6, 0.8, 3.2, 4.0, 3.2, 1.6, 0.0, -1.6],
+    },
+    Preset {
+        name: "Podcast",
+        bands_db: [-4.0, -3.2, -1.6, 0.8, 3.2, 4.0, 3.2, 1.6, 0.0, -1.6],
+    },
+    Preset {
+        name: "Audiobook",
+        bands_db: [-4.8, -3.6, -2.0, 0.4, 2.8, 3.6, 2.8, 1.2, -0.4, -1.6],
+    },
+    Preset {
+        name: "Gaming",
+        bands_db: [5.6, 4.0, 1.6, 0.0, -1.6, 1.6, 3.2, 4.8, 4.8, 3.2],
+    },
+    Preset {
+        name: "Cinema",
+        bands_db: [6.4, 5.6, 2.4, 0.0, 0.8, 1.6, 2.4, 3.2, 4.0, 3.2],
+    },
+    Preset {
+        name: "Concert",
+        bands_db: [4.8, 3.2, 1.6, 0.8, 0.0, 1.6, 3.2, 4.0, 4.0, 3.2],
+    },
+    Preset {
+        name: "Stadium",
+        bands_db: [5.6, 4.0, 2.4, -0.8, -1.6, 0.0, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Studio",
+        bands_db: [1.6, 1.2, 0.8, 0.4, 0.0, 0.4, 0.8, 1.2, 1.6, 1.6],
+    },
+    Preset {
+        name: "Earbuds",
+        bands_db: [3.2, 2.4, 1.6, 0.8, 0.8, 1.6, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Car Audio",
+        bands_db: [5.6, 4.8, 3.2, 1.6, 0.0, -1.6, -0.8, 1.6, 3.2, 2.4],
+    },
+    Preset {
+        name: "TV",
+        bands_db: [-2.4, -1.6, -0.8, 0.8, 2.4, 3.2, 2.4, 1.6, 0.8, 0.0],
+    },
+    Preset {
+        name: "Bass Heavy",
+        bands_db: [9.6, 8.0, 4.0, 1.6, 0.0, -0.8, -1.6, -2.4, -2.4, -2.4],
+    },
+    Preset {
+        name: "Subwoofer",
+        bands_db: [10.4, 8.8, 3.2, 0.0, -1.6, -2.4, -3.2, -4.0, -4.0, -4.0],
+    },
+    Preset {
+        name: "Sleep",
+        bands_db: [-4.0, -3.2, -2.4, -1.6, -0.8, -1.6, -2.4, -3.2, -4.0, -5.6],
+    },
+    Preset {
+        name: "Meditation",
+        bands_db: [-2.4, -1.6, -0.8, 0.0, 0.8, 0.8, 0.0, -0.8, -1.6, -2.4],
+    },
+    Preset {
+        name: "Focus",
+        bands_db: [-1.6, -0.8, 0.0, 0.8, 1.6, 1.6, 0.8, 0.0, -0.8, -1.6],
+    },
+    Preset {
+        name: "Workout",
+        bands_db: [7.2, 6.4, 3.2, 1.6, 1.6, 2.4, 3.2, 4.0, 4.0, 3.2],
+    },
+    Preset {
+        name: "Running",
+        bands_db: [6.4, 5.6, 2.4, 0.8, 1.6, 2.4, 3.2, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Karaoke",
+        bands_db: [-2.4, -1.6, -0.8, 0.8, 3.2, 3.2, 2.4, 1.6, 0.8, 0.0],
+    },
+    Preset {
+        name: "Vinyl",
+        bands_db: [2.4, 2.0, 1.6, 0.8, 0.0, -0.8, -1.6, -2.4, -3.2, -4.0],
+    },
+    Preset {
+        name: "Radio",
+        bands_db: [-4.0, -2.4, 0.0, 1.6, 2.4, 2.4, 1.6, 0.8, 0.0, -0.8],
+    },
+    Preset {
+        name: "80s",
+        bands_db: [5.6, 4.8, 2.4, 0.0, 1.6, 3.2, 4.8, 5.6, 5.6, 4.8],
+    },
+    Preset {
+        name: "90s",
+        bands_db: [5.6, 4.0, 1.6, 0.0, 0.8, 2.4, 3.2, 4.0, 4.0, 3.2],
+    },
+    Preset {
+        name: "Classical Chamber",
+        bands_db: [2.4, 1.6, 0.8, 0.0, 0.8, 1.6, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Orchestral",
+        bands_db: [5.6, 4.0, 1.6, 0.0, -0.8, 0.8, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Opera",
+        bands_db: [-1.6, -0.8, 0.0, 1.6, 3.2, 4.0, 3.2, 2.4, 1.6, 0.8],
+    },
+    Preset {
+        name: "Piano",
+        bands_db: [2.4, 2.0, 1.2, 0.4, 0.8, 1.6, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Guitar",
+        bands_db: [3.2, 2.4, 1.6, 0.8, 1.6, 2.4, 3.2, 4.0, 3.2, 2.4],
+    },
+    Preset {
+        name: "Bass Guitar",
+        bands_db: [7.2, 6.4, 4.0, 1.6, 0.0, -1.6, -2.4, -3.2, -3.2, -2.4],
+    },
+    Preset {
+        name: "Drums",
+        bands_db: [6.4, 4.8, 2.4, 0.0, 0.0, 2.4, 4.0, 5.6, 5.6, 4.8],
+    },
+    Preset {
+        name: "Small Club",
+        bands_db: [4.8, 4.0, 2.4, 0.8, 0.8, 1.6, 2.4, 3.2, 3.2, 2.4],
+    },
+    Preset {
+        name: "Outdoor",
+        bands_db: [3.2, 2.4, 1.6, 0.0, -0.8, 0.0, 1.6, 2.4, 2.4, 1.6],
+    },
+    Preset {
+        name: "Late Night",
+        bands_db: [-3.2, -2.4, -1.6, 0.0, 1.6, 2.4, 1.6, 0.0, -1.6, -2.4],
+    },
 ];
+
+/// The interface name of a built-in preset group in `locale`.
+pub fn group_name(locale: Locale, name: &str) -> Cow<'static, str> {
+    match name {
+        "Classic" => gettext(locale, "Classic"),
+        "Tone and boost" => gettext(locale, "Tone and boost"),
+        "Genres" => gettext(locale, "Genres"),
+        "Tone shaping and voice" => gettext(locale, "Tone shaping and voice"),
+        "Home and cinema" => gettext(locale, "Home and cinema"),
+        "Devices, moods and eras" => gettext(locale, "Devices, moods and eras"),
+        "Instruments and live" => gettext(locale, "Instruments and live"),
+        _ => Cow::Owned(name.to_owned()),
+    }
+}
+
+/// The interface name of a built-in equalizer preset in `locale`.
+pub fn preset_name(locale: Locale, name: &str) -> Cow<'static, str> {
+    match name {
+        "Flat" => gettext(locale, "Flat"),
+        "Classical" => gettext(locale, "Classical"),
+        "Club" => gettext(locale, "Club"),
+        "Dance" => gettext(locale, "Dance"),
+        "Full Bass" => gettext(locale, "Full Bass"),
+        "Full Bass & Treble" => gettext(locale, "Full Bass & Treble"),
+        "Full Treble" => gettext(locale, "Full Treble"),
+        "Laptop Speakers / Headphones" => gettext(locale, "Laptop Speakers / Headphones"),
+        "Large Hall" => gettext(locale, "Large Hall"),
+        "Live" => gettext(locale, "Live"),
+        "Party" => gettext(locale, "Party"),
+        "Pop" => gettext(locale, "Pop"),
+        "Reggae" => gettext(locale, "Reggae"),
+        "Rock" => gettext(locale, "Rock"),
+        "Ska" => gettext(locale, "Ska"),
+        "Soft" => gettext(locale, "Soft"),
+        "Soft Rock" => gettext(locale, "Soft Rock"),
+        "Techno" => gettext(locale, "Techno"),
+        "Bass Booster" => gettext(locale, "Bass Booster"),
+        "Bass Reducer" => gettext(locale, "Bass Reducer"),
+        "Treble Booster" => gettext(locale, "Treble Booster"),
+        "Vocal Booster" => gettext(locale, "Vocal Booster"),
+        "Small Speakers" => gettext(locale, "Small Speakers"),
+        "Spoken Word" => gettext(locale, "Spoken Word"),
+        "Loudness" => gettext(locale, "Loudness"),
+        "Night Listening" => gettext(locale, "Night Listening"),
+        "Jazz" => gettext(locale, "Jazz"),
+        "Blues" => gettext(locale, "Blues"),
+        "Country" => gettext(locale, "Country"),
+        "Folk" => gettext(locale, "Folk"),
+        "Acoustic" => gettext(locale, "Acoustic"),
+        "Metal" => gettext(locale, "Metal"),
+        "Punk" => gettext(locale, "Punk"),
+        "Indie" => gettext(locale, "Indie"),
+        "Electronic" => gettext(locale, "Electronic"),
+        "House" => gettext(locale, "House"),
+        "Trance" => gettext(locale, "Trance"),
+        "Drum & Bass" => gettext(locale, "Drum & Bass"),
+        "Dubstep" => gettext(locale, "Dubstep"),
+        "Hip-Hop" => gettext(locale, "Hip-Hop"),
+        "R&B" => gettext(locale, "R&B"),
+        "Soul" => gettext(locale, "Soul"),
+        "Funk" => gettext(locale, "Funk"),
+        "Disco" => gettext(locale, "Disco"),
+        "Ambient" => gettext(locale, "Ambient"),
+        "Lo-Fi" => gettext(locale, "Lo-Fi"),
+        "Warm" => gettext(locale, "Warm"),
+        "Bright" => gettext(locale, "Bright"),
+        "V-Shape" => gettext(locale, "V-Shape"),
+        "Mid Boost" => gettext(locale, "Mid Boost"),
+        "Vocal Clarity" => gettext(locale, "Vocal Clarity"),
+        "Podcast" => gettext(locale, "Podcast"),
+        "Audiobook" => gettext(locale, "Audiobook"),
+        "Gaming" => gettext(locale, "Gaming"),
+        "Cinema" => gettext(locale, "Cinema"),
+        "Concert" => gettext(locale, "Concert"),
+        "Stadium" => gettext(locale, "Stadium"),
+        "Studio" => gettext(locale, "Studio"),
+        "Earbuds" => gettext(locale, "Earbuds"),
+        "Car Audio" => gettext(locale, "Car Audio"),
+        "TV" => gettext(locale, "TV"),
+        "Bass Heavy" => gettext(locale, "Bass Heavy"),
+        "Subwoofer" => gettext(locale, "Subwoofer"),
+        "Sleep" => gettext(locale, "Sleep"),
+        "Meditation" => gettext(locale, "Meditation"),
+        "Focus" => gettext(locale, "Focus"),
+        "Workout" => gettext(locale, "Workout"),
+        "Running" => gettext(locale, "Running"),
+        "Karaoke" => gettext(locale, "Karaoke"),
+        "Vinyl" => gettext(locale, "Vinyl"),
+        "Radio" => gettext(locale, "Radio"),
+        "80s" => gettext(locale, "80s"),
+        "90s" => gettext(locale, "90s"),
+        "Classical Chamber" => gettext(locale, "Classical Chamber"),
+        "Orchestral" => gettext(locale, "Orchestral"),
+        "Opera" => gettext(locale, "Opera"),
+        "Piano" => gettext(locale, "Piano"),
+        "Guitar" => gettext(locale, "Guitar"),
+        "Bass Guitar" => gettext(locale, "Bass Guitar"),
+        "Drums" => gettext(locale, "Drums"),
+        "Small Club" => gettext(locale, "Small Club"),
+        "Outdoor" => gettext(locale, "Outdoor"),
+        "Late Night" => gettext(locale, "Late Night"),
+        _ => Cow::Owned(name.to_owned()),
+    }
+}
 
 /// The settings as the window and the player's thread share them.
 pub type SharedEq = Arc<Mutex<EqSettings>>;
@@ -718,5 +1099,22 @@ mod tests {
                 preset.name
             );
         }
+    }
+
+    #[test]
+    fn preset_groups_cover_every_mode_once_in_order() {
+        assert_eq!(PRESETS.len(), 83);
+        assert_eq!(PRESET_GROUPS[0].end, CLASSIC_PRESET_COUNT);
+        let mut next = 0;
+        for group in PRESET_GROUPS {
+            assert_eq!(group.start, next, "{} starts a gap", group.name);
+            assert!(group.end > group.start, "{} is empty", group.name);
+            next = group.end;
+        }
+        assert_eq!(next, PRESETS.len(), "the last group covers the tail");
+        let mut names: Vec<&str> = PRESETS.iter().map(|preset| preset.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), PRESETS.len(), "preset names are unique");
     }
 }

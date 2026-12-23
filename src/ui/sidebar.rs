@@ -573,6 +573,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .frame(Frame::new());
     let response = panel.show(ui, |ui| {
         let card = super::glass::floating_panel(ui, &palette, palette.panel, 6.0);
+        // A slow wash of the accent light in the glass shoulders gives the
+        // sidebar depth without touching the rows' contrast.
+        let glow = Rect::from_min_size(
+            card.min,
+            vec2(card.width(), 210.0_f32.min(card.height() * 0.4)),
+        );
+        super::glass::paint_bloom(
+            ui.ctx(),
+            ui.painter(),
+            glow,
+            palette.accent,
+            if palette.dark { 0.12 } else { 0.07 },
+        );
         ui.expand_to_include_rect(ui.max_rect());
         // The traffic lights float over the top-left of the sidebar now, so
         // the first nav row starts below them, inside the glass card.
@@ -1083,15 +1096,16 @@ fn nav_row(
             response.hovered() && !active,
             crate::motion::HOVER_TIME,
         );
+        let pill = rect.shrink2(vec2(1.0, 2.0));
         if active_fade > 0.001 {
-            ui.painter().rect_filled(
-                rect,
-                CornerRadius::same(10),
-                crate::motion::fade(palette.surface, active_fade),
+            let fill = crate::motion::fade(
+                crate::motion::mix(palette.surface, palette.accent, 0.16),
+                active_fade,
             );
+            super::glass::paint_soft_pill(ui.painter(), pill, 12, fill, palette);
             let bar_height = 18.0 * active_fade;
             let bar = Rect::from_min_size(
-                pos2(rect.left() + 2.0, rect.center().y - bar_height / 2.0),
+                pos2(pill.left() + 4.0, pill.center().y - bar_height / 2.0),
                 vec2(3.0, bar_height),
             );
             ui.painter().rect_filled(
@@ -1102,19 +1116,20 @@ fn nav_row(
         }
         if hover_fade > 0.001 {
             ui.painter().rect_filled(
-                rect,
-                CornerRadius::same(10),
-                crate::motion::fade(palette.surface_hover, 0.6 * hover_fade),
+                pill,
+                CornerRadius::same(12),
+                crate::motion::fade(palette.surface_hover, 0.55 * hover_fade),
             );
         }
         let lift = active_fade.max(hover_fade * 0.75).clamp(0.0, 1.0);
         let color = palette.secondary.lerp_to_gamma(palette.text, lift);
+        let icon_color = crate::motion::mix(palette.secondary, palette.accent, active_fade * 0.9);
         let icon_size = 22.0 * (0.92 + 0.08 * lift);
         let icon_rect = Rect::from_center_size(
             pos2(rect.left() + 22.0, rect.center().y),
             Vec2::splat(icon_size),
         );
-        icon.image(color, icon_size).paint_at(ui, icon_rect);
+        icon.image(icon_color, icon_size).paint_at(ui, icon_rect);
         ui.painter().text(
             pos2(rect.left() + 46.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
@@ -1422,7 +1437,7 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
             } else {
                 (Icon::LayoutGrid, gettext(locale, "Show as grid"))
             };
-            if theme::icon_button(ui, icon, 16.0, palette.secondary, palette.text, &label).clicked()
+            if theme::icon_button(ui, icon, 17.0, palette.secondary, palette.text, &label).clicked()
             {
                 app.actions.push(Action::SetLibraryGrid(!grid));
             }
@@ -1929,18 +1944,39 @@ fn contents(app: &mut App, ui: &mut egui::Ui, grid_art: Option<Rect>) {
                         response.hovered() && !active,
                     );
                     let active_fade = crate::motion::reveal(ui.ctx(), id.with("active"), active);
-                    if active_fade > 0.001 {
+                    let row_pill = rect.shrink2(vec2(2.0, 3.0));
+                    if playing && active_fade <= 0.001 && !active {
                         ui.painter().rect_filled(
-                            rect,
-                            CornerRadius::same(6),
-                            crate::motion::fade(palette.surface, active_fade),
+                            row_pill,
+                            CornerRadius::same(10),
+                            palette.accent.gamma_multiply(0.10),
+                        );
+                    }
+                    if active_fade > 0.001 {
+                        let fill = crate::motion::fade(
+                            crate::motion::mix(palette.surface, palette.accent, 0.10),
+                            active_fade,
+                        );
+                        super::glass::paint_soft_pill(ui.painter(), row_pill, 10, fill, &palette);
+                        let bar_height = 22.0 * active_fade;
+                        let bar = Rect::from_min_size(
+                            pos2(
+                                row_pill.left() + 3.0,
+                                row_pill.center().y - bar_height / 2.0,
+                            ),
+                            vec2(3.0, bar_height),
+                        );
+                        ui.painter().rect_filled(
+                            bar,
+                            CornerRadius::same(2),
+                            crate::motion::fade(palette.accent, active_fade),
                         );
                     }
                     if hover > 0.001 {
                         ui.painter().rect_filled(
-                            rect,
-                            CornerRadius::same(6),
-                            crate::motion::fade(palette.surface_hover, 0.6 * hover),
+                            row_pill,
+                            CornerRadius::same(10),
+                            crate::motion::fade(palette.surface_hover, 0.55 * hover),
                         );
                     }
                     if drop_hover {

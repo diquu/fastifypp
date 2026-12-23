@@ -1,7 +1,7 @@
 [package]
 name = "fastifypp"
 default-run = "fastifypp"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
@@ -25,9 +25,6 @@ clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
-# Watches the skins folder, so a rewritten skin is read again. Already in the
-# tree through fastframe-theme, which watches the themes folder the same way.
-notify = "9"
 # One protected-store API, with only each target's native provider below.
 # Durable Spotify grants must not be copied into ordinary state JSON.
 keyring-core = "1"
@@ -118,30 +115,19 @@ directories = "6"
 fastframe-now-playing = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 # The desktop entry name a Flatpak exports, which the window's app id matches.
 fastframe-desktop = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
-# Reading installed fonts for the Winamp playlist's pixel text and the
-# playlist face. skrifa is the parser epaint already
-# rasterizes with, and the version has to track epaint's or the binary
-# compiles two copies of it; memmap2 keeps the search for the playlist face
-# to the few pages of each font that name it. fastframe-fonts uses both.
+# Outlining the lyric share card's text with the same parser epaint
+# rasterizes with; skrifa and harfrust are already compiled for epaint and
+# fastframe-emoji, so they add no code to the build.
 skrifa = "0.44"
-memmap2 = "0.9"
-# Shaping for that pixel text (src/ui/winamp/pixel_text.rs): joining Arabic
-# letters and forming their ligatures before the line is rasterized. It is
-# the shaper epaint draws with, at the version epaint is built against, so
-# the playlist joins letters the way every other view does. Already compiled
-# for epaint and fastframe-emoji, so it adds no code to the build.
 harfrust = "0.12"
-# bmp is for Winamp skins, whose bitmaps are BMP files; gif is for Windows
-# Media Player skins, which are often drawn as GIFs. webp is for cover
-# URLs: Spotify's CDN sometimes serves the same cover as WebP, and without
-# this every size of it fails to decode and the placeholder is drawn.
+# webp is for cover URLs: Spotify's CDN sometimes serves the same cover as
+# WebP, and without this every size of it fails to decode and the placeholder
+# is drawn. bmp and gif remain decodable for local library artwork.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "webp", "gif"] }
-# Inflating the zip a Winamp skin comes as (src/skin/zip.rs). Already
-# compiled for reqwest's gzip support, so this adds no code to the build.
+# Gzip streams for the Soloist download installer (src/soloist/install.rs).
 flate2 = "1"
-# Filling glyph outlines with no anti-aliasing for the Winamp playlist's
-# text (src/ui/winamp/pixel_text.rs). Already compiled for the SVG icons
-# through egui_extras and resvg, so this adds no code to the build.
+# Filling vector paths for the share card and the Windows taskbar thumb
+# buttons (src/share_card.rs, src/thumbbar.rs).
 tiny-skia = "0.11"
 # Detect the live window backend.
 # eframe already compiles this crate.
@@ -267,10 +253,6 @@ zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-tokio-c
 # (src/appearance.rs). AccessKit and fastframe's desktop crates already
 # compile this version.
 zbus = { version = "5", default-features = false, features = ["tokio"] }
-# Keeps the X11 mini player out of the taskbar with _NET_WM_STATE_SKIP_TASKBAR
-# (src/window.rs), which winit only offers on Windows. winit already
-# compiles this version.
-x11rb = { version = "0.13", default-features = false }
 
 [build-dependencies]
 # Compile the small macOS and Windows Soloist audio adapters.
@@ -325,8 +307,8 @@ opt-level = 2
 # window size so a zoomed window keeps its size (emilk/egui#8656),
 # right-to-left runs wrap in reading order with the caret, arrows and
 # selection kept right, winit's Ime::DeleteSurrounding reaches egui, there is
-# no Windows drop shadow around transparent undecorated windows such as the
-# skins (emilk/egui#8834), Windows frames are paced with DwmFlush instead of
+# no Windows drop shadow around transparent undecorated windows (emilk/egui#8834),
+# Windows frames are paced with DwmFlush instead of
 # a vsync swap, so NVIDIA cannot show a frame of only the clear colour
 # (emilk/egui#8900, #656), a Wayland connection the compositor closed is
 # reported as an error instead of a glutin panic (emilk/egui#8969, #1067),

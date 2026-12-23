@@ -293,6 +293,8 @@ pub struct NowPlaying {
     /// playing over Bluetooth, for one, reports that it does not.
     pub can_set_volume: bool,
     pub is_episode: bool,
+    /// Spotify DJ's spoken commentary, shown in place of a song.
+    pub dj_narration: bool,
     /// The remembered song from the last session, shown paused before a
     /// first press. Nothing is playing yet.
     pub resuming: bool,
@@ -548,10 +550,6 @@ pub struct App {
     /// What the app may spend on drawing and polling, from the power state
     /// and the window's; worked out in each logic pass.
     pub budget: crate::power::Budget,
-    /// How often the monitor showing the main window refreshes, in hertz,
-    /// once it has said; 0 before. Not saved: the window may open on
-    /// another screen next time.
-    pub screen_hz: u32,
     /// Whether the desktop asks for less motion.
     pub motion: crate::motion::Motion,
     /// macOS: whether the Dock shows fastify++ as this window last made it,
@@ -564,8 +562,8 @@ pub struct App {
     pub hide_intent: bool,
     /// The outer loop should recreate the hidden window.
     pub wants_show: bool,
-    /// The window should close and reopen at once as the other kind: the
-    /// big window or the Winamp mini player.
+    /// The window should close and reopen at once, for a setting fixed at
+    /// native window creation such as the custom title bar.
     pub switch_intent: bool,
     /// Commands from control clients (a second `spotifast <verb>` launch,
     /// a Raycast script, a link the desktop opens). Drained every frame.
@@ -587,11 +585,6 @@ pub struct App {
     /// The language the interface is drawn in: [`Settings::language`]
     /// resolved against the operating system's preferred languages.
     pub locale: crate::i18n::Locale,
-    /// Whether this window's native backend can keep it above other windows.
-    pub window_level_supported: bool,
-    /// Whether this window's native backend can leave the mini player out of
-    /// the taskbar: Windows and X11.
-    pub taskbar_hiding_supported: bool,
     #[cfg(any(test, feature = "demo"))]
     pub demo_windows_controls: bool,
     applied_dark: Option<bool>,
@@ -653,11 +646,6 @@ pub struct App {
     /// should be written shortly, not only at exit.
     pub session_dirty: bool,
     last_session_save: Instant,
-    /// Frames left to re-send the Winamp window's always-on-top level after the
-    /// window opens. X11 window managers drop `_NET_WM_STATE_ABOVE` set before
-    /// the window is mapped, so the creation-time level does not stick; a level
-    /// pushed on the first frames after mapping does.
-    winamp_level_reassert: u8,
     /// The page on screen and how far down it was, for the next window.
     pub page_scroll: Option<(String, f32)>,
     /// What a new window takes up from `page_scroll` on its first frame.
@@ -952,8 +940,6 @@ pub struct App {
     /// cascade and reconnect once instead of skipping through an album.
     unavailable_at: Vec<Instant>,
     last_unavailable_reconnect: Option<Instant>,
-    /// The Premium notice has been shown for this sign-in.
-    premium_notice_shown: bool,
     /// The "Spotify is being slow" banner is up at the top of the page.
     pub slow_banner: bool,
     /// The banner saying Spotify refused this computer a song's audio key
@@ -1078,6 +1064,11 @@ pub struct App {
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
     last_update_check: Option<Instant>,
+    /// Automatic checks that failed in a row since the last completed check.
+    /// A failed check retries on a shorter backoff instead of waiting the
+    /// whole daily interval, so a network that was not ready at startup still
+    /// finds the release.
+    update_check_failures: u32,
     pub update_checking: bool,
     pub show_update: bool,
     pub update_download: crate::updates::DownloadState,
@@ -1091,10 +1082,13 @@ pub struct App {
     /// and close fastify++ as soon as the verified download is ready.
     pub update_install_pending: bool,
     held_update: Option<HeldUpdate>,
-    /// Winamp window state and active skin.
-    pub winamp: crate::winamp::WinampState,
-    /// The spectrum behind the player bar, when that is chosen.
-    pub player_bar_analyser: crate::vis::WideAnalyser,
+    /// The sound on its way to the output, for the local equalizer.
+    pub tap: std::sync::Arc<crate::vis::AudioTap>,
+    /// The equalizer as the player's thread reads it.
+    pub eq: crate::eq::SharedEq,
+    /// A Settings search string a demo run inserts before drawing.
+    #[cfg(any(test, feature = "demo"))]
+    pub demo_settings_filter: Option<String>,
     /// The window's pixels per point when it last drew, so artwork chosen
     /// away from the drawing code fits the display it lands on.
     pub pixels_per_point: f32,
@@ -1127,8 +1121,8 @@ const TRAY_QUIT: &str = "quit";
 /// What the shell around `eframe::run_native` does with the app between
 /// windows.
 impl fastframe_shell::Resident for App {
-    /// Quit wins; switching between the main window and the mini player
-    /// opens the other at once; closing to the tray runs without a window.
+    /// Quit wins; replacing the main window reopens at once; closing to the
+    /// tray runs without a window.
     fn closed(&self) -> fastframe_shell::Closed {
         use fastframe_shell::Closed;
         if self.quit_requested {
@@ -1338,14 +1332,15 @@ impl App {
             std::sync::Arc::clone(&tap),
             std::sync::Arc::clone(&eq),
         );
+        let locale = settings.language.resolve();
         let backend = Backend::spawn(
             dirs.clone(),
             engine_config,
             settings.web_client_id.clone(),
+            locale,
             waker.clone(),
             options.restore_sign_in,
         );
-        let locale = settings.language.resolve();
         crate::mac_menu::set_locale(locale);
         let applied_proxy = if options.restore_sign_in {
             crate::settings::ProxyConfig::Invalid(
@@ -1413,7 +1408,13 @@ impl App {
             .last_page
             .as_deref()
             .and_then(Page::decode)
-            .filter(|page| !matches!(page, Page::Settings | Page::Queue))
+            .filter(|page| {
+                !matches!(page, Page::Settings | Page::Queue)
+                    && !matches!(
+                        page,
+                        Page::Playlist(id) if crate::made_for_you::is_dj_playlist(id)
+                    )
+            })
             .unwrap_or(Page::Home);
 
         let palette = settings.fixed_palette().unwrap_or_else(Palette::dark);
@@ -1462,7 +1463,6 @@ impl App {
             playback_activity: None,
             keep_awake: None,
             budget: crate::power::Budget::default(),
-            screen_hz: 0,
             motion: crate::motion::Motion::default(),
             #[cfg(target_os = "macos")]
             dock_icon_shown: None,
@@ -1478,8 +1478,6 @@ impl App {
             network_reachable: true,
             palette,
             locale,
-            window_level_supported: true,
-            taskbar_hiding_supported: cfg!(windows),
             #[cfg(any(test, feature = "demo"))]
             demo_windows_controls: false,
             applied_dark: None,
@@ -1518,7 +1516,6 @@ impl App {
             remote_poll_seq: 0,
             session_dirty: false,
             last_session_save: Instant::now(),
-            winamp_level_reassert: 0,
             page_scroll: None,
             restore_scroll: None,
             devices: Vec::new(),
@@ -1694,7 +1691,6 @@ impl App {
             shuffle_set_at: None,
             unavailable_at: Vec::new(),
             last_unavailable_reconnect: None,
-            premium_notice_shown: false,
             slow_banner: false,
             audio_key_banner: false,
             audio_key_banner_closed: false,
@@ -1755,6 +1751,7 @@ impl App {
             collapsed_folders: session.collapsed_folders.clone(),
             update: None,
             last_update_check: None,
+            update_check_failures: 0,
             update_checking: false,
             show_update: false,
             update_download: crate::updates::DownloadState::Idle,
@@ -1764,8 +1761,10 @@ impl App {
             update_receipt: None,
             update_install_pending: false,
             held_update: None,
-            winamp: crate::winamp::WinampState::new(session.winamp_pos, tap, eq),
-            player_bar_analyser: crate::vis::WideAnalyser::default(),
+            tap,
+            eq,
+            #[cfg(any(test, feature = "demo"))]
+            demo_settings_filter: None,
             pixels_per_point: 1.0,
         };
         app.local.volume = app.settings.volume;
@@ -1813,20 +1812,12 @@ impl App {
         self.backend.art().forget_textures();
         ctx.set_theme(self.theme_preference());
         self.applied_dark = None;
-        self.forget_skin_textures();
-        #[cfg(target_os = "linux")]
-        if self.settings.winamp_window {
-            crate::hyprland::bare_skin_windows();
-        } else {
-            crate::hyprland::keep_borders();
-        }
         self.window_hidden = false;
         self.hide_intent = false;
         self.wants_show = false;
         self.switch_intent = false;
         // A window is here, so a hidden start's wait for a panel is over.
         self.tray_wait = None;
-        self.winamp_level_reassert = 0;
         // egui's memory went with the last window, the scroll position with it.
         self.restore_scroll = self.page_scroll.clone();
         // A new window starts titled "fastify++"; name the playing song
@@ -1850,20 +1841,6 @@ impl App {
         // come back with no title bar and nothing in the app to leave it
         // (#1127).
         let lyrics_left = self.session_lyrics_fullscreen_from.take();
-        if self.settings.winamp_window {
-            // The mini player sizes itself; the big window's geometry
-            // waits here for its return. eframe may have restored the big
-            // window's fullscreen/maximized state before creating this one.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            // Re-assert the on-top level over the
-            // first frames, once the window is mapped, because the level set
-            // at creation does not stick on X11.
-            if self.settings.winamp_on_top && self.window_level_supported {
-                self.winamp_level_reassert = 3;
-            }
-            return;
-        }
         let restored_full_screen = ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
         let lyrics_left = lyrics_left.or_else(|| {
             (STARTS_WINDOWED && restored_full_screen).then(crate::settings::WindowMode::default)
@@ -1878,15 +1855,9 @@ impl App {
         }
     }
 
-    /// The textures of the skin and its pane belong to the last window.
-    fn forget_skin_textures(&mut self) {
-        self.winamp.forget_textures();
-    }
-
     /// The window is gone but the process stays: audio, the tray, and the
     /// media controls keep running until Show or Quit.
     pub fn window_gone(&mut self) {
-        self.forget_skin_textures();
         self.window_hidden = true;
         self.hide_intent = false;
         self.wants_show = false;
@@ -2017,11 +1988,7 @@ impl App {
         self.soloist_onboarding != crate::settings::SoloistOnboarding::Complete
             && crate::soloist::install::supported()
             && self.is_connected()
-            && self.user.as_ref().is_some_and(|user| {
-                user.product
-                    .as_deref()
-                    .is_none_or(|product| product == "premium")
-            })
+            && self.user.is_some()
     }
 
     /// What Soloist's state does to the window. Setup belongs to people who
@@ -2243,14 +2210,39 @@ impl App {
         matches!(self.target(), Target::Remote(Some(id)) if self.soloist_device_id.as_ref() == Some(&id))
     }
 
-    pub fn soloist_stream(&self, uri: &str) -> Option<&crate::soloist::quality::Stream> {
-        if !self.targets_own_soloist() {
-            return None;
+    /// Spotify DJ plays only through Soloist, Spotify's own player, on this
+    /// computer, including while fastify++ brings it back.
+    pub fn plays_dj(&self) -> bool {
+        self.settings.soloist_enabled && (self.targets_own_soloist() || self.soloist_waiting())
+    }
+
+    /// Whether the current playback context is Spotify DJ.
+    pub fn playing_dj(&self) -> bool {
+        self.playing_context_uri()
+            .is_some_and(|uri| crate::made_for_you::is_dj_context(&uri))
+    }
+
+    /// The blue DJ button and narration marks show only while DJ is current
+    /// and this session has playback to drive.
+    pub fn dj_button_visible(&self, now: Option<&NowPlaying>) -> bool {
+        now.is_some_and(|now| !now.resuming) && self.plays_dj() && self.playing_dj()
+    }
+
+    /// Starts Spotify DJ, or resumes or pauses it when it is already the
+    /// playing context. A DJ entry has no song list page to open.
+    fn start_dj(&mut self) {
+        if !self.plays_dj() {
+            self.toast(gettext(
+                self.locale,
+                "Spotify DJ plays only through Soloist on this computer",
+            ));
+            return;
         }
-        self.soloist_streams
-            .iter()
-            .rev()
-            .find(|stream| stream.uri == uri || stream.uri.is_empty())
+        if self.playing_dj() {
+            self.toggle_play();
+        } else {
+            self.play_request(PlayRequest::context(crate::made_for_you::DJ_URI), false);
+        }
     }
 
     fn soloist_prefs(&self) -> crate::soloist::quality::Prefs {
@@ -2396,7 +2388,9 @@ impl App {
         {
             return Some(intent.uri.clone());
         }
-        self.now_playing().map(|now| now.uri)
+        self.now_playing()
+            .filter(|now| !now.dj_narration)
+            .map(|now| now.uri)
     }
 
     /// Whether a row holding `uri` may show as the current song. A song
@@ -2594,7 +2588,7 @@ impl App {
     /// Current item for menus, using cached track details when available.
     pub fn now_playing_item(&self) -> Option<PlayableItem> {
         let now = self.now_playing()?;
-        if now.is_episode {
+        if now.is_episode || now.dj_narration {
             return None;
         }
         if let Some(track) = now.id.as_deref().and_then(|id| self.track_cache.get(id)) {
@@ -2743,6 +2737,7 @@ impl App {
                 can_control: true,
                 can_set_volume: true,
                 is_episode: track.is_episode,
+                dj_narration: false,
                 resuming: false,
             });
         }
@@ -2759,23 +2754,10 @@ impl App {
         {
             return None;
         }
-        let item = remote.state.item.as_ref()?;
         let device = remote.state.device.as_ref();
         let playing = match self.optimistic_playing {
             Some((playing, at)) if at.elapsed() < PLAYBACK_HOLD => playing,
             _ => remote.state.is_playing,
-        };
-        let position = match self.pending_remote_position {
-            Some((position, at)) if at.elapsed() < OPTIMISTIC_HOLD => position,
-            _ => {
-                let base = remote.state.progress_ms.unwrap_or(0);
-                if remote.state.is_playing {
-                    (base as u64 + remote.received_at.elapsed().as_millis() as u64)
-                        .min(item.duration_ms() as u64) as u32
-                } else {
-                    base
-                }
-            }
         };
         let own_soloist = self.soloist_device_id.is_some()
             && self.soloist_device_id.as_deref() == device.and_then(|d| d.id.as_deref());
@@ -2792,6 +2774,58 @@ impl App {
                     .and_then(|settled| settled.shown_for(device))
                     .or_else(|| device.and_then(|device| device.volume_percent))
                     .unwrap_or(50),
+            }
+        };
+        let can_control = device.is_none_or(|device| !device.is_restricted || self.local_ready);
+        let can_set_volume = device.is_none_or(|device| {
+            (!device.is_restricted || self.local_ready) && device.supports_volume != Some(false)
+        });
+        // While Spotify DJ speaks Soloist reports no playable item, only
+        // the commentary metadata. Show it as the current item so the bar
+        // names the DJ and the title instead of falling back to an old song.
+        if let Some(narration) = remote.state.dj_narration.as_ref()
+            && remote.state.item.is_none()
+        {
+            return Some(NowPlaying {
+                local: false,
+                device_name: device.map(|device| device.name.clone()),
+                device_kind: device.map(|device| device.kind.clone()),
+                uri: narration.uri.clone(),
+                id: None,
+                title: narration.title.clone(),
+                subtitle: narration.speaker.clone(),
+                artists: Vec::new(),
+                album_name: String::new(),
+                album_id: None,
+                show_id: None,
+                art_url: crate::api::models::pick_image(&narration.images, 640).map(str::to_string),
+                art_small: crate::api::models::pick_image(&narration.images, 64)
+                    .map(str::to_string),
+                duration_ms: 0,
+                position_ms: 0,
+                playing,
+                loading: false,
+                shuffle: self.shuffle_wanted,
+                repeat: RepeatMode::from_api(&remote.state.repeat_state),
+                volume_percent: volume,
+                can_control,
+                can_set_volume,
+                is_episode: false,
+                dj_narration: true,
+                resuming: false,
+            });
+        }
+        let item = remote.state.item.as_ref()?;
+        let position = match self.pending_remote_position {
+            Some((position, at)) if at.elapsed() < OPTIMISTIC_HOLD => position,
+            _ => {
+                let base = remote.state.progress_ms.unwrap_or(0);
+                if remote.state.is_playing {
+                    (base as u64 + remote.received_at.elapsed().as_millis() as u64)
+                        .min(item.duration_ms() as u64) as u32
+                } else {
+                    base
+                }
             }
         };
         let (artists, album_name, album_id, show_id, is_episode) = match item {
@@ -2841,11 +2875,10 @@ impl App {
             volume_percent: volume,
             // A restricted device is driven over the playback session's
             // Connect link instead, see `crate::sonos`.
-            can_control: device.is_none_or(|device| !device.is_restricted || self.local_ready),
-            can_set_volume: device.is_none_or(|device| {
-                (!device.is_restricted || self.local_ready) && device.supports_volume != Some(false)
-            }),
+            can_control,
+            can_set_volume,
             is_episode,
+            dj_narration: false,
             resuming: false,
         })
     }
@@ -2886,6 +2919,7 @@ impl App {
             can_control: true,
             can_set_volume: true,
             is_episode: false,
+            dj_narration: false,
             resuming: true,
         })
     }
@@ -3464,9 +3498,9 @@ impl App {
                             // Translators: {error} is a sentence saying why the proxy password could not be stored.
                             "{error} The original settings file is kept intact; changed preferences are not saved yet.",
                         )
-                        .replace("{error}", error.proxy_message())
+                        .replace("{error}", &error.proxy_message_localized(self.locale))
                     } else {
-                        error.proxy_message().to_string()
+                        error.proxy_message_localized(self.locale)
                     };
                     self.toast_error(message);
                 }
@@ -3476,6 +3510,31 @@ impl App {
                     result,
                 } => self.handle_proxy_applied(request, config, result),
                 Event::Error(message) => self.toast_error(message),
+                Event::SpicetifyAdblock(result) => match result {
+                    Ok(installed) => match installed.applied {
+                        Ok(()) => self.toast(gettext(
+                            self.locale,
+                            "Spicetify ad blocker installed. Restart Spotify to use it.",
+                        )),
+                        Err(error) => {
+                            log::warn!("Spicetify ad blocker installed but not applied: {error}");
+                            let message = gettext(
+                                self.locale,
+                                "The ad blocker is in Spicetify, but applying it failed: {error}",
+                            )
+                            .replace("{error}", &error);
+                            self.toast_error(message);
+                        }
+                    },
+                    Err(error) => {
+                        let message = gettext(
+                            self.locale,
+                            "Couldn't install the Spicetify ad blocker: {error}",
+                        )
+                        .replace("{error}", &error);
+                        self.toast_error(message);
+                    }
+                },
                 Event::Rootlist { result } => match result {
                     Ok(rootlist) => {
                         let account_id = self.user_id().map(str::to_owned).or_else(|| {
@@ -3632,14 +3691,6 @@ impl App {
                             self.show_update = false;
                             self.actions.push(Action::InstallUpdate);
                         }
-                    } else if installable
-                        && self.update_offer() == Some(crate::updates::Offer::Automatic)
-                        && matches!(self.update_download, crate::updates::DownloadState::Idle)
-                    {
-                        // A release that installs on its own downloads in the
-                        // background; a new major version, the setting off or a
-                        // person who went back waits for the update button.
-                        self.take_update_step(HeldUpdate::Download);
                     }
                     // A download the release turned out not to sign for this
                     // copy is no failure: the window says how to update.
@@ -3655,7 +3706,14 @@ impl App {
                         self.update_install_pending = false;
                         self.show_update = true;
                     }
+                    if let Err(notice) = &result {
+                        log::info!(
+                            "the newer release cannot be installed by this copy: {}",
+                            notice.reason
+                        );
+                    }
                     self.update_support = Some(result);
+                    self.maybe_start_automatic_update();
                 }
                 Event::UpdateProgress { received, total } => {
                     self.update_download =
@@ -3702,8 +3760,11 @@ impl App {
                 },
                 Event::UpdateChecked { manual, result } => {
                     self.update_checking = false;
+                    self.last_update_check = Some(Instant::now());
                     match result {
                         Ok(Some(notice)) => {
+                            self.update_check_failures = 0;
+                            log::info!("update {} is available", notice.version);
                             if manual {
                                 self.toast(
                                     // Translators: {version} is a version number such as 1.4.0.
@@ -3714,9 +3775,12 @@ impl App {
                             // Whether it can be downloaded follows in
                             // UpdateSupport, from the same check.
                             self.update = Some(notice);
+                            self.maybe_start_automatic_update();
                         }
                         Ok(None) => {
+                            self.update_check_failures = 0;
                             self.update = None;
+                            self.update_support = None;
                             self.update_install_pending = false;
                             if manual {
                                 self.toast(gettext(self.locale, "fastify++ is up to date"));
@@ -3726,6 +3790,9 @@ impl App {
                         }
                         Err(error) if manual => {
                             self.update_install_pending = false;
+                            self.update_check_failures =
+                                self.update_check_failures.saturating_add(1);
+                            log::warn!("could not check for a newer release: {error}");
                             self.toast_error(
                                 // Translators: {error} is an error message.
                                 gettext(self.locale, "Couldn't check for updates: {error}")
@@ -3734,7 +3801,13 @@ impl App {
                         }
                         Err(error) => {
                             self.update_install_pending = false;
-                            log::debug!("could not check for a newer release: {error}");
+                            self.update_check_failures =
+                                self.update_check_failures.saturating_add(1);
+                            log::warn!(
+                                "could not check for a newer release: {error}; retrying in {}s",
+                                crate::updates::check_retry_delay(self.update_check_failures)
+                                    .as_secs()
+                            );
                         }
                     }
                 }
@@ -4066,7 +4139,6 @@ impl App {
                 self.web_app = None;
                 self.shared_grant = false;
                 self.user = None;
-                self.premium_notice_shown = false;
                 self.local = LocalState::default();
                 self.local_ready = false;
                 self.local_device_id = None;
@@ -4448,9 +4520,11 @@ impl App {
         self.search.committed_run = None;
         self.search.typed_entry = None;
         self.search.playlists = None;
+        self.search.external = Loadable::NotLoaded;
         self.search.serial += 1;
         self.search.catalogue_pending = false;
         self.search.playlists_pending = false;
+        self.search.external_pending = false;
         self.search.error = None;
         self.table_rows.clear();
         self.page_used.clear();
@@ -4740,10 +4814,9 @@ impl App {
         let kind = util::uri_kind(&context)?;
         let id = util::uri_id(&context)?.to_string();
         let (name, page) = match kind {
-            "playlist" if crate::made_for_you::is_dj_context(&context) => (
-                gettext(self.locale, "Spotify DJ").into_owned(),
-                Page::Playlist(id),
-            ),
+            "playlist" if crate::made_for_you::is_dj_context(&context) => {
+                (gettext(self.locale, "Spotify DJ").into_owned(), None)
+            }
             "playlist" => {
                 let name = self
                     .library_entry(&id)
@@ -4756,7 +4829,7 @@ impl App {
                     });
                 (
                     name.unwrap_or_else(|| gettext(self.locale, "Playlist").into_owned()),
-                    Page::Playlist(id),
+                    Some(Page::Playlist(id)),
                 )
             }
             "album" => {
@@ -4772,7 +4845,7 @@ impl App {
                     });
                 (
                     name.unwrap_or_else(|| gettext(self.locale, "Album").into_owned()),
-                    Page::Album(id),
+                    Some(Page::Album(id)),
                 )
             }
             "artist" => {
@@ -4791,7 +4864,7 @@ impl App {
                     });
                 (
                     name.unwrap_or_else(|| gettext(self.locale, "Artist").into_owned()),
-                    Page::Artist(id),
+                    Some(Page::Artist(id)),
                 )
             }
             "show" => {
@@ -4810,15 +4883,12 @@ impl App {
                     });
                 (
                     name.unwrap_or_else(|| gettext(self.locale, "Podcast").into_owned()),
-                    Page::Show(id),
+                    Some(Page::Show(id)),
                 )
             }
             _ => return None,
         };
-        Some(PlayingFrom {
-            name,
-            page: Some(page),
-        })
+        Some(PlayingFrom { name, page })
     }
 
     /// "<Name> Radio" for a station whose seed's name is known.
@@ -4994,6 +5064,14 @@ impl App {
         let Some(now) = self.now_playing_live() else {
             return;
         };
+        // DJ commentary is not a song: it changes no resume point, queue
+        // entry or recent play while the DJ speaks.
+        if now.dj_narration {
+            if let Some(url) = now.art_small.clone().or(now.art_url.clone()) {
+                self.tint_for(Some(&url));
+            }
+            return;
+        }
         // A context no longer holding the resumed song, as a playlist does
         // not hold the recommendation that followed it, starts at its first
         // song instead. Replace that with the song itself, before the saved
@@ -5088,10 +5166,7 @@ impl App {
         if let Some(url) = now.art_small.or(now.art_url) {
             self.tint_for(Some(&url));
         }
-        if matches!(self.page(), Page::Queue)
-            || self.show_queue_panel
-            || (self.settings.winamp_window && self.settings.playlist_open)
-        {
+        if matches!(self.page(), Page::Queue) || self.show_queue_panel {
             self.refresh_queue(true);
         }
         if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
@@ -5165,6 +5240,7 @@ impl App {
     /// The track whose lyrics the offset controls act on.
     fn lyrics_track_uri(&self) -> Option<String> {
         self.now_playing()
+            .filter(|now| !now.dj_narration)
             .map(|now| now.uri)
             .or_else(|| self.lyrics_uri.clone())
     }
@@ -5219,6 +5295,16 @@ impl App {
         let Some(now) = self.now_playing() else {
             return;
         };
+        if now.dj_narration {
+            if self.lyrics_uri.as_deref() != Some(now.uri.as_str()) {
+                self.lyrics_uri = Some(now.uri.clone());
+                self.lyrics_retries = 0;
+                self.lyrics_retry_at = None;
+                self.lyrics = Loadable::Loaded(None);
+                self.lyrics_following = true;
+            }
+            return;
+        }
         if !force
             && self.lyrics_uri.as_deref() == Some(now.uri.as_str())
             && !matches!(self.lyrics, Loadable::NotLoaded | Loadable::Failed(_))
@@ -5248,16 +5334,6 @@ impl App {
             local_file,
             force,
         })));
-    }
-
-    /// Pushes the Winamp window's always-on-top level to the live window.
-    fn push_winamp_level(&self, ctx: &egui::Context) {
-        if self.window_level_supported
-            && let Some(level) =
-                winamp_on_top_level(self.settings.winamp_window, self.settings.winamp_on_top)
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
-        }
     }
 
     fn tick(&mut self, ctx: &egui::Context) {
@@ -5294,18 +5370,9 @@ impl App {
         }
         let now = Instant::now();
         self.tick_sleep_timer(now);
-        if self.winamp_level_reassert > 0 {
-            self.winamp_level_reassert -= 1;
-            self.push_winamp_level(ctx);
-            // The window can be idle right after opening, so drive the next
-            // frame to make sure the re-assert actually runs.
-            if self.winamp_level_reassert > 0 {
-                ctx.request_repaint();
-            }
-        }
-        // The zoom is the main window's: a pass without a window, or in the
-        // mini player at its own scale, neither applies nor saves it.
-        let main_window = !self.window_hidden && !self.settings.winamp_window;
+        // The zoom is the main window's: a pass without a window neither
+        // applies nor saves it.
+        let main_window = !self.window_hidden;
         // Each new main window takes the saved zoom; Ctrl+plus/minus is
         // remembered for the next start.
         if main_window
@@ -5338,9 +5405,9 @@ impl App {
         if self.settings.check_for_updates
             && !self.offline
             && !self.downloads_wait()
-            && self
-                .last_update_check
-                .is_none_or(|at| at.elapsed() >= crate::updates::CHECK_INTERVAL)
+            && self.last_update_check.is_none_or(|at| {
+                crate::updates::check_due(at.elapsed(), self.update_check_failures)
+            })
         {
             self.check_for_updates(false);
         }
@@ -5421,8 +5488,7 @@ impl App {
             {
                 self.refresh_devices();
             }
-            let playlist_open = self.settings.winamp_window && self.settings.playlist_open;
-            if (self.show_queue_panel || matches!(self.page(), Page::Queue) || playlist_open)
+            if (self.show_queue_panel || matches!(self.page(), Page::Queue))
                 && !self.queue.is_loading()
                 && self
                     .queue_fetched_at
@@ -5497,7 +5563,6 @@ impl App {
         } else {
             self.eviction_owed = true;
         }
-        self.sync_skin(ctx);
         self.retry_lyrics_when_due(Instant::now());
         if let Some(at) = self.lyrics_retry_at {
             ctx.request_repaint_after(at.saturating_duration_since(Instant::now()));
@@ -5524,62 +5589,11 @@ impl App {
         }
     }
 
-    /// Loads and applies the skin selected in settings.
-    /// On failure, restores the active skin setting to avoid repeated retries.
-    fn sync_skin(&mut self, ctx: &egui::Context) {
-        if self.settings.winamp_window
-            && !self.winamp.is_loading()
-            && self.winamp.worn != self.settings.skin
-        {
-            match self.settings.skin.clone() {
-                None => self.winamp.wear(None, crate::skin::Skin::builtin()),
-                Some(name) => self.winamp.load(name, &self.dirs.skins_dir(), ctx),
-            }
-        }
-        // The skin on screen was rewritten on disk: read it again.
-        if self.settings.winamp_window && !self.winamp.is_loading() {
-            let folder = self.dirs.skins_dir();
-            if self.winamp.worn_rewritten(&folder, ctx)
-                && let Some(name) = self.winamp.worn.clone()
-            {
-                self.winamp.load(name, &folder, ctx);
-            }
-        }
-        if let Some(loaded) = self.winamp.poll() {
-            self.skin_loaded(loaded, ctx);
-            // This frame skipped the rewrite check while loading; one more
-            // frame runs it, even when nothing else on screen moves.
-            ctx.request_repaint();
-        }
-        self.run_wmp_skin(ctx);
-        self.winamp.poll_choices();
-        // Random needs the list before the mini player is first opened.
-        if self.settings.random_skin && !self.winamp.choices_known() {
-            self.winamp.refresh_choices(&self.dirs.skins_dir(), ctx);
-        }
-    }
-
     /// Puts the demo in full screen lyrics with the album art behind them.
     #[cfg(feature = "demo")]
     pub fn demo_lyrics_backdrop(&mut self) {
         self.lyrics_fullscreen = Some(false);
         self.show_lyrics_panel = true;
-    }
-
-    /// How many frames a second the mini player's visualizer draws now,
-    /// from the user's rate and the power budget; `None` draws none.
-    pub fn visualiser_fps(&self) -> Option<u32> {
-        crate::power::visualiser_fps(
-            self.budget,
-            self.power.conditions(),
-            self.settings.visualizer_fps,
-        )
-    }
-
-    /// The screen rate the visualizers' frame-rate dial offers: the
-    /// refresh rate of the monitor showing the main window; 0 while unknown.
-    pub fn visualiser_screen_hz(&self) -> u32 {
-        self.screen_hz
     }
 
     /// Creates a config folder if needed and opens it in the file manager.
@@ -5595,306 +5609,9 @@ impl App {
         }
     }
 
-    /// Muting here is remembering the volume and setting it to zero.
-    fn volume_is_muted(&self) -> bool {
-        self.volume_before_mute.is_some()
-    }
-
-    /// What a Windows Media Player skin sees of the player right now.
-    fn wmp_deck(&self) -> crate::skin::wmp::deck::Deck {
-        use crate::skin::wmp::deck::{Deck, PlayState, Song};
-        let now = self.now_playing();
-        let song = now.as_ref().map(|now| Song {
-            title: now.title.clone(),
-            artist: now
-                .artists
-                .iter()
-                .map(|artist| artist.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
-            album: now.album_name.clone(),
-            uri: now.uri.clone(),
-            duration_s: f64::from(now.duration_ms) / 1000.0,
-        });
-        let state = match &now {
-            Some(now) if now.loading => PlayState::Buffering,
-            Some(now) if now.playing => PlayState::Playing,
-            Some(now) if now.position_ms > 0 && !now.resuming => PlayState::Paused,
-            _ => PlayState::Stopped,
-        };
-        let mut queue: Vec<Song> = song.iter().cloned().collect();
-        if let Some(fetched) = self.queue.get() {
-            queue.extend(fetched.queue.iter().map(|item| Song {
-                title: item.name().to_owned(),
-                artist: item.subtitle(),
-                album: String::new(),
-                uri: item.uri().to_owned(),
-                duration_s: f64::from(item.duration_ms()) / 1000.0,
-            }));
-        }
-        let presets = crate::eq::PRESETS
-            .iter()
-            .map(|preset| preset.name.to_owned())
-            .collect();
-        Deck {
-            state,
-            position_s: now
-                .as_ref()
-                .map_or(0.0, |now| f64::from(now.position_ms) / 1000.0),
-            bitrate: 320_000,
-            // A dragged slider's level is the one shown, wherever it plays.
-            volume: self.volume_preview.map_or_else(
-                || {
-                    now.as_ref().map_or_else(
-                        || crate::app::volume_to_percent(self.local.volume),
-                        |now| now.volume_percent,
-                    )
-                },
-                |fraction| (fraction * 100.0).round() as u8,
-            ),
-            mute: self.volume_is_muted(),
-            balance: (self.settings.balance * 100.0).round() as i32,
-            shuffle: now.as_ref().is_some_and(|now| now.shuffle),
-            repeat: now
-                .as_ref()
-                .is_some_and(|now| now.repeat != crate::player::RepeatMode::Off),
-            can_control: now.as_ref().is_none_or(|now| now.can_control),
-            playing: song.as_ref().map(|_| 0),
-            song,
-            queue,
-            eq_on: self.settings.eq_on,
-            eq_bands: self.settings.eq_bands_db,
-            eq_preamp: self.settings.eq_preamp_db,
-            eq_presets: presets,
-            eq_preset: None,
-            effect: match self.settings.vis {
-                crate::settings::VisMode::Bars => 0,
-                crate::settings::VisMode::Scope => 1,
-                crate::settings::VisMode::Off => 2,
-            },
-        }
-    }
-
-    /// Runs the worn Windows Media Player skin for this frame: starts it,
-    /// or stops it if it came off, and does what it asks.
-    fn run_wmp_skin(&mut self, ctx: &egui::Context) {
-        // A trip to full screen comes back to the skin as it was.
-        let wearing = self
-            .settings
-            .winamp_window
-            .then(|| self.winamp.skin.wmp.clone())
-            .flatten();
-        // Off, or a different skin on: this one's views get to save their
-        // state under its own name.
-        let same = |runtime: &crate::skin::wmp::runtime::Runtime| {
-            wearing
-                .as_ref()
-                .is_some_and(|wmp| std::sync::Arc::ptr_eq(wmp, &runtime.wmp))
-        };
-        if !self.winamp.runtime.as_ref().is_none_or(same)
-            && let Some(mut runtime) = self.winamp.runtime.take()
-        {
-            runtime.shut_down();
-            self.save_skin_preferences(&mut runtime);
-            // The same skin read again: its new views start from what the old
-            // ones stored, up to their onclose handlers, not from the file as
-            // it was read before they closed.
-            if self.winamp.worn.as_deref() == Some(runtime.name.as_str()) {
-                self.winamp
-                    .set_skin_preferences(runtime.shared.prefs.clone());
-            }
-        }
-        let Some(wmp) = wearing else {
-            return;
-        };
-        let deck = self.wmp_deck();
-        if self.winamp.runtime.is_none() {
-            let context = ctx.clone();
-            let measure: std::sync::Arc<crate::skin::wmp::paint::Measure> =
-                std::sync::Arc::new(move |text: &str, size, bold, mono| {
-                    let font = if mono {
-                        egui::FontId::monospace(size)
-                    } else if bold {
-                        fastframe_fonts::Weight::Bold.font_id(size)
-                    } else {
-                        fastframe_fonts::Weight::Regular.font_id(size)
-                    };
-                    context.fonts_mut(|fonts| {
-                        fonts
-                            .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
-                            .size()
-                            .x
-                    })
-                });
-            let wake = ctx.clone();
-            let preferences = self.winamp.take_skin_preferences();
-            self.winamp.runtime = Some(crate::skin::wmp::runtime::Runtime::new(
-                self.winamp.worn.clone().unwrap_or_default(),
-                wmp,
-                deck.clone(),
-                preferences,
-                measure,
-                move || wake.request_repaint(),
-            ));
-            if let Some(runtime) = &mut self.winamp.runtime {
-                runtime.await_window();
-            }
-            #[cfg(feature = "demo")]
-            for script in std::mem::take(&mut self.winamp.demo_scripts) {
-                if let Some(runtime) = &mut self.winamp.runtime
-                    && let Some(at) = runtime.primary()
-                {
-                    let key = runtime.views[at].state.key;
-                    runtime.run_script(key, &script, std::time::Instant::now());
-                }
-            }
-        }
-        let Some(mut runtime) = self.winamp.runtime.take() else {
-            return;
-        };
-        let commands = runtime.tick(deck, std::time::Instant::now());
-        for command in commands {
-            self.wmp_command(command, &runtime.shared.deck);
-        }
-        self.save_skin_preferences(&mut runtime);
-        if let Some(wake) = runtime.next_wake(std::time::Instant::now()) {
-            ctx.request_repaint_after(wake);
-        }
-        self.winamp.runtime = Some(runtime);
-    }
-
-    /// Saves what the running skin stored with `theme.savePreference`.
-    fn save_skin_preferences(&mut self, runtime: &mut crate::skin::wmp::runtime::Runtime) {
-        if !std::mem::take(&mut runtime.shared.prefs_changed) {
-            return;
-        }
-        let path = crate::winamp::skin_preferences_path(&self.dirs.skins_dir(), &runtime.name);
-        match serde_json::to_vec_pretty(&runtime.shared.prefs) {
-            Ok(bytes) => self
-                .files
-                .write(&path, bytes, fastframe_file::Access::Default),
-            Err(error) => log::warn!("could not encode the skin's preferences: {error}"),
-        }
-    }
-
-    /// Turns what a skin asks into what the rest of the app understands.
-    fn wmp_command(
-        &mut self,
-        command: crate::skin::wmp::deck::Command,
-        deck: &crate::skin::wmp::deck::Deck,
-    ) {
-        use crate::skin::wmp::deck::Command;
-        let playing = self.now_playing().is_some_and(|now| now.playing);
-        match command {
-            Command::Play if !playing => self.actions.push(Action::TogglePlay),
-            Command::Pause if playing => self.actions.push(Action::TogglePlay),
-            Command::Play | Command::Pause => {}
-            Command::Stop => {
-                if playing {
-                    self.actions.push(Action::TogglePlay);
-                }
-                self.actions.push(Action::Seek(0));
-            }
-            Command::Next => self.actions.push(Action::Next),
-            Command::Previous => self.actions.push(Action::Previous),
-            Command::Seek(position) => self.actions.push(Action::Seek(position)),
-            Command::SeekBy(by) => self.actions.push(Action::SeekBy(by)),
-            Command::SetVolume(volume) => {
-                self.volume_preview = None;
-                self.actions.push(Action::SetVolume(volume));
-            }
-            Command::PreviewVolume(volume) => {
-                self.volume_preview = Some(f32::from(volume) / 100.0);
-                self.actions.push(Action::PreviewVolume(volume));
-            }
-            Command::SetMute(mute) => {
-                if self.volume_is_muted() != mute {
-                    self.actions.push(Action::ToggleMute);
-                }
-            }
-            Command::SetBalance(balance) => {
-                self.actions
-                    .push(Action::SetBalance(balance as f32 / 100.0));
-            }
-            Command::SetShuffle(on) => self.actions.push(Action::SetShuffle(on)),
-            Command::SetRepeat(on) => self.actions.push(Action::SetRepeat(if on {
-                crate::player::RepeatMode::Context
-            } else {
-                crate::player::RepeatMode::Off
-            })),
-            Command::PlayQueued(row) => {
-                // The first row is what is on already.
-                if row > 0
-                    && let Some(song) = deck.queue.get(row)
-                {
-                    self.actions.push(Action::PlayFromRow {
-                        context: crate::model::RowContext::Queue,
-                        uri: song.uri.clone(),
-                        index: (row - 1) as u32,
-                    });
-                }
-            }
-            Command::SetEqBand(band, gain) => {
-                self.actions
-                    .push(Action::SetEqBand(band, gain.clamp(-12.0, 12.0)));
-            }
-            Command::SetEqPreamp(gain) => self.actions.push(Action::SetEqPreamp(gain)),
-            Command::SetEqOn(on) => {
-                if self.settings.eq_on != on {
-                    self.actions.push(Action::ToggleEq);
-                }
-            }
-            Command::SetEqPreset(preset) => self.actions.push(Action::ApplyEqPreset(preset)),
-            Command::ResetEq => {
-                for band in 0..10 {
-                    self.actions.push(Action::SetEqBand(band, 0.0));
-                }
-            }
-            Command::Effect(_) => {
-                self.actions.push(Action::CycleVisualiser);
-            }
-            Command::BackToMain => {
-                if self.settings.winamp_window {
-                    self.actions.push(Action::ToggleWinampWindow);
-                }
-            }
-        }
-    }
-
-    /// Applies a loaded skin. Installed files become the selected skin.
-    fn skin_loaded(&mut self, loaded: crate::winamp::Loaded, ctx: &egui::Context) {
-        match loaded.result {
-            Ok(skin) => {
-                self.winamp.set_skin_preferences(loaded.preferences);
-                self.winamp
-                    .wear(Some(loaded.name.clone()), std::sync::Arc::new(skin));
-                if loaded.installed {
-                    self.toast(
-                        // Translators: {skin} is the name of a Winamp skin.
-                        gettext(self.locale, "Added {skin} skin")
-                            .replace("{skin}", crate::winamp::label(&loaded.name)),
-                    );
-                    self.winamp.list_choices(&self.dirs.skins_dir(), ctx);
-                    self.settings.skin = Some(loaded.name);
-                    self.settings_dirty = true;
-                }
-            }
-            Err(error) => {
-                self.toast_error(format!("{}: {error}", crate::winamp::label(&loaded.name)));
-                // Only if the setting still names this skin: one chosen
-                // while it was being read stays chosen.
-                if !loaded.installed && self.settings.skin.as_deref() == Some(loaded.name.as_str())
-                {
-                    self.settings.skin = self.winamp.worn.clone();
-                    self.settings_dirty = true;
-                }
-            }
-        }
-    }
-
     /// Sends equalizer settings to the player and marks them for saving.
     fn push_eq(&mut self) {
-        if let Ok(mut shared) = self.winamp.eq.lock() {
+        if let Ok(mut shared) = self.eq.lock() {
             *shared = eq_settings(&self.settings);
         }
         self.settings_dirty = true;
@@ -6146,13 +5863,8 @@ impl App {
             }
         });
         if self.applied_dark != Some(dark) || self.palette != palette {
-            // The first colours need no reveal, and the mini player's window
-            // is drawn by its skin.
-            if self.reveal_theme_changes
-                && !self.motion.reduced()
-                && self.applied_dark.is_some()
-                && !self.settings.winamp_window
-            {
+            // The first colours need no reveal.
+            if self.reveal_theme_changes && !self.motion.reduced() && self.applied_dark.is_some() {
                 self.theme_transition.begin(ctx);
                 if self.theme_transition.holding(ctx) {
                     return;
@@ -6184,18 +5896,7 @@ impl App {
                         Action::HideWindow
                     }
                 }
-                Event::Menu(TRAY_MAIN_WINDOW) => {
-                    if !self.settings.winamp_window {
-                        Action::ShowWindow
-                    } else if self.window_hidden {
-                        // Closed to the tray: the next window is the main one.
-                        self.settings.winamp_window = false;
-                        self.settings_dirty = true;
-                        Action::ShowWindow
-                    } else {
-                        Action::ToggleWinampWindow
-                    }
-                }
+                Event::Menu(TRAY_MAIN_WINDOW) => Action::ShowWindow,
                 Event::Menu(TRAY_PLAY_PAUSE) => Action::TogglePlay,
                 Event::Menu(TRAY_NEXT) => Action::Next,
                 Event::Menu(TRAY_PREVIOUS) => Action::Previous,
@@ -6471,11 +6172,6 @@ impl App {
         }
     }
 
-    /// Whether to offer hiding the mini player's taskbar entry.
-    pub fn taskbar_setting_visible(&self) -> bool {
-        self.taskbar_hiding_supported || self.windows_controls_visible()
-    }
-
     fn sync_media_controls(&mut self, ctx: &egui::Context) {
         let art_file = self
             .now_playing()
@@ -6577,11 +6273,10 @@ impl App {
             .sum();
         let recent_plays = self.plays.plays().len();
         let history_plays = self.plays.total_plays();
-        let previews = self.winamp.previews.texture_count();
         match crate::diagnostics::process_memory() {
             Some((working_set, virtual_memory)) => log::info!(
                 target: "fastifypp::diagnostics",
-                "memory working_set_mb={:.1} virtual_mb={:.1} history_plays={} recent_plays={} art_cache_mb={:.1} page_cache_mb={:.1} table_cache_mb={:.1} skin_previews={}",
+                "memory working_set_mb={:.1} virtual_mb={:.1} history_plays={} recent_plays={} art_cache_mb={:.1} page_cache_mb={:.1} table_cache_mb={:.1}",
                 working_set as f64 / (1024.0 * 1024.0),
                 virtual_memory as f64 / (1024.0 * 1024.0),
                 history_plays,
@@ -6589,17 +6284,15 @@ impl App {
                 art_bytes as f64 / (1024.0 * 1024.0),
                 page_bytes as f64 / (1024.0 * 1024.0),
                 table_bytes as f64 / (1024.0 * 1024.0),
-                previews,
             ),
             None => log::info!(
                 target: "fastifypp::diagnostics",
-                "memory unavailable history_plays={} recent_plays={} art_cache_bytes={} page_cache_bytes={} table_cache_bytes={} skin_previews={}",
+                "memory unavailable history_plays={} recent_plays={} art_cache_bytes={} page_cache_bytes={} table_cache_bytes={}",
                 history_plays,
                 recent_plays,
                 art_bytes,
                 page_bytes,
                 table_bytes,
-                previews,
             ),
         }
     }
@@ -7047,9 +6740,7 @@ impl App {
                         .collect()
                 })
             });
-            if let Some(mut playlists) = playlists {
-                playlists
-                    .retain(|playlist| playlist.uri != crate::made_for_you::UNSUPPORTED_DJ_URI);
+            if let Some(playlists) = playlists {
                 home.made_for_you = Loadable::Loaded(playlists);
                 home.made_for_you_personalized = personalized;
             }
@@ -8572,7 +8263,14 @@ impl App {
         } else {
             Loadable::Loading
         };
-        // An empty query also cancels requests waiting on Spotify's quota.
+        self.search.external = if query.is_empty() {
+            Loadable::NotLoaded
+        } else {
+            Loadable::Loading
+        };
+        self.search.external_pending = !query.is_empty();
+        // An empty query also cancels requests waiting on Spotify's quota and
+        // the other services' search.
         self.backend.api(ApiRequest::Search {
             query,
             serial: self.search.serial,
@@ -9028,17 +8726,6 @@ impl App {
         match response {
             ApiResponse::Me(result) => match result {
                 Ok(user) => {
-                    // Spotify only takes playback commands from Premium
-                    // accounts, here or on any device, so a Free account
-                    // is told once rather than left pressing play.
-                    let free = user
-                        .product
-                        .as_deref()
-                        .is_some_and(|product| product != "premium");
-                    if free && !self.premium_notice_shown {
-                        self.premium_notice_shown = true;
-                        self.dialog = Some(Dialog::PremiumNeeded);
-                    }
                     let due = std::mem::take(&mut self.account_caches_due);
                     let changed = self.user_id() != Some(user.id.as_str());
                     if changed {
@@ -10610,6 +10297,23 @@ impl App {
                     Err(error) => self.search_failed(&gettext(self.locale, "Search"), error),
                 }
             }
+            ApiResponse::ExternalSearch {
+                query,
+                serial,
+                result,
+            } => {
+                if serial != self.search.serial || query != self.search.committed {
+                    return;
+                }
+                self.search.external_pending = false;
+                self.search.external = match result {
+                    Ok(tracks) => Loadable::Loaded(tracks),
+                    Err(error) => {
+                        log::warn!("other-service search failed: {error}");
+                        Loadable::Failed(error)
+                    }
+                };
+            }
             ApiResponse::Artist { id, result } => {
                 if let Ok(artist) = &result {
                     if let Some(image) = pick_image(&artist.images, 64) {
@@ -11046,6 +10750,14 @@ impl App {
     // ---- navigation ------------------------------------------------------------
 
     pub fn open(&mut self, page: Page) {
+        // Spotify DJ has no song list to open: choosing it starts or
+        // resumes playback instead of showing an empty playlist page.
+        if let Page::Playlist(id) = &page
+            && crate::made_for_you::is_dj_playlist(id)
+        {
+            self.start_dj();
+            return;
+        }
         self.pending_link = None;
         self.linked_song = None;
         self.prerelease_request = None;
@@ -11819,6 +11531,19 @@ impl App {
     /// in one ordered exchange: two independent requests race, and shuffle
     /// sometimes lost.
     fn play_request(&mut self, request: PlayRequest, shuffle_first: bool) {
+        if request.uris.is_empty()
+            && request
+                .context_uri
+                .as_deref()
+                .is_some_and(crate::made_for_you::is_dj_context)
+            && !self.plays_dj()
+        {
+            self.toast(gettext(
+                self.locale,
+                "Spotify DJ plays only through Soloist on this computer",
+            ));
+            return;
+        }
         if self.soloist_waiting() && !self.soloist_recovering() {
             return;
         }
@@ -14383,7 +14108,6 @@ impl App {
                 | Action::Back
                 | Action::Forward
                 | Action::SignOut
-                | Action::ToggleWinampWindow
                 | Action::ToggleFriendsPanel
         ) {
             // ToggleQueuePanel is deliberately absent: in lyrics fullscreen
@@ -15148,7 +14872,10 @@ impl App {
                 }
             }
             Action::CaptureNowPlaying => {
-                let Some(now) = self.now_playing().filter(|now| !now.is_episode) else {
+                let Some(now) = self
+                    .now_playing()
+                    .filter(|now| !now.is_episode && !now.dj_narration)
+                else {
                     return;
                 };
                 let entry = ListenLaterEntry {
@@ -15515,18 +15242,19 @@ impl App {
             Action::ToggleQueuePanel => {
                 self.show_queue_panel = !self.show_queue_panel;
                 if self.show_queue_panel {
-                    self.show_lyrics_panel = false;
                     self.show_friends_panel = false;
                     self.refresh_queue(true);
                 }
             }
             Action::ToggleLyricsPanel => {
-                self.leave_lyrics_fullscreen(ctx);
-                self.show_lyrics_panel = !self.show_lyrics_panel;
-                if self.show_lyrics_panel {
-                    self.show_queue_panel = false;
+                if self.show_lyrics_panel || self.lyrics_fullscreen.is_some() {
+                    self.show_lyrics_panel = false;
+                    self.leave_lyrics_fullscreen(ctx);
+                } else {
+                    self.show_lyrics_panel = true;
                     self.show_friends_panel = false;
                     self.lyrics_following = true;
+                    self.lyrics_line_shown = None;
                     self.request_lyrics();
                 }
             }
@@ -15557,18 +15285,16 @@ impl App {
                         }
                     }
                     self.lyrics_fullscreen_seen = false;
-                    // The queue flag is preserved: an open side panel becomes
-                    // the fullscreen queue column instead of vanishing. The
-                    // lyrics panel yields, so normal mode never shows both.
-                    if !self.show_queue_panel {
-                        self.show_lyrics_panel = true;
-                    }
+                    // The lyrics fill the whole window. An open queue stays
+                    // as the full-window column instead of vanishing.
+                    self.show_lyrics_panel = true;
                     self.show_friends_panel = false;
                     self.lyrics_following = true;
                     self.lyrics_line_shown = None;
                     self.request_lyrics();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
                 } else if !fullscreen {
+                    self.show_lyrics_panel = false;
                     self.leave_lyrics_fullscreen(ctx);
                 }
             }
@@ -15777,6 +15503,7 @@ impl App {
             Action::SetLanguage(choice) => {
                 self.settings.language = choice;
                 self.locale = choice.resolve();
+                self.backend.set_locale(self.locale);
                 if let Some(tray) = &mut self.tray {
                     let locale = self.locale;
                     tray.set_label(
@@ -15822,8 +15549,32 @@ impl App {
                 waker.attach(ctx);
                 self.load_custom_themes(&waker);
             }
+            Action::ImportSpicetifyThemes => {
+                let themes_dir = self.dirs.config.join("themes");
+                match crate::spicetify::import_installed(&themes_dir, self.locale) {
+                    Ok(written) => {
+                        // Translators: {count} is the number of theme files imported.
+                        let message = gettext(self.locale, "Imported {count} Spicetify themes")
+                            .replace("{count}", &written.len().to_string());
+                        self.toast(message);
+                        let waker = Waker::default();
+                        waker.attach(ctx);
+                        self.load_custom_themes(&waker);
+                    }
+                    Err(error) => {
+                        log::warn!("could not import Spicetify themes: {error}");
+                        let message =
+                            gettext(self.locale, "Couldn't import Spicetify themes: {error}")
+                                .replace("{error}", &error);
+                        self.toast_error(message);
+                    }
+                }
+            }
             Action::OpenThemesFolder => {
                 self.backend.send(Command::OpenThemesFolder);
+            }
+            Action::InstallSpicetifyAdblock => {
+                self.backend.send(Command::InstallSpicetifyAdblock);
             }
             Action::SettingsChanged => {
                 self.settings_dirty = true;
@@ -15977,8 +15728,8 @@ impl App {
                     &self.dirs,
                     &self.settings,
                     self.applied_proxy.clone(),
-                    std::sync::Arc::clone(&self.winamp.tap),
-                    std::sync::Arc::clone(&self.winamp.eq),
+                    std::sync::Arc::clone(&self.tap),
+                    std::sync::Arc::clone(&self.eq),
                 );
                 self.backend.send(Command::RestartEngine(config));
                 if self.local_ready {
@@ -16012,14 +15763,7 @@ impl App {
                 }
             }
             Action::EnablePlayback => {
-                let free = self
-                    .user
-                    .as_ref()
-                    .and_then(|user| user.product.as_deref())
-                    .is_some_and(|product| product != "premium");
-                if free {
-                    self.toast_error(gettext(self.locale, "Local playback needs Spotify Premium"));
-                } else if !self.local_ready
+                if !self.local_ready
                     && !matches!(
                         self.local_playback,
                         LocalPlayback::Authorizing
@@ -16093,20 +15837,6 @@ impl App {
                     ),
                 }
             }
-            Action::ClearSkinPreviews => {
-                self.storage_usage.invalidate();
-                match crate::storage::clear_cache_directory(&self.dirs.skin_preview_dir()) {
-                    Ok(_) => {
-                        self.winamp.previews.clear();
-                        self.toast(gettext(self.locale, "Skin previews cleared"));
-                    }
-                    Err(error) => self.toast_error(
-                        // Translators: {error} is an error message.
-                        gettext(self.locale, "Couldn't clear skin previews: {error}")
-                            .replace("{error}", &error.to_string()),
-                    ),
-                }
-            }
             Action::ClearArtCache => {
                 self.storage_usage.invalidate();
                 match self.backend.art().clear_disk_cache() {
@@ -16129,109 +15859,16 @@ impl App {
                     ),
                 }
             }
-            Action::WmpInput {
-                view,
-                input,
-                modifiers,
-            } => {
-                if let Some(runtime) = &mut self.winamp.runtime {
-                    runtime.input(view, input, modifiers, std::time::Instant::now());
-                }
-            }
-            Action::ToggleWinampWindow => {
-                // One window at a time: this one closes and the loop in
-                // `main` opens the other kind where each was last.
-                if !self.settings.winamp_window && self.settings.random_skin {
-                    self.winamp.poll_choices();
-                    self.winamp.refresh_choices(&self.dirs.skins_dir(), ctx);
-                    // Until the first listing is back the skin stays as it is.
-                    if self.winamp.choices_known() {
-                        let candidates: Vec<Option<String>> = std::iter::once(None)
-                            .chain(
-                                self.winamp
-                                    .choices
-                                    .iter()
-                                    .map(|choice| Some(choice.name.clone())),
-                            )
-                            .collect();
-                        self.settings.skin = crate::winamp::pick_another(
-                            &candidates,
-                            &self.settings.skin,
-                            &mut rand::rng(),
-                        );
-                    }
-                }
-                self.settings.winamp_window = !self.settings.winamp_window;
-                self.settings_dirty = true;
-                self.switch_intent = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            Action::SetSkin(name) => {
-                self.settings.skin = name;
-                self.settings.random_skin = false;
-                self.settings_dirty = true;
-            }
-            Action::SetRandomSkin(random) => {
-                self.settings.random_skin = random;
-                self.settings_dirty = true;
-            }
-            Action::InstallSkin(path) => {
-                self.winamp.install(path, &self.dirs.skins_dir(), ctx);
-            }
-            Action::SetSkinScale(scale) => {
-                self.settings.skin_scale = Some(scale);
-                self.settings_dirty = true;
-            }
-            Action::ToggleWinampOnTop => {
-                if self.window_level_supported {
-                    self.settings.winamp_on_top = !self.settings.winamp_on_top;
-                    self.settings_dirty = true;
-                    self.push_winamp_level(ctx);
-                }
-            }
             Action::SetCustomTitlebar(custom) => {
                 if self.settings.custom_titlebar != custom {
                     self.settings.custom_titlebar = custom;
                     fastframe_titlebar::set_enabled(custom);
                     self.mark_settings_dirty();
-                    if !self.settings.winamp_window {
-                        // Decorations are fixed at creation. Replace only the
-                        // native window, keeping the page and playback.
-                        self.switch_intent = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
+                    // Decorations are fixed at creation. Replace only the
+                    // native window, keeping the page and playback.
+                    self.switch_intent = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-            }
-            Action::SetWinampTaskbar(visible) => {
-                if self.settings.winamp_show_taskbar != visible {
-                    self.settings.winamp_show_taskbar = visible;
-                    self.mark_settings_dirty();
-                    if self.settings.winamp_window {
-                        // This window attribute is fixed at creation. Keep
-                        // the visible mini player, its position, and playback
-                        // while replacing only its native window.
-                        self.switch_intent = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                }
-            }
-            Action::ToggleWinampPlaylist => {
-                self.settings.playlist_open = !self.settings.playlist_open;
-                self.settings_dirty = true;
-                if self.settings.playlist_open {
-                    self.refresh_queue(false);
-                }
-            }
-            Action::SetPlaylistHeight(height) => {
-                self.settings.playlist_height = height.clamp(
-                    crate::skin::layout::PLAYLIST_MIN_HEIGHT,
-                    crate::skin::layout::PLAYLIST_MAX_HEIGHT,
-                );
-                self.settings_dirty = true;
-            }
-            Action::ToggleWinampEq => {
-                self.settings.eq_open = !self.settings.eq_open;
-                self.settings_dirty = true;
             }
             Action::ToggleEq => {
                 self.settings.eq_on = !self.settings.eq_on;
@@ -16309,34 +15946,9 @@ impl App {
                 self.settings.mono = !self.settings.mono;
                 self.push_eq();
             }
-            Action::ToggleWinampShade => {
-                self.settings.winamp_shaded = !self.settings.winamp_shaded;
-                self.settings_dirty = true;
-            }
-            Action::ToggleWinampPlaylistShade => {
-                self.settings.playlist_shaded = !self.settings.playlist_shaded;
-                self.settings_dirty = true;
-            }
-            Action::ToggleWinampEqShade => {
-                self.settings.eq_shaded = !self.settings.eq_shaded;
-                self.settings_dirty = true;
-            }
             // The same request the window's own close button makes, so the
             // close-to-tray setting decides what follows.
             Action::CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            Action::CycleVisualiser => {
-                self.settings.vis = self.settings.vis.next();
-                self.settings_dirty = true;
-                self.winamp.analyser.reset();
-            }
-            Action::SetVisualiser(mode) => {
-                if self.settings.vis != mode {
-                    self.settings.vis = mode;
-                    self.settings_dirty = true;
-                    self.winamp.analyser.reset();
-                }
-            }
-            Action::OpenSkinsFolder => self.open_folder(self.dirs.skins_dir()),
             Action::ChooseLocalFilesFolder => self.backend.choose_local_files_folder(),
             Action::ForgetLocalFilesFolder => self.set_local_files_folder(None),
             Action::OpenLocalFilesFolder => {
@@ -16645,7 +16257,6 @@ impl App {
             && self.user.as_ref().and_then(|user| user.product.as_deref()) == Some("premium")
             && self.dialog.is_none()
             && !self.show_devices
-            && !self.settings.winamp_window
             && self.page() != &Page::Settings
     }
 
@@ -16899,16 +16510,14 @@ impl App {
     }
 
     /// Follows the open window's size, position and maximized state, so the
-    /// next window of its kind opens as it was left. Not while one window
-    /// switches to the other, whose closing frames describe the window going
-    /// away, nor while fullscreen lyrics own the main window.
+    /// next window opens as it was left. Not while a replaced window's
+    /// closing frames describe the window going away, nor while fullscreen
+    /// lyrics own the window.
     fn remember_geometry(&mut self, ctx: &egui::Context) {
         if self.window_hidden || self.switch_intent {
             return;
         }
-        if self.settings.winamp_window {
-            self.winamp.geometry.remember(ctx);
-        } else if self.lyrics_fullscreen.is_none() && self.lyrics_fullscreen_restoring.is_none() {
+        if self.lyrics_fullscreen.is_none() && self.lyrics_fullscreen_restoring.is_none() {
             self.window_geometry.remember(ctx);
         }
     }
@@ -16916,14 +16525,12 @@ impl App {
     /// Gives the main window back its minimum size when the system has left
     /// it far under it, as Windows does when the monitor it was on goes away
     /// (#704). Once for each size the system leaves it at, so a window the
-    /// system keeps that small is not asked again every frame. Not for the
-    /// mini player, which sizes itself, nor a window that is minimized,
-    /// maximized, full screen or switching to the other one.
+    /// system keeps that small is not asked again every frame. Not for a
+    /// window that is minimized, maximized, full screen or being replaced.
     #[cfg(any(windows, test))]
     fn refit_undersized_window(&mut self, ctx: &egui::Context) {
         if self.window_hidden
             || self.switch_intent
-            || self.settings.winamp_window
             || self.lyrics_fullscreen.is_some()
             || self.lyrics_fullscreen_restoring.is_some()
             || crate::window::fixed_size()
@@ -17004,12 +16611,35 @@ impl App {
     /// is neither metered nor down.
     fn take_update_step(&mut self, step: HeldUpdate) {
         if self.downloads_wait() {
+            log::info!("holding the automatic update download until the connection can take it");
             self.held_update = Some(step);
             return;
         }
         match step {
-            HeldUpdate::Download => self.actions.push(Action::DownloadUpdate),
+            HeldUpdate::Download => {
+                log::info!("downloading the newer release in the background");
+                self.actions.push(Action::DownloadUpdate);
+            }
         }
+    }
+
+    /// Starts the background download when a newer release installs on its
+    /// own and the whole check answer says this copy can take it. Both
+    /// halves of the answer call this, so their arrival order does not
+    /// decide whether the download starts.
+    fn maybe_start_automatic_update(&mut self) {
+        if self.update_checking
+            || self.update_install_pending
+            || !matches!(self.update_support, Some(Ok(_)))
+            || self.update_offer() != Some(crate::updates::Offer::Automatic)
+            || !matches!(
+                self.update_download,
+                crate::updates::DownloadState::Idle | crate::updates::DownloadState::Failed(_)
+            )
+        {
+            return;
+        }
+        self.take_update_step(HeldUpdate::Download);
     }
 
     /// Follows the desktop's wish for less motion, which egui's easing and
@@ -17170,10 +16800,12 @@ impl App {
                 crate::updates::DownloadState::Idle | crate::updates::DownloadState::Failed(_)
             )
         {
-            deadlines.push(
-                self.last_update_check
-                    .map_or(now, |at| at + crate::updates::CHECK_INTERVAL),
-            );
+            let interval = if self.update_check_failures == 0 {
+                crate::updates::CHECK_INTERVAL
+            } else {
+                crate::updates::check_retry_delay(self.update_check_failures)
+            };
+            deadlines.push(self.last_update_check.map_or(now, |at| at + interval));
         }
         if self.is_connected() && !self.offline {
             deadlines.extend(self.remote_recheck_at);
@@ -17213,6 +16845,10 @@ impl App {
             self.listening = None;
             return;
         };
+        if now.dj_narration {
+            self.listening = None;
+            return;
+        }
         let listening = match &mut self.listening {
             Some(held) if held.uri == now.uri => held,
             _ => {
@@ -17369,18 +17005,7 @@ impl App {
                 self.leave_lyrics_fullscreen(ctx);
             }
         }
-        // Switch to the main window when sign-in is required.
-        let needs_sign_in = !(self.is_connected() && self.user.is_some())
-            && !matches!(self.auth, AuthStatus::Connecting | AuthStatus::Starting)
-            && !(self.is_connected() && self.user.is_none());
-        if self.settings.winamp_window && needs_sign_in && !self.switch_intent {
-            self.actions.push(Action::ToggleWinampWindow);
-        }
-        if self.settings.winamp_window {
-            crate::ui::winamp::show(self, ui);
-        } else {
-            crate::ui::show(self, ui);
-        }
+        crate::ui::show(self, ui);
         self.apply_actions(ctx);
         let autoscroll = self.autoscroll.finish(
             ctx,
@@ -17391,9 +17016,6 @@ impl App {
         }
         if autoscroll.stop_following_lyrics {
             self.lyrics_following = false;
-        }
-        if let Some(offset) = autoscroll.playlist_scroll {
-            self.winamp.playlist_scroll = offset;
         }
         self.refresh_frame_now();
         self.sync_media_controls(ctx);
@@ -17503,7 +17125,7 @@ impl App {
     fn save_session(&mut self) {
         self.session_dirty = false;
         self.last_session_save = Instant::now();
-        if let Some(now) = self.now_playing() {
+        if let Some(now) = self.now_playing().filter(|now| !now.dj_narration) {
             // A paused song from a sorted view has no context to report, but
             // its playlist is still what it plays from (#1013).
             let same_song = self.resume_track.as_deref() == Some(now.uri.as_str());
@@ -17549,7 +17171,6 @@ impl App {
                 window_maximized: self.window_geometry.maximized,
                 queue_open: Some(self.show_queue_panel),
                 queue_tab: Some(self.queue_tab.encode().to_string()),
-                winamp_pos: self.winamp.geometry.position,
                 lyrics_fullscreen_from: self.lyrics_fullscreen.map(|fullscreen| {
                     crate::settings::WindowMode {
                         fullscreen,
@@ -17857,24 +17478,6 @@ pub fn volume_to_percent(volume: u16) -> u8 {
 
 pub fn percent_to_volume(percent: u8) -> u16 {
     ((u32::from(percent.min(100)) * u32::from(u16::MAX)) / 100) as u16
-}
-
-/// The window level for the Winamp window's always-on-top setting. Shared by
-/// window creation and the live window, so the mapping is owned in one place.
-pub fn on_top_window_level(on_top: bool) -> egui::WindowLevel {
-    if on_top {
-        egui::WindowLevel::AlwaysOnTop
-    } else {
-        egui::WindowLevel::Normal
-    }
-}
-
-/// The window level to push to the live window, or `None` when there is no
-/// Winamp window to change. The big window (where Settings lives) keeps its
-/// normal level, so toggling the setting there only takes effect once the
-/// Winamp window opens.
-fn winamp_on_top_level(winamp_window: bool, on_top: bool) -> Option<egui::WindowLevel> {
-    winamp_window.then_some(on_top_window_level(on_top))
 }
 
 fn page_related_needs_load(pages: &HashMap<String, ArtistPage>, id: &str) -> bool {
@@ -18757,23 +18360,23 @@ mod tests {
         app.attach(&ctx);
         crate::demo::populate(&mut app);
         app.settings.sidebar_visible = true;
-        app.show_lyrics_panel = true;
+        app.show_queue_panel = true;
 
-        let panels = draw(&ctx, &mut app, false).expect("the panels raise the minimum");
+        let panels = draw(&ctx, &mut app, false).expect("the queue raises the minimum");
         assert!(panels > crate::window::MAIN_MIN_SIZE[0], "{panels}");
 
-        app.actions.push(Action::SetLyricsFullscreen(true));
-        draw(&ctx, &mut app, false);
+        app.apply(Action::SetLyricsFullscreen(true), &ctx);
         assert!(app.lyrics_fullscreen.is_some());
+        assert!(app.show_lyrics_panel);
+        assert!(app.show_queue_panel, "the queue docks inside the lyrics");
         assert_eq!(
             draw(&ctx, &mut app, true),
             Some(crate::window::MAIN_MIN_SIZE[0]),
-            "full screen asks for no room for panels it does not show"
+            "the full-window lyrics ask for no room for side panels"
         );
         assert_eq!(draw(&ctx, &mut app, true), None, "sent once");
 
-        app.actions.push(Action::SetLyricsFullscreen(false));
-        draw(&ctx, &mut app, true);
+        app.apply(Action::SetLyricsFullscreen(false), &ctx);
         assert!(app.lyrics_fullscreen.is_none());
         assert_eq!(draw(&ctx, &mut app, false), Some(panels));
         app.backend.shutdown();
@@ -18978,24 +18581,20 @@ mod tests {
     }
 
     #[test]
-    fn autoscroll_updates_the_real_lyrics_and_skinned_playlist_without_changing_playback() {
-        for (skinned, chosen) in [(false, false), (true, false), (false, true), (true, true)] {
+    fn autoscroll_updates_the_real_lyrics_without_changing_playback() {
+        for chosen in [false, true] {
             let on = crate::autoscroll::enabled(chosen);
             let ctx = egui::Context::default();
-            let mut app = test_app(match (skinned, chosen) {
-                (false, false) => "autoscroll-lyrics",
-                (true, false) => "autoscroll-skin",
-                (false, true) => "autoscroll-lyrics-chosen",
-                (true, true) => "autoscroll-skin-chosen",
+            let mut app = test_app(if chosen {
+                "autoscroll-lyrics-chosen"
+            } else {
+                "autoscroll-lyrics"
             });
             app.attach(&ctx);
             crate::demo::populate(&mut app);
             app.settings.middle_click_autoscroll = chosen;
             app.show_queue_panel = false;
-            app.show_lyrics_panel = !skinned;
-            app.settings.winamp_window = skinned;
-            app.settings.playlist_open = skinned;
-            app.settings.skin_scale = Some(2);
+            app.show_lyrics_panel = true;
             if let Loadable::Loaded(queue) = &mut app.queue {
                 queue.queue = queue.queue.iter().cycle().take(80).cloned().collect();
             }
@@ -19021,11 +18620,7 @@ mod tests {
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
-                            if skinned {
-                                egui::vec2(550.0, 580.0)
-                            } else {
-                                egui::vec2(1280.0, 800.0)
-                            },
+                            egui::vec2(1280.0, 800.0),
                         )),
                         time: Some(frame as f64 / 60.0),
                         events,
@@ -19037,14 +18632,7 @@ mod tests {
             };
             draw(&mut app, vec![]);
             draw(&mut app, vec![]);
-            let anchor = if skinned {
-                ctx.read_response(egui::Id::unique(("playlist-row", 0_usize)))
-                    .unwrap()
-                    .rect
-                    .center()
-            } else {
-                egui::pos2(1120.0, 100.0)
-            };
+            let anchor = egui::pos2(640.0, 420.0);
             let press = |button, pressed| egui::Event::PointerButton {
                 pos: anchor,
                 button,
@@ -19058,14 +18646,8 @@ mod tests {
                     press(egui::PointerButton::Middle, true),
                 ],
             );
-            assert_eq!(
-                app.autoscroll.active(),
-                on,
-                "real surface, skinned={skinned}"
-            );
-            if !skinned {
-                assert_eq!(app.lyrics_following, !on);
-            }
+            assert_eq!(app.autoscroll.active(), on, "real surface");
+            assert_eq!(app.lyrics_following, !on);
             draw(&mut app, vec![press(egui::PointerButton::Middle, false)]);
             for _ in 0..5 {
                 draw(
@@ -19073,34 +18655,11 @@ mod tests {
                     vec![egui::Event::PointerMoved(anchor + egui::vec2(0.0, 120.0))],
                 );
             }
-            if skinned {
-                if on {
-                    assert!(app.winamp.playlist_scroll > 0);
-                } else {
-                    assert_eq!(app.winamp.playlist_scroll, 0);
-                }
-                assert!(
-                    app.winamp.playlist_selection.is_empty(),
-                    "middle-click must not select a row"
-                );
-            } else {
-                assert_eq!(app.lyrics_following, !on);
-            }
+            assert_eq!(app.lyrics_following, !on);
             assert_eq!(app.now_playing().unwrap().uri, playing);
             draw(&mut app, vec![press(egui::PointerButton::Primary, true)]);
             assert!(!app.autoscroll.active());
             draw(&mut app, vec![press(egui::PointerButton::Primary, false)]);
-            if skinned {
-                // After cancelling, a normal click selects the visible row.
-                draw(&mut app, vec![egui::Event::PointerMoved(anchor)]);
-                draw(&mut app, vec![press(egui::PointerButton::Primary, true)]);
-                draw(&mut app, vec![press(egui::PointerButton::Primary, false)]);
-                assert_eq!(
-                    app.winamp.playlist_selection.len(),
-                    1,
-                    "ordinary row selection must still work after cancellation"
-                );
-            }
             app.backend.shutdown();
         }
     }
@@ -19240,18 +18799,169 @@ mod tests {
         app.remote = Some(playing("spotify:track:elsewhere"));
         assert_eq!(app.playing_context_uri(), None);
 
-        // The DJ is named as something other than an ordinary playlist.
+        // The DJ is named, but it has no playlist page to open.
         app.assumed_context = Some(AssumedContext {
-            uri: crate::made_for_you::UNSUPPORTED_DJ_URI.into(),
+            uri: crate::made_for_you::DJ_URI.into(),
             shuffle: None,
             at: Instant::now(),
         });
-        let from = app.playing_from().expect("the DJ is playing from a page");
+        let from = app
+            .playing_from()
+            .expect("the DJ is playing from a context");
         assert_eq!(from.name, "Spotify DJ");
-        assert_eq!(
-            from.page,
-            Some(Page::Playlist("37i9dQZF1EYkqdzj48dyYq".into()))
+        assert_eq!(from.page, None);
+    }
+
+    /// Choosing Spotify DJ never opens its empty playlist page: it asks
+    /// Soloist to play the DJ context instead.
+    #[test]
+    fn dj_entry_starts_playback_instead_of_opening_its_page() {
+        let (ctx, mut app) = listening_on_soloist("dj-entry-open");
+        app.backend.take_remote_play_requests();
+        let dj_page = Page::Playlist(crate::made_for_you::DJ_ID.into());
+        app.open(dj_page.clone());
+        assert_ne!(app.page(), &dj_page);
+        assert!(app.plays_dj());
+        assert!(app.playing_dj());
+        let requests = app.backend.take_remote_play_requests();
+        assert!(
+            requests.iter().any(|request| matches!(
+                request,
+                ApiRequest::Remote { action: RemoteAction::Play, play: Some(play), .. }
+                    if play.context_uri.as_deref() == Some(crate::made_for_you::DJ_URI)
+            )),
+            "opening DJ must request DJ playback: {requests:?}"
         );
+
+        // The DJ button and clicking DJ again while its context plays do
+        // not open a page either.
+        app.backend.take_remote_play_requests();
+        app.apply(
+            Action::PlayContext {
+                uri: crate::made_for_you::DJ_URI.into(),
+                offset_uri: None,
+                offset_index: None,
+            },
+            &ctx,
+        );
+        let requests = app.backend.take_remote_play_requests();
+        assert!(
+            requests.iter().any(|request| matches!(
+                request,
+                ApiRequest::Remote { action: RemoteAction::Play, play: Some(play), .. }
+                    if play.context_uri.as_deref() == Some(crate::made_for_you::DJ_URI)
+            )),
+            "the DJ button requests DJ playback: {requests:?}"
+        );
+        app.backend.shutdown();
+    }
+
+    /// Without Soloist, DJ cannot play and choosing it says so rather than
+    /// sending its context to a player that cannot start it.
+    #[test]
+    fn dj_entry_without_soloist_explains_instead_of_playing() {
+        let mut app = headless_app();
+        assert!(!app.plays_dj());
+        let dj_page = Page::Playlist(crate::made_for_you::DJ_ID.into());
+        app.open(dj_page.clone());
+        assert_ne!(app.page(), &dj_page);
+        assert!(app.backend.take_remote_play_requests().is_empty());
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message.contains("Soloist")),
+            "a toast explains that DJ needs Soloist: {:?}",
+            app.toasts
+        );
+        app.backend.shutdown();
+    }
+
+    /// While DJ speaks, Soloist omits the track and reports commentary;
+    /// the bar shows it as DJ narration without saving it as a song.
+    #[test]
+    fn dj_narration_shows_in_the_bar_without_becoming_a_track() {
+        let (ctx, mut app) = listening_on_soloist("dj-narration");
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                context: Some(crate::api::models::Context {
+                    uri: crate::made_for_you::DJ_URI.into(),
+                    kind: "playlist".into(),
+                }),
+                is_playing: true,
+                dj_narration: Some(Box::new(crate::api::models::DjNarration {
+                    uri: "spotify:media:0000000000000000000000".into(),
+                    title: "Up next".into(),
+                    speaker: "DJ Fabi".into(),
+                    images: vec![crate::api::models::Image {
+                        url: "https://lexicon-assets.spotifycdn.com/Your-DJ-Cover-Art-300.png"
+                            .into(),
+                        width: Some(300),
+                        height: Some(300),
+                    }],
+                })),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        let now = app.now_playing_live().expect("narration is now playing");
+        assert!(now.dj_narration);
+        assert_eq!(now.title, "Up next");
+        assert_eq!(now.subtitle, "DJ Fabi");
+        assert_eq!(
+            now.art_small.as_deref(),
+            Some("https://lexicon-assets.spotifycdn.com/Your-DJ-Cover-Art-300.png")
+        );
+        assert!(now.duration_ms == 0);
+        assert!(app.playing_dj());
+        assert!(app.plays_dj());
+        assert!(app.now_playing_item().is_none());
+        assert!(app.current_track_uri().is_none());
+        assert!(app.dj_button_visible(Some(&now)));
+        assert!(!app.dj_button_visible(None));
+        app.on_now_playing_changed();
+        assert!(app.resume_track.is_none());
+        assert!(app.last_now_playing_uri.is_none());
+
+        // Closing while DJ speaks keeps the last real song as the resume
+        // point instead of saving the commentary's media URI as a track.
+        app.resume_track = Some("spotify:track:kept".into());
+        app.resume_context = Some("spotify:playlist:kept".into());
+        app.save_session();
+        assert_eq!(app.resume_track.as_deref(), Some("spotify:track:kept"));
+        assert_eq!(app.resume_context.as_deref(), Some("spotify:playlist:kept"));
+
+        // A normal track playing under the DJ context is not narration.
+        app.remote = Some(RemoteSnapshot {
+            state: PlaybackState {
+                context: Some(crate::api::models::Context {
+                    uri: crate::made_for_you::DJ_URI.into(),
+                    kind: "playlist".into(),
+                }),
+                is_playing: true,
+                item: Some(PlayableItem::Track(Track {
+                    uri: "spotify:track:song".into(),
+                    name: "Song".into(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        let now = app.now_playing_live().expect("the track is playing");
+        assert!(!now.dj_narration);
+        assert_eq!(now.title, "Song");
+        assert!(app.playing_dj(), "DJ button stays visible in DJ context");
+        assert!(app.dj_button_visible(Some(&now)));
+        let mut preview = now.clone();
+        preview.resuming = true;
+        assert!(
+            !app.dj_button_visible(Some(&preview)),
+            "a remembered song awaiting a first press does not show the DJ button"
+        );
+        // The ctx is only needed for listeners that dispatch actions.
+        let _ = ctx;
+        app.backend.shutdown();
+        let _ = std::fs::remove_dir_all(app.dirs.config.parent().unwrap());
     }
 
     /// A song started outside a playlist must turn off the playlist's
@@ -19932,8 +19642,7 @@ mod tests {
     }
 
     /// The title bar choice is saved and, because decorations are fixed when
-    /// a window is created, replaces only the main window's native window.
-    /// The mini player picks it up the next time the main window opens.
+    /// a window is created, replaces the main window's native window.
     #[test]
     fn choosing_the_custom_title_bar_recreates_only_the_main_window() {
         let mut app = headless_app();
@@ -19950,10 +19659,9 @@ mod tests {
         app.apply(Action::SetCustomTitlebar(true), &ctx);
         assert!(!app.switch_intent, "an unchanged choice keeps the window");
 
-        app.settings.winamp_window = true;
         app.apply(Action::SetCustomTitlebar(false), &ctx);
         assert!(!app.settings.custom_titlebar);
-        assert!(!app.switch_intent, "the mini player is not the main window");
+        assert!(app.switch_intent, "the main window is replaced again");
         assert!(!fastframe_titlebar::enabled());
     }
 
@@ -19983,28 +19691,24 @@ mod tests {
         );
     }
 
-    /// Entering fullscreen never leaves both side panels open: the
-    /// queue wins when it is already showing, otherwise lyrics opens.
+    /// Entering fullscreen opens the full-window lyrics; an open queue stays
+    /// as the right column inside them, and friends yield the view.
     #[test]
-    fn entering_fullscreen_keeps_a_single_panel() {
+    fn entering_fullscreen_keeps_the_queue_inside_the_lyrics() {
         let mut app = headless_app();
         let ctx = egui::Context::default();
         app.show_queue_panel = true;
+        app.show_friends_panel = true;
         app.show_lyrics_panel = false;
         app.apply(Action::SetLyricsFullscreen(true), &ctx);
+        assert!(app.show_lyrics_panel);
         assert!(app.show_queue_panel);
-        assert!(
-            !app.show_lyrics_panel,
-            "an open queue yields the lyrics panel"
-        );
+        assert!(!app.show_friends_panel);
         app.lyrics_fullscreen = None;
         app.show_queue_panel = false;
         app.show_lyrics_panel = false;
         app.apply(Action::SetLyricsFullscreen(true), &ctx);
-        assert!(
-            app.show_lyrics_panel,
-            "without a queue, entering still opens lyrics"
-        );
+        assert!(app.show_lyrics_panel);
         assert!(!app.show_queue_panel);
     }
 
@@ -20221,10 +19925,8 @@ mod tests {
         app.on_now_playing_changed();
         app.show_queue_panel = true;
         app.apply(Action::SetLyricsFullscreen(true), &ctx);
-        assert!(
-            !app.show_lyrics_panel,
-            "the queue column leaves the lyrics panel off"
-        );
+        assert!(app.show_lyrics_panel);
+        assert!(app.show_queue_panel, "the queue docks inside the lyrics");
         app.local.track = Some(crate::player::LocalTrack {
             uri: "spotify:track:b".into(),
             ..Default::default()
@@ -22384,115 +22086,6 @@ mod tests {
         assert_eq!(percent_to_volume(200), u16::MAX);
     }
 
-    /// Toggling always-on-top pushes the matching level to the live Winamp
-    /// window, so the change takes effect without recreating the window.
-    #[test]
-    fn the_winamp_window_follows_the_on_top_toggle_live() {
-        assert_eq!(
-            winamp_on_top_level(true, true),
-            Some(egui::WindowLevel::AlwaysOnTop)
-        );
-        assert_eq!(
-            winamp_on_top_level(true, false),
-            Some(egui::WindowLevel::Normal)
-        );
-    }
-
-    /// The setting lives in the big window's Settings page. Toggling it there
-    /// must never force the big window on top, so no level command is sent.
-    #[test]
-    fn the_big_window_never_follows_the_on_top_toggle() {
-        assert_eq!(winamp_on_top_level(false, true), None);
-        assert_eq!(winamp_on_top_level(false, false), None);
-    }
-
-    /// The level set at window creation does not stick on X11, so opening the
-    /// Winamp window with always-on-top saved must schedule a re-assert.
-    #[test]
-    fn opening_the_winamp_window_on_top_schedules_a_reassert() {
-        let ctx = egui::Context::default();
-        let mut app = headless_app();
-        app.settings.winamp_window = true;
-        app.settings.winamp_on_top = true;
-        app.attach(&ctx);
-        assert_eq!(app.winamp_level_reassert, 3);
-    }
-
-    /// Opening the Winamp window without always-on-top re-asserts nothing.
-    #[test]
-    fn opening_the_winamp_window_without_on_top_schedules_no_reassert() {
-        let ctx = egui::Context::default();
-        let mut app = headless_app();
-        app.settings.winamp_window = true;
-        app.settings.winamp_on_top = false;
-        app.attach(&ctx);
-        assert_eq!(app.winamp_level_reassert, 0);
-    }
-
-    #[test]
-    fn unsupported_on_top_controls_keep_the_saved_preference_without_commands() {
-        for saved in [false, true] {
-            let ctx = egui::Context::default();
-            let mut app = headless_app();
-            app.settings.winamp_window = true;
-            app.settings.winamp_on_top = saved;
-            app.window_level_supported = false;
-            app.attach(&ctx);
-            assert_eq!(app.winamp_level_reassert, 0);
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.apply(Action::ToggleWinampOnTop, ui.ctx());
-                app.push_winamp_level(ui.ctx());
-            });
-            output.textures_delta.clear();
-            assert_eq!(app.settings.winamp_on_top, saved);
-            assert!(!app.settings_dirty);
-            assert!(
-                !output.viewport_output[&egui::ViewportId::ROOT]
-                    .commands
-                    .iter()
-                    .any(|command| matches!(command, egui::ViewportCommand::WindowLevel(_)))
-            );
-            app.backend.shutdown();
-        }
-    }
-
-    #[test]
-    fn returning_to_the_mini_player_restores_its_position_and_shade() {
-        let mut app = headless_app();
-        app.settings.winamp_window = true;
-        app.settings.winamp_shaded = true;
-        app.winamp.geometry.position = Some([300.0, 200.0]);
-        let main = fastframe_shell::window::Geometry {
-            size: Some([1024.0, 768.0]),
-            position: Some([100.0, 100.0]),
-            maximized: false,
-        };
-        app.window_geometry = main;
-
-        let main_ctx = egui::Context::default();
-        app.apply(Action::ToggleWinampWindow, &main_ctx);
-        app.attach(&main_ctx);
-        app.apply(Action::ToggleWinampWindow, &main_ctx);
-
-        let mini_ctx = egui::Context::default();
-        let mut output = mini_ctx.run_ui(Default::default(), |_ui| app.attach(&mini_ctx));
-        output.textures_delta.clear();
-        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
-        assert!(app.settings.winamp_window);
-        assert!(app.settings.winamp_shaded);
-        assert!(commands.contains(&egui::ViewportCommand::Fullscreen(false)));
-        assert!(commands.contains(&egui::ViewportCommand::Maximized(false)));
-        // The position goes to the window's builder before it exists
-        // (entrypoint's native_options), not after it in a command.
-        assert!(
-            !commands
-                .iter()
-                .any(|command| matches!(command, egui::ViewportCommand::OuterPosition(_)))
-        );
-        assert_eq!(app.winamp.geometry.position, Some([300.0, 200.0]));
-        assert_eq!(app.window_geometry, main);
-    }
-
     /// #704: a window size saved below the minimum is not restored, so the
     /// window opens at its default size. The position is kept.
     #[test]
@@ -22898,6 +22491,7 @@ mod tests {
             can_control: true,
             can_set_volume: true,
             is_episode: true,
+            dj_narration: false,
             resuming: false,
         });
         assert_eq!(
@@ -25905,6 +25499,72 @@ mod tests {
         }
     }
 
+    #[test]
+    fn external_search_tracks_the_committed_query_and_clears_on_reset() {
+        let mut app = test_app("search-external");
+        let serial = searching(&mut app, "bonobo");
+        assert!(app.search.external_pending);
+        assert!(matches!(app.search.external, Loadable::Loading));
+        let track = crate::catalog::ExternalTrack {
+            service: crate::catalog::Service::AppleMusic,
+            title: "Barcelona Nights".into(),
+            artist: "Khruangbin".into(),
+            album: "Mordechai".into(),
+            duration_ms: 214_000,
+            artwork: None,
+            url: "https://music.apple.com/us/album/barcelona-nights/1".into(),
+            isrc: None,
+        };
+
+        // An answer for an abandoned query or serial is ignored.
+        app.handle_api(ApiResponse::ExternalSearch {
+            query: "portishead".into(),
+            serial,
+            result: Ok(vec![track.clone()]),
+        });
+        assert!(matches!(app.search.external, Loadable::Loading));
+        app.handle_api(ApiResponse::ExternalSearch {
+            query: "bonobo".into(),
+            serial: serial + 1,
+            result: Ok(vec![track.clone()]),
+        });
+        assert!(matches!(app.search.external, Loadable::Loading));
+        assert!(app.search.external_pending);
+
+        app.handle_api(ApiResponse::ExternalSearch {
+            query: "bonobo".into(),
+            serial,
+            result: Ok(vec![track.clone()]),
+        });
+        assert!(!app.search.external_pending);
+        assert_eq!(
+            app.search.external.get().map(Vec::as_slice),
+            Some([track].as_slice())
+        );
+
+        // A new search drops the old rows at once; a failed answer is kept
+        // as a failure without rows from the previous query.
+        let serial = searching(&mut app, "khruangbin");
+        assert!(matches!(app.search.external, Loadable::Loading));
+        app.handle_api(ApiResponse::ExternalSearch {
+            query: "khruangbin".into(),
+            serial,
+            result: Err("every service failed".into()),
+        });
+        assert!(!app.search.external_pending);
+        assert!(matches!(app.search.external, Loadable::Failed(_)));
+
+        app.run_search(String::new());
+        assert!(matches!(app.search.external, Loadable::NotLoaded));
+        assert!(!app.search.external_pending);
+
+        app.search.external = Loadable::Loaded(Vec::new());
+        app.search.external_pending = true;
+        app.reset_data();
+        assert!(matches!(app.search.external, Loadable::NotLoaded));
+        assert!(!app.search.external_pending);
+    }
+
     /// Spotify answers a personal app at most ten of each kind, and leaves a
     /// null in place of each playlist it withholds (#1451). A page filtered
     /// to one kind continues from the next offset as it scrolls.
@@ -26872,14 +26532,12 @@ mod tests {
             expires: u64::MAX,
         }));
         app.on_soloist(Update::Audio(true));
-        assert!(app.visualizers_available());
         assert_eq!(
             app.audio_processing_available(),
             !cfg!(target_os = "windows")
         );
         app.on_soloist(Update::Status(Status::Starting));
         assert!(!app.audio_processing_available());
-        assert!(!app.visualizers_available());
         app.settings.soloist_enabled = false;
         app.on_soloist(Update::Audio(true));
         assert!(
@@ -27770,7 +27428,11 @@ mod tests {
             crate::soloist::install::supported()
         );
         app.user.as_mut().unwrap().product = Some("free".into());
-        assert!(!app.show_soloist_onboarding());
+        assert_eq!(
+            app.show_soloist_onboarding(),
+            crate::soloist::install::supported(),
+            "the setup does not depend on the account plan"
+        );
         app.user.as_mut().unwrap().product = Some("premium".into());
         app.apply(Action::StartSoloistSetup, &ctx);
         app.settings.soloist_enabled = true;
@@ -28661,48 +28323,6 @@ mod tests {
         app.backend.shutdown();
     }
 
-    /// With Random on, each switch to the mini player shows a skin other
-    /// than the last one, and choosing a skin turns Random off.
-    #[test]
-    fn a_random_skin_changes_each_time_the_mini_player_opens() {
-        let ctx = egui::Context::default();
-        let mut app = test_app("random-skin");
-        let skins = app.dirs.skins_dir();
-        std::fs::create_dir_all(&skins).unwrap();
-        for name in ["A.wsz", "B.wsz"] {
-            std::fs::write(skins.join(name), b"skin").unwrap();
-        }
-        app.settings.skin = None;
-        app.apply(Action::SetRandomSkin(true), &ctx);
-        app.settings.winamp_window = false;
-        app.switch_intent = false;
-        app.apply(Action::ToggleWinampWindow, &ctx);
-        assert_eq!(app.settings.skin, None, "nothing to pick from until listed");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !app.winamp.choices_known() {
-            assert!(Instant::now() < deadline, "the listing never came back");
-            app.winamp.poll_choices();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        for _ in 0..6 {
-            let before = app.settings.skin.clone();
-            app.settings.winamp_window = false;
-            app.switch_intent = false;
-            app.apply(Action::ToggleWinampWindow, &ctx);
-            assert!(app.settings.winamp_window);
-            assert_ne!(app.settings.skin, before, "never the same twice in a row");
-        }
-        app.apply(Action::SetSkin(Some("B.wsz".into())), &ctx);
-        assert!(!app.settings.random_skin);
-        app.settings.winamp_window = false;
-        app.apply(Action::ToggleWinampWindow, &ctx);
-        assert_eq!(
-            app.settings.skin.as_deref(),
-            Some("B.wsz"),
-            "a chosen skin stays"
-        );
-    }
-
     /// A change of colours keeps the old ones until the window's picture of
     /// them arrives, or a short wait passes without one, then applies.
     #[test]
@@ -29523,10 +29143,6 @@ mod tests {
         app.maybe_suggest_personal_app();
         assert!(app.dialog.is_none());
         app.show_devices = false;
-        app.settings.winamp_window = true;
-        app.maybe_suggest_personal_app();
-        assert!(app.dialog.is_none());
-        app.settings.winamp_window = false;
         app.open(Page::Settings);
         app.maybe_suggest_personal_app();
         assert!(app.dialog.is_none());
@@ -30906,7 +30522,7 @@ mod tests {
         assert_eq!(app.settings.eq_bands_db, correction);
         assert_eq!(app.settings.eq_preamp_db, -3.0);
         assert!(app.settings.eq_on);
-        assert_eq!(app.winamp.eq.lock().unwrap().bands_db, correction);
+        assert_eq!(app.eq.lock().unwrap().bands_db, correction);
 
         app.settings.eq_preamp_db = -6.0;
         app.apply(Action::SaveEqPreset("AirPods".into()), &ctx);
@@ -31074,57 +30690,6 @@ mod tests {
     }
 
     #[test]
-    fn changing_mini_taskbar_visibility_recreates_only_an_open_mini_window() {
-        let mut app = headless_app();
-        app.backend.set_offline(true);
-        let ctx = egui::Context::default();
-        app.apply(Action::SetWinampTaskbar(false), &ctx);
-        assert!(!app.settings.winamp_show_taskbar);
-        assert!(!app.switch_intent, "settings do not close the main window");
-        app.settings.winamp_window = true;
-        app.local.track = Some(crate::player::LocalTrack {
-            uri: "spotify:track:continues".into(),
-            ..Default::default()
-        });
-        app.local.playback = Playback::Playing;
-        let mut output = ctx.run_ui(egui::RawInput::default(), |_ui| {
-            app.apply(Action::SetWinampTaskbar(true), &ctx);
-        });
-        output.textures_delta.clear();
-        assert!(app.settings.winamp_window && app.switch_intent);
-        assert!(!app.hide_intent && !app.quit_requested);
-        assert!(
-            output.viewport_output[&egui::ViewportId::ROOT]
-                .commands
-                .iter()
-                .any(|command| matches!(command, egui::ViewportCommand::Close))
-        );
-        assert_eq!(app.local.playback, Playback::Playing);
-        assert_eq!(
-            app.local.track.as_ref().unwrap().uri,
-            "spotify:track:continues"
-        );
-        app.switch_intent = false;
-        let mut output = ctx.run_ui(egui::RawInput::default(), |_ui| {
-            app.apply(Action::SetWinampTaskbar(true), &ctx);
-        });
-        output.textures_delta.clear();
-        assert!(!app.switch_intent);
-        assert!(
-            !output.viewport_output[&egui::ViewportId::ROOT]
-                .commands
-                .iter()
-                .any(|command| matches!(command, egui::ViewportCommand::Close))
-        );
-        app.apply(Action::ToggleWinampWindow, &ctx);
-        assert!(
-            !app.settings.winamp_window,
-            "returning to the main interface remains available"
-        );
-        app.backend.shutdown();
-    }
-
-    #[test]
     fn lyrics_fullscreen_restores_the_previous_window_mode() {
         for was_fullscreen in [false, true] {
             let mut app = headless_app();
@@ -31142,7 +30707,7 @@ mod tests {
                 app.apply(Action::SetLyricsFullscreen(true), ui.ctx());
                 assert_eq!(app.lyrics_fullscreen, Some(was_fullscreen));
                 app.apply(Action::SetLyricsFullscreen(false), ui.ctx());
-                assert!(app.show_lyrics_panel);
+                assert!(!app.show_lyrics_panel);
                 assert_eq!(app.lyrics_fullscreen, None);
             });
             output.textures_delta.clear();
@@ -31238,8 +30803,6 @@ mod tests {
 
         let ctx = egui::Context::default();
         assert_eq!(frame(&ctx, &mut app, tiny, true), []);
-        app.settings.winamp_window = true;
-        assert_eq!(frame(&ctx, &mut app, tiny, false), []);
         app.backend.shutdown();
     }
 
@@ -32103,15 +31666,12 @@ mod tests {
     }
 
     #[test]
-    fn clearing_lyrics_and_skin_previews_empties_their_folders_and_reports() {
+    fn clearing_lyrics_cache_empties_its_folder_and_reports() {
         let mut app = headless_app();
         let ctx = egui::Context::default();
         let lyrics = app.dirs.lyrics_cache_dir();
         std::fs::create_dir_all(&lyrics).unwrap();
         std::fs::write(lyrics.join("track.json"), b"{}").unwrap();
-        let previews = app.dirs.skin_preview_dir();
-        std::fs::create_dir_all(&previews).unwrap();
-        std::fs::write(previews.join("skin.png"), b"png").unwrap();
 
         app.apply(Action::ClearLyricsCache, &ctx);
         assert!(
@@ -32122,20 +31682,6 @@ mod tests {
             app.toasts
                 .last()
                 .is_some_and(|toast| toast.message == "Lyrics cache cleared"),
-            "{:?}",
-            app.toasts
-        );
-
-        app.apply(Action::ClearSkinPreviews, &ctx);
-        assert!(
-            !previews.exists() || std::fs::read_dir(&previews).unwrap().next().is_none(),
-            "the skin preview folder is emptied"
-        );
-        assert_eq!(app.winamp.previews.texture_count(), 0);
-        assert!(
-            app.toasts
-                .last()
-                .is_some_and(|toast| toast.message == "Skin previews cleared"),
             "{:?}",
             app.toasts
         );
@@ -33291,6 +32837,84 @@ mod tests {
             app.apply(Action::ShowUpdate, &ctx);
             assert!(app.show_update);
         }
+    }
+
+    /// The release answer and its installability arrive as two events: in
+    /// either order, an automatic update starts its download at once, without
+    /// waiting for a click or a restart.
+    #[test]
+    fn an_automatic_update_downloads_as_soon_as_the_check_says_it_can() {
+        use crate::updates::{DownloadState, Installation, Kind};
+        let ctx = egui::Context::default();
+        let installation = Installation {
+            executable: std::path::PathBuf::from("/test/fastifypp"),
+            kind: Kind::Portable,
+        };
+        let release = crate::updates::Release {
+            version: "0.2.0".into(),
+            url: "https://github.com/diquu/fastifypp/releases/tag/v0.2.0".into(),
+            published_at: None,
+        };
+        for support_first in [false, true] {
+            let mut app = headless_app();
+            app.settings.update_automatically = true;
+            app.settings.newest_run = Some(crate::updates::VERSION.into());
+            app.update_checking = true;
+            let checked = Event::UpdateChecked {
+                manual: false,
+                result: Ok(Some(release.clone())),
+            };
+            let support = Event::UpdateSupport(Ok(installation.clone()));
+            let events = if support_first {
+                vec![support, checked]
+            } else {
+                vec![checked, support]
+            };
+            app.handle_backend_events(events);
+            assert!(
+                matches!(app.actions.as_slice(), [Action::DownloadUpdate]),
+                "support first: {support_first}"
+            );
+            app.apply_actions(&ctx);
+            assert!(
+                matches!(app.update_download, DownloadState::Downloading { .. }),
+                "support first: {support_first}"
+            );
+        }
+    }
+
+    /// A check that fails before the network is ready retries within the
+    /// session instead of waiting the whole daily interval, and a completed
+    /// check puts the daily interval back.
+    #[test]
+    fn a_failed_update_check_retries_sooner_than_the_daily_interval() {
+        let mut app = headless_app();
+        app.update_checking = true;
+        app.handle_backend_events(vec![Event::UpdateChecked {
+            manual: false,
+            result: Err("the network was not ready".into()),
+        }]);
+        assert!(!app.update_checking);
+        assert_eq!(app.update_check_failures, 1);
+        assert!(crate::updates::check_due(
+            crate::updates::CHECK_RETRY_BASE,
+            app.update_check_failures
+        ));
+        assert!(!crate::updates::check_due(
+            crate::updates::CHECK_RETRY_BASE - std::time::Duration::from_secs(1),
+            app.update_check_failures
+        ));
+
+        app.update_checking = true;
+        app.handle_backend_events(vec![Event::UpdateChecked {
+            manual: false,
+            result: Ok(None),
+        }]);
+        assert_eq!(app.update_check_failures, 0);
+        assert!(!crate::updates::check_due(
+            crate::updates::CHECK_RETRY_BASE,
+            app.update_check_failures
+        ));
     }
 
     /// A release that turns out not to sign this copy's download is out all
@@ -38537,23 +38161,6 @@ mod tests {
         assert_eq!(route.route_percent(), Some(27), "no route to apply it to");
     }
 
-    /// The deck is what a skin's sliders read back: a drag must not snap to
-    /// the level from before it on the next tick.
-    #[test]
-    fn a_skin_s_drag_is_previewed_and_the_deck_shows_it() {
-        use crate::skin::wmp::deck::Command;
-        let mut app = remote_volume_app();
-        let deck = app.wmp_deck();
-        let before = deck.volume;
-        let dragged = before.wrapping_add(13) % 100;
-        app.wmp_command(Command::PreviewVolume(dragged), &deck);
-        assert_eq!(app.wmp_deck().volume, dragged);
-        assert!(matches!(app.actions.last(), Some(Action::PreviewVolume(_))));
-        app.wmp_command(Command::SetVolume(dragged), &deck);
-        assert_eq!(app.volume_preview, None);
-        assert!(matches!(app.actions.last(), Some(Action::SetVolume(_))));
-    }
-
     #[test]
     fn soloist_output_volume_is_local_only_when_mac_capture_is_ready() {
         let mut app = remote_volume_app();
@@ -40984,7 +40591,7 @@ mod tests {
     }
 
     #[test]
-    fn a_free_account_is_told_once_that_it_cannot_play() {
+    fn signing_in_to_a_free_account_never_raises_a_subscription_dialog() {
         let me = |product: &str| {
             ApiResponse::Me(Ok(crate::api::models::User {
                 id: "someone".into(),
@@ -40992,16 +40599,11 @@ mod tests {
                 ..Default::default()
             }))
         };
-        let mut app = headless_app();
-        app.handle_api(me("free"));
-        assert!(matches!(app.dialog, Some(Dialog::PremiumNeeded)));
-        app.dialog = None;
-        app.handle_api(me("free"));
-        assert!(app.dialog.is_none(), "the notice is shown once");
-
-        let mut app = headless_app();
-        app.handle_api(me("premium"));
-        assert!(app.dialog.is_none());
+        for product in ["free", "open", "premium"] {
+            let mut app = headless_app();
+            app.handle_api(me(product));
+            assert!(app.dialog.is_none(), "{product}: {:?}", app.dialog);
+        }
     }
 
     /// One song plays as a context of its own, so librespot's autoplay
@@ -41555,6 +41157,7 @@ mod tests {
                 can_control: true,
                 can_set_volume: true,
                 is_episode: false,
+                dj_narration: false,
                 resuming: false,
             };
             app.frame_now = Some(now.clone());
@@ -41679,73 +41282,6 @@ mod tests {
             matches!(app.actions.as_slice(), [Action::TogglePlay]),
             "{:?}",
             app.actions
-        );
-    }
-
-    /// A skin with a bitmap in it, for pretending one was read.
-    fn some_skin(name: &str) -> crate::skin::Skin {
-        let image = image::RgbImage::from_pixel(275, 116, image::Rgb([9, 9, 9]));
-        let mut png = std::io::Cursor::new(Vec::new());
-        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        let archive = crate::skin::zip::write(&[("main.bmp", png.get_ref(), false)]);
-        crate::skin::Skin::from_archive(name, &archive).unwrap()
-    }
-
-    #[test]
-    fn a_skin_read_late_does_not_override_a_newer_choice() {
-        let mut app = headless_app();
-        app.settings.winamp_window = true;
-        app.settings.skin = Some("B.wsz".into());
-        app.skin_loaded(
-            crate::winamp::Loaded {
-                name: "A.wsz".into(),
-                result: Ok(some_skin("A")),
-                installed: false,
-                preferences: std::collections::HashMap::new(),
-            },
-            &egui::Context::default(),
-        );
-        assert_eq!(app.winamp.worn.as_deref(), Some("A.wsz"));
-        assert_eq!(app.settings.skin.as_deref(), Some("B.wsz"));
-    }
-
-    #[test]
-    fn a_dropped_skin_becomes_the_choice_and_a_failed_one_is_forgotten() {
-        let mut app = headless_app();
-        app.settings.winamp_window = true;
-        app.skin_loaded(
-            crate::winamp::Loaded {
-                name: "Dropped.wsz".into(),
-                result: Ok(some_skin("Dropped")),
-                installed: true,
-                preferences: std::collections::HashMap::new(),
-            },
-            &egui::Context::default(),
-        );
-        assert_eq!(app.settings.skin.as_deref(), Some("Dropped.wsz"));
-        assert_eq!(app.winamp.worn.as_deref(), Some("Dropped.wsz"));
-        assert!(
-            app.toasts
-                .iter()
-                .any(|toast| toast.message == "Added Dropped skin")
-        );
-
-        app.settings.skin = Some("Gone.wsz".into());
-        app.skin_loaded(
-            crate::winamp::Loaded {
-                name: "Gone.wsz".into(),
-                result: Err(crate::skin::SkinError::Empty),
-                installed: false,
-                preferences: std::collections::HashMap::new(),
-            },
-            &egui::Context::default(),
-        );
-        assert_eq!(app.settings.skin.as_deref(), Some("Dropped.wsz"));
-        assert_eq!(app.winamp.worn.as_deref(), Some("Dropped.wsz"));
-        assert!(
-            app.toasts
-                .iter()
-                .any(|toast| toast.message.starts_with("Gone: "))
         );
     }
 
@@ -42291,111 +41827,6 @@ mod tests {
         );
         drop(restored);
         let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_closing_main_window_never_takes_the_mini_players_size() {
-        let mut app = headless_app();
-        let ctx = egui::Context::default();
-        app.attach(&ctx);
-        app.actions.push(Action::ToggleWinampWindow);
-        app.apply_actions(&ctx);
-        assert!(app.switch_intent && app.settings.winamp_window);
-
-        // Native close events may leave another UI frame to draw. It still
-        // belongs to the main window, whose geometry eframe will save.
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.frame_ui(ui));
-        output.textures_delta.clear();
-        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
-        assert!(
-            !commands.iter().any(|command| matches!(
-                command,
-                egui::ViewportCommand::InnerSize(_)
-                    | egui::ViewportCommand::MinInnerSize(_)
-                    | egui::ViewportCommand::MaxInnerSize(_)
-                    | egui::ViewportCommand::Maximized(_)
-            )),
-            "the retiring main window must keep its geometry: {commands:?}"
-        );
-    }
-
-    /// Switching from Winamp back to the main window preserves the main
-    /// window's size and position across the closing mini-window frame,
-    /// and the mini player's position across the main window's.
-    #[test]
-    fn closing_winamp_frame_does_not_overwrite_main_window_geometry() {
-        let mut app = headless_app();
-        let main = fastframe_shell::window::Geometry {
-            size: Some([1024.0, 768.0]),
-            position: Some([100.0, 150.0]),
-            maximized: false,
-        };
-        app.window_geometry = main;
-        let frame = |app: &mut App, ctx: &egui::Context, rect: egui::Rect| {
-            let mut raw_input = egui::RawInput::default();
-            let viewport = raw_input
-                .viewports
-                .entry(egui::ViewportId::ROOT)
-                .or_default();
-            viewport.inner_rect = Some(rect);
-            viewport.outer_rect = Some(rect);
-            let mut output = ctx.run_ui(raw_input, |ui| {
-                app.frame_ui(ui);
-                app.remember_geometry(ui.ctx());
-            });
-            output.textures_delta.clear();
-        };
-
-        // Toggle from main window to Winamp window
-        let ctx = egui::Context::default();
-        app.actions.push(Action::ToggleWinampWindow);
-        app.apply_actions(&ctx);
-        assert!(app.settings.winamp_window);
-        assert!(app.switch_intent);
-
-        // The main window's closing frame is not the mini player's position.
-        let big = egui::Rect::from_min_size(egui::pos2(100.0, 150.0), egui::vec2(1024.0, 768.0));
-        frame(&mut app, &ctx, big);
-        assert_eq!(app.winamp.geometry.position, None);
-
-        // Attach the Winamp window, which follows its own position.
-        let mini_ctx = egui::Context::default();
-        app.attach(&mini_ctx);
-        assert!(!app.switch_intent);
-        let mini_rect = egui::Rect::from_min_size(egui::pos2(50.0, 50.0), egui::vec2(275.0, 116.0));
-        frame(&mut app, &mini_ctx, mini_rect);
-        assert_eq!(app.winamp.geometry.position, Some([50.0, 50.0]));
-        assert_eq!(app.window_geometry, main);
-
-        // Switch back: the closing mini frame arms switch_intent, which
-        // keeps its tiny rectangle out of the main window's geometry.
-        app.actions.push(Action::ToggleWinampWindow);
-        frame(&mut app, &mini_ctx, mini_rect);
-        assert!(!app.settings.winamp_window);
-        assert!(app.switch_intent);
-        assert_eq!(app.window_geometry, main);
-
-        // The new main window opens from it (entrypoint's native_options),
-        // so attaching sends no size or position after the fact.
-        let main_ctx = egui::Context::default();
-        let mut output = main_ctx.run_ui(Default::default(), |_ui| {
-            app.attach(&main_ctx);
-        });
-        output.textures_delta.clear();
-        let commands = &output
-            .viewport_output
-            .get(&egui::ViewportId::ROOT)
-            .expect("the root viewport")
-            .commands;
-        assert!(
-            !commands.iter().any(|command| matches!(
-                command,
-                egui::ViewportCommand::InnerSize(_) | egui::ViewportCommand::OuterPosition(_)
-            )),
-            "{commands:?}"
-        );
-        assert_eq!(app.window_geometry, main);
-        app.backend.shutdown();
     }
 
     fn cached_liked_app() -> App {
@@ -43145,6 +42576,7 @@ mod tests {
             can_control: true,
             can_set_volume: true,
             is_episode: false,
+            dj_narration: false,
             resuming: false,
         });
         app

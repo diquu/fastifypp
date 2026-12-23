@@ -338,13 +338,6 @@ fn welcome(app: &mut App, ui: &mut egui::Ui) {
         app.actions.push(Action::StartSoloistSetup);
     }
     ui.add_space(12.0);
-    theme::text(
-        ui,
-        gettext(locale, "Requires Spotify Premium."),
-        theme::regular(12.5),
-        palette.secondary,
-    );
-    ui.add_space(6.0);
     guide_link(app, ui);
 }
 
@@ -370,7 +363,7 @@ fn key(app: &mut App, ui: &mut egui::Ui, failure: Option<Failure>) {
         &gettext(locale, "Get your Soloist key"),
         &gettext(
             locale,
-            "Spotify gives each Premium account its own key. fastify++ keeps it in your system's credential store.",
+            "Spotify gives each account its own key. fastify++ keeps it in your system's credential store.",
         ),
     );
     ui.add_space(20.0);
@@ -835,10 +828,7 @@ pub(super) fn rows(app: &App) -> [RowText<'static>; ROWS] {
         RowText::new(
             gettext(locale, "Listen with Spotify Soloist"),
             if supported {
-                gettext(
-                    locale,
-                    "Spotify's own player, running on this computer. Requires Premium.",
-                )
+                gettext(locale, "Spotify's own player, running on this computer.")
             } else {
                 Failure::Unsupported.message(locale)
             },

@@ -317,15 +317,6 @@ pub(super) fn commands(app: &App, locale: Locale) -> Vec<Command> {
             Some(platform_shortcut("Ctrl+B", "Cmd+B")),
             Action::ToggleSidebar,
         ),
-        cmd(
-            "panel.mini",
-            gettext(locale, "Mini player"),
-            panels,
-            "winamp compact window",
-            Icon::Monitor,
-            Some(platform_shortcut("Ctrl+M", "Cmd+Shift+M")),
-            Action::ToggleWinampWindow,
-        ),
     ]);
     list.extend([
         browse(
